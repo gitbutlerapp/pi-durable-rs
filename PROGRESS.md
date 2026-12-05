@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:35:01+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:44:48+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 287 done, 0 failed, 3 deferred, 2 running, 0 todo, of 292.
+Tasks: 288 done, 0 failed, 3 deferred, 1 running, 0 todo, of 292.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 60 of 64 done
+- Phase 5: 61 of 64 done
 
 ## Next
 
 Ready: none.
-Running: fix-sqlite-answer-order-1 (agent 3324, slot 3), fix-env-watch-compare-1 (agent 3326, slot 1).
+Running: fix-sqlite-answer-order-1 (agent 3324, slot 3).
 
 ## For David
 
@@ -119,6 +119,7 @@ Found during the port:
 - 2026-12-05 fix-fix-durable-env-node-tests-2-1: D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
 - 2026-12-05 fix-fix-durable-env-node-tests-2-1: D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
 - 2026-12-05 env-watch-compare: audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition.
+- 2026-12-05 fix-env-watch-compare-1: D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
 
 Decided:
 
@@ -145,7 +146,7 @@ Decided:
 
 ## Score
 
-After env-watch-compare at 2026-12-05T16:32:54+01:00:
+After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -157,7 +158,7 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 15 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 16 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -1000,6 +1001,7 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 | fix-d4-pi-images-diff-1 | 2026-12-05T13:32 | 1 | f99fcaf4a |
 | fix-d1-patch-5-1 | 2026-12-05T13:48 | 1 | d1148f55f |
 | fix-d9-copy-mappings-1 | 2026-12-05T15:58 | 1 | 49f7f8487 |
+| fix-env-watch-compare-1 | 2026-12-05T16:44 | 1 | 3871715a6 |
 
 ## Failed and deferred
 
@@ -1011,9 +1013,6 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 
 ## Last events
 
-- 2026-12-05T15:34:39+01:00 done task=d9-copy-mappings, commit=369c2046b3f242b1001295600d829c0b041c4ea6
-- 2026-12-05T15:34:39+01:00 finished task=d9-copy-mappings, state=done, outcome=DONE
-- 2026-12-05T15:34:40+01:00 audit-claim task=d9-copy-mappings, attempt=1
 - 2026-12-05T15:34:41+01:00 started task=audit:d9-copy-mappings, agent=3321
 - 2026-12-05T15:40:01+01:00 fix-added task=fix-d9-copy-mappings-1, source=d9-copy-mappings, findings=3
 - 2026-12-05T15:40:01+01:00 audit-done task=d9-copy-mappings, findings=3, fix=fix-d9-copy-mappings-1
@@ -1041,3 +1040,6 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 - 2026-12-05T16:34:46+01:00 finished task=audit:env-watch-compare, state=done, outcome=AUDITED
 - 2026-12-05T16:34:47+01:00 claim task=fix-env-watch-compare-1, slot=1, attempt=1
 - 2026-12-05T16:34:47+01:00 started task=fix-env-watch-compare-1, agent=3326
+- 2026-12-05T16:44:48+01:00 done task=fix-env-watch-compare-1, commit=3871715a6ce76bfdcf3c87eda24c7683debcd7c2
+- 2026-12-05T16:44:48+01:00 for-david task=fix-env-watch-compare-1, item=D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
+- 2026-12-05T16:44:48+01:00 finished task=fix-env-watch-compare-1, state=done, outcome=DONE
