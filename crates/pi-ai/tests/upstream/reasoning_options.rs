@@ -9,6 +9,10 @@ use std::collections::HashSet;
 use pi_ai::types::{ThinkingLevel, ThinkingLevelMap};
 use serde_json::{Value, json};
 
+/// `ModelsDevReasoningOption` of packages/ai/catalog/sources/models-dev.ts, as a JSON value: `{ type: "toggle" }`,
+/// `{ type: "effort", values }` or `{ type: "budget_tokens", min?, max? }`.
+type ModelsDevReasoningOption = Value;
+
 /// Port of `THINKING_LEVELS` of packages/ai/catalog/reasoning.ts.
 const THINKING_LEVELS: [ThinkingLevel; 6] = [
     ThinkingLevel::Minimal,
@@ -29,7 +33,7 @@ fn level_name(level: ThinkingLevel) -> String {
 /// Port of `getEffortThinkingLevelMap` of packages/ai/catalog/reasoning.ts: converts models.dev verified effort
 /// values into Pi's selectable thinking levels. Values without a Pi equivalent (`default` and JSON `null`) are
 /// intentionally omitted.
-fn get_effort_thinking_level_map(options: &[Value]) -> Option<ThinkingLevelMap> {
+fn get_effort_thinking_level_map(options: &[ModelsDevReasoningOption]) -> Option<ThinkingLevelMap> {
     let effort_values: Vec<&Value> = options
         .iter()
         .filter(|option| option["type"] == "effort")

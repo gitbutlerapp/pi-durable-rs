@@ -18,6 +18,8 @@ use crate::harness::types::{
 };
 use crate::types::Detach;
 
+/// `NativeObserver` of native-source.ts.
+///
 /// A synchronous observer of a native source (Durable's observer shape): `advance` is called inside the batch that
 /// changed the source, so it only records; `end` once, when the source ended (`ended`) or the observer's context was
 /// aborted (`aborted`). Not ported: packages/chord/src/state/native-source.ts.
@@ -28,6 +30,8 @@ pub trait NativeObserver<T>: Send + Sync {
     fn end(&self, end: WatchEnd);
 }
 
+/// `NativeObservation` of native-source.ts.
+///
 /// What `observe` gives: the value the observer starts at, and how to detach it (Durable's `Observation`).
 pub struct NativeObservation<T> {
     pub value: T,

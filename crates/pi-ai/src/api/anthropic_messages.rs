@@ -3000,8 +3000,10 @@ fn map_stop_reason(
 // From packages/ai/src/api/github-copilot-headers.ts (phase 7): the parts this file needs. sync/paths.toml maps
 // `inferCopilotInitiator`, `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` to this file.
 
-// Copilot expects X-Initiator to indicate whether the request is user-initiated
-// or agent-initiated (e.g. follow-up after assistant/tool messages).
+/// `inferCopilotInitiator` of github-copilot-headers.ts.
+///
+/// Copilot expects X-Initiator to indicate whether the request is user-initiated
+/// or agent-initiated (e.g. follow-up after assistant/tool messages).
 fn infer_copilot_initiator(messages: &[Message]) -> &'static str {
     match messages.last() {
         Some(last) if !matches!(last, Message::User(_)) => "agent",
@@ -3009,7 +3011,9 @@ fn infer_copilot_initiator(messages: &[Message]) -> &'static str {
     }
 }
 
-// Copilot requires Copilot-Vision-Request header when sending images
+/// `hasCopilotVisionInput` of github-copilot-headers.ts.
+///
+/// Copilot requires Copilot-Vision-Request header when sending images
 fn has_copilot_vision_input(messages: &[Message]) -> bool {
     messages.iter().any(|msg| match msg {
         Message::User(msg) => match &msg.content {
@@ -3026,6 +3030,7 @@ fn has_copilot_vision_input(messages: &[Message]) -> bool {
     })
 }
 
+/// `buildCopilotDynamicHeaders` of github-copilot-headers.ts.
 fn build_copilot_dynamic_headers(messages: &[Message], has_images: bool) -> ProviderHeaders {
     let mut headers = ProviderHeaders::from([
         (

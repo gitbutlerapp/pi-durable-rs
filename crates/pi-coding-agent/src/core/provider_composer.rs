@@ -3,7 +3,8 @@
 //! Deviations:
 //! - `getApiProvider` comes from packages/ai/src/compat.ts, which sync/paths.toml leaves out of the port. Its API
 //!   provider registry is below ([`register_api_provider`], [`get_api_provider`], [`unregister_api_providers`]), and
-//!   sync/paths.toml maps those declarations of compat.ts to this file.
+//!   sync/paths.toml maps those declarations of compat.ts to this file. The registry starts with the built-in APIs
+//!   the port has ([`register_built_in_api_providers`]), as compat.ts's registry does once the module loads.
 //! - `OAuthLoginCallbacks` and its prompt types come from packages/ai/src/compat/extension-oauth-types.ts, which
 //!   phase 7 ports. They are defined below until then, and sync/paths.toml maps them to this file.
 //!   `OAuthPrompt.allowEmpty` has no field in pi-ai's text prompt, so it is dropped when a prompt is passed on, and an
@@ -33,9 +34,9 @@ use pi_ai::types::{
     AnyModel, Api, AssistantMessageEventStream, BaseModel, ChatModelType, ClassifierModelType,
     ImageModelOutput, ImageModelType, JsonObject, Model, ModelCost, ModelInputLimits,
     ModelInputModality, ModelPromptCache, ModelType, ProviderClassifier, ProviderEnv,
-    ProviderError, ProviderHeaders, ProviderImages, ProviderStreamOptions, SamplingParams,
-    SamplingParamsByThinkingLevel, SimpleStreamOptions, StreamFunction, ThinkingLevelMap,
-    TranscriptContext,
+    ProviderError, ProviderHeaders, ProviderImages, ProviderStreamOptions, ProviderStreams,
+    SamplingParams, SamplingParamsByThinkingLevel, SimpleStreamOptions, StreamFunction,
+    ThinkingLevelMap, TranscriptContext,
 };
 use pi_ai::utils::event_stream::{LazySource, lazy_stream};
 use pi_ai::utils::model_operations::{classifier_error_result, image_error_result, is_model_type};
@@ -92,15 +93,24 @@ pub struct ApiProviderInternal {
     pub stream_simple: ApiStreamFunction<SimpleStreamOptions>,
 }
 
+/// `RegisteredApiProvider` of compat.ts.
 struct RegisteredApiProvider {
     provider: ApiProviderInternal,
     source_id: Option<String>,
 }
 
 /// `apiProviderRegistry`: a `Map`, so an `IndexMap` that keeps the order of first registration.
+///
+/// compat.ts calls `registerBuiltInApiProviders()` when it loads, so the registry holds the built-in APIs before
+/// anything reads it. Its first use here does the same.
 static API_PROVIDER_REGISTRY: LazyLock<RwLock<IndexMap<String, RegisteredApiProvider>>> =
-    LazyLock::new(|| RwLock::new(IndexMap::new()));
+    LazyLock::new(|| {
+        let mut registry = IndexMap::new();
+        register_built_in_api_providers_in(&mut registry);
+        RwLock::new(registry)
+    });
 
+/// `wrapStream` of compat.ts.
 fn wrap_stream<TOptions: 'static>(
     api: Api,
     stream: StreamFunction<TOptions>,
@@ -116,6 +126,7 @@ fn wrap_stream<TOptions: 'static>(
     })
 }
 
+/// `wrapStreamSimple` of compat.ts.
 fn wrap_stream_simple(
     api: Api,
     stream_simple: StreamFunction<SimpleStreamOptions>,
@@ -125,6 +136,16 @@ fn wrap_stream_simple(
 
 /// `registerApiProvider` of compat.ts.
 pub fn register_api_provider(provider: ApiProvider, source_id: Option<&str>) {
+    register_api_provider_in(&mut API_PROVIDER_REGISTRY.write(), provider, source_id);
+}
+
+/// `registerApiProvider` on a registry the caller holds, which the registry's initializer needs before
+/// `API_PROVIDER_REGISTRY` exists.
+fn register_api_provider_in(
+    registry: &mut IndexMap<String, RegisteredApiProvider>,
+    provider: ApiProvider,
+    source_id: Option<&str>,
+) {
     let registered = RegisteredApiProvider {
         provider: ApiProviderInternal {
             api: provider.api.clone(),
@@ -133,9 +154,7 @@ pub fn register_api_provider(provider: ApiProvider, source_id: Option<&str>) {
         },
         source_id: source_id.map(str::to_owned),
     };
-    API_PROVIDER_REGISTRY
-        .write()
-        .insert(provider.api, registered);
+    registry.insert(provider.api, registered);
 }
 
 /// `getApiProvider` of compat.ts.
@@ -162,6 +181,50 @@ pub fn unregister_api_providers(source_id: &str) {
         .retain(|_, entry| entry.source_id.as_deref() != Some(source_id));
 }
 
+/// `BUILTIN_APIS` of compat.ts, in its order, with the APIs the port has: upstream lists ten, and the other eight
+/// (openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex,
+/// mistral-conversations, bedrock-converse-stream, pi-messages) are phase 7.
+fn builtin_apis() -> [(Api, ProviderStreams); 2] {
+    [
+        (
+            "anthropic-messages".to_owned(),
+            pi_ai::providers::anthropic::anthropic_messages_api(),
+        ),
+        (
+            "openai-codex-responses".to_owned(),
+            pi_ai::providers::openai_codex::open_ai_codex_responses_api(),
+        ),
+    ]
+}
+
+/// `registerBuiltInApiProviders` of compat.ts: registers the builtin API implementations into the api-registry
+/// without clobbering existing entries, since an extension may already have registered an override for a builtin
+/// api id.
+///
+/// Upstream also records each builtin's provider in `builtinApiProviderInstances`, which only compat.ts's own
+/// `stream()` and `streamSimple()` read; those are out of the port, so the map is too.
+pub fn register_built_in_api_providers() {
+    register_built_in_api_providers_in(&mut API_PROVIDER_REGISTRY.write());
+}
+
+fn register_built_in_api_providers_in(registry: &mut IndexMap<String, RegisteredApiProvider>) {
+    for (api, streams) in builtin_apis() {
+        if !registry.contains_key(&api) {
+            register_api_provider_in(
+                registry,
+                ApiProvider {
+                    api,
+                    stream: streams.stream,
+                    stream_simple: streams.stream_simple,
+                },
+                None,
+            );
+        }
+    }
+}
+
+/// `OAuthPrompt` of extension-oauth-types.ts.
+///
 /// Legacy extension OAuth prompt.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +236,8 @@ pub struct OAuthPrompt {
     pub allow_empty: Option<bool>,
 }
 
+/// `OAuthAuthInfo` of extension-oauth-types.ts.
+///
 /// Legacy extension OAuth authorization link.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthAuthInfo {
@@ -181,6 +246,8 @@ pub struct OAuthAuthInfo {
     pub instructions: Option<String>,
 }
 
+/// `OAuthDeviceCodeInfo` of extension-oauth-types.ts.
+///
 /// Legacy extension OAuth device-code notification.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -199,12 +266,14 @@ pub struct OAuthDeviceCodeInfo {
     pub expires_in_seconds: Option<f64>,
 }
 
+/// `OAuthSelectOption` of extension-oauth-types.ts.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthSelectOption {
     pub id: String,
     pub label: String,
 }
 
+/// `OAuthSelectPrompt` of extension-oauth-types.ts.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthSelectPrompt {
     pub message: String,
@@ -221,6 +290,8 @@ pub type OAuthSelectCallback = Arc<
         + Sync,
 >;
 
+/// `OAuthLoginCallbacks` of extension-oauth-types.ts.
+///
 /// Callback surface retained only for coding-agent extension compatibility.
 #[derive(Clone)]
 pub struct OAuthLoginCallbacks {
@@ -2337,6 +2408,174 @@ mod tests {
             stream: finished_stream("stream"),
             stream_simple: finished_stream("streamSimple"),
         }
+    }
+
+    async fn load_models_json(models_json: Value) -> (tempfile::TempDir, ModelConfig) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        std::fs::write(&path, models_json.to_string()).unwrap();
+        let config = ModelConfig::load(path.to_str()).await;
+        assert_eq!(config.get_error(), None);
+        (dir, config)
+    }
+
+    /// A fetch that records each request's URL and answers with one Anthropic Messages SSE response whose text is
+    /// "Hello".
+    fn anthropic_sse_fetch(
+        urls: Arc<parking_lot::Mutex<Vec<String>>>,
+    ) -> pi_ai::types::FetchFunction {
+        let events = [
+            json!({ "type": "message_start", "message": { "id": "msg_test", "usage": { "input_tokens": 1, "output_tokens": 0 } } }),
+            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }),
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "Hello" } }),
+            json!({ "type": "content_block_stop", "index": 0 }),
+            json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": { "input_tokens": 1, "output_tokens": 1 } }),
+            json!({ "type": "message_stop" }),
+        ];
+        let body = events
+            .iter()
+            .map(|event| {
+                format!(
+                    "event: {}\ndata: {event}\n",
+                    event["type"].as_str().unwrap()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        Arc::new(move |request: reqwest::Request| {
+            urls.lock().push(request.url().to_string());
+            let response: reqwest::Response = http::Response::builder()
+                .status(200)
+                .header("content-type", "text/event-stream")
+                .body(body.clone())
+                .unwrap()
+                .into();
+            async move { Ok(response) }.boxed()
+        })
+    }
+
+    /// Streams `model` through `provider` with a fake Anthropic fetch, and returns the message and the URLs fetched.
+    async fn stream_through_anthropic_fetch(
+        provider: &Provider,
+        model: &Model,
+    ) -> (pi_ai::types::AssistantMessage, Vec<String>) {
+        let urls = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let mut options = SimpleStreamOptions::default();
+        options.base.base.api_key = Some("test-key".to_owned());
+        options.base.base.fetch = Some(anthropic_sse_fetch(urls.clone()));
+        let context = pi_ai::utils::transcript::normalize_context(
+            &pi_js::from_value(
+                json!({ "messages": [{ "role": "user", "content": "Hi", "timestamp": 1 }] }),
+            )
+            .unwrap(),
+        );
+        let message = (provider.stream_simple)(model, &context, Some(options))
+            .result()
+            .await;
+        let urls = urls.lock().clone();
+        (message, urls)
+    }
+
+    fn text_of(message: &pi_ai::types::AssistantMessage) -> String {
+        message
+            .content
+            .iter()
+            .filter_map(|content| match content {
+                pi_ai::types::AssistantContent::Text(text) => Some(text.text.to_string()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    // compat.ts registers the built-in APIs when it loads, so a models.json provider with no built-in base streams
+    // through the built-in Anthropic Messages API.
+    #[tokio::test]
+    async fn a_models_json_provider_without_base_streams_through_a_built_in_api() {
+        let (_dir, model_config) = load_models_json(json!({
+            "providers": {
+                "proxy": {
+                    "baseUrl": "https://proxy.example",
+                    "api": "anthropic-messages",
+                    "apiKey": "proxy-key",
+                    "models": [{ "id": "claude-proxy" }]
+                }
+            }
+        }))
+        .await;
+        let provider = compose_model_provider("proxy", None, &model_config, None).unwrap();
+        let models = (provider.get_models)().unwrap();
+        let model = models
+            .iter()
+            .find(|model| model.id == "claude-proxy")
+            .unwrap();
+        assert_eq!(model.api, "anthropic-messages");
+
+        let (message, urls) = stream_through_anthropic_fetch(&provider, model).await;
+        assert_eq!(message.error_message, None);
+        assert_eq!(message.stop_reason, pi_ai::types::StopReason::Stop);
+        assert_eq!(text_of(&message), "Hello");
+        assert_eq!(urls, ["https://proxy.example/v1/messages?beta=true"]);
+    }
+
+    // A models.json model whose API the base provider has no model of streams through the registered built-in API.
+    #[tokio::test]
+    async fn a_models_json_model_of_an_api_the_base_lacks_streams_through_a_built_in_api() {
+        let (_dir, model_config) = load_models_json(json!({
+            "providers": {
+                "p": {
+                    "baseUrl": "https://proxy.example",
+                    "models": [{ "id": "claude-extra", "api": "anthropic-messages" }]
+                }
+            }
+        }))
+        .await;
+        let base_models = vec![chat("a", "openai-completions")];
+        let base = Provider {
+            get_models: Arc::new(move || Ok(base_models.clone())),
+            ..base_provider()
+        };
+        let provider =
+            compose_model_provider("p", Some(Arc::new(base)), &model_config, None).unwrap();
+        let models = (provider.get_models)().unwrap();
+        let model = models
+            .iter()
+            .find(|model| model.id == "claude-extra")
+            .unwrap();
+        assert_eq!(model.api, "anthropic-messages");
+
+        let (message, urls) = stream_through_anthropic_fetch(&provider, model).await;
+        assert_eq!(message.error_message, None);
+        assert_eq!(text_of(&message), "Hello");
+        assert_eq!(urls, ["https://proxy.example/v1/messages?beta=true"]);
+    }
+
+    // `registerBuiltInApiProviders` registers the ported built-in APIs in BUILTIN_APIS's order and keeps an
+    // override registered for a built-in api id.
+    #[test]
+    fn the_registry_starts_with_the_built_in_apis() {
+        let apis = get_api_providers()
+            .into_iter()
+            .map(|provider| provider.api)
+            .filter(|api| !api.starts_with("registry-test-"))
+            .collect::<Vec<_>>();
+        assert_eq!(apis, ["anthropic-messages", "openai-codex-responses"]);
+
+        // On a registry that already holds an override, the override stays and keeps its place.
+        let mut registry = IndexMap::new();
+        register_api_provider_in(
+            &mut registry,
+            api_provider("openai-codex-responses"),
+            Some("ext"),
+        );
+        register_built_in_api_providers_in(&mut registry);
+        assert_eq!(
+            registry.keys().collect::<Vec<_>>(),
+            ["openai-codex-responses", "anthropic-messages"]
+        );
+        assert_eq!(
+            registry["openai-codex-responses"].source_id.as_deref(),
+            Some("ext")
+        );
     }
 
     fn registered_apis() -> Vec<Api> {

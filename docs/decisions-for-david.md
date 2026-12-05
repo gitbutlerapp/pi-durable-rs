@@ -204,14 +204,18 @@ the token.
 From: chord-context-json, durable-harness-skeleton, ai-anthropic-src, ca-model-runtime-src, ai-models-tests,
 ca-model-runtime-tests-2.
 
-Done on 2026-12-04 by d9-copy-mappings, with the default answer b. `sync/paths.toml` has a partial row for each copy
-(15 rows, after the other [[file]] rows): a [[file]] row whose `functions` names the copied declarations, such as
-`stripJsonComments` of coding-agent utils/json.ts in pi-coding-agent `model_config.rs`. The file's [[rule]] still
-classifies the rest of it. `scripts/upstream.sh status` (scripts/sync-status.py) lists the upstream commits after the
-pin with their changed paths and marks a commit to port when its diff touches a copied declaration, and skips it when
-it changes only the rest of an "out" file. `scripts/upstream.sh copies` checks that every listed declaration exists
-upstream at the commit its crate follows and that its Rust file names it; `cargo test -p port-check` runs both the
-check and a self-test of the classification.
+Done on 2026-12-04 by d9-copy-mappings, with the default answer b, and completed on 2026-12-05 by
+fix-d9-copy-mappings-1. `sync/paths.toml` has a partial row for each copy (20 rows, after the other [[file]] rows): a
+[[file]] row whose `functions` names the copied declarations, such as `stripJsonComments` of coding-agent
+utils/json.ts in pi-coding-agent `model_config.rs`. The file's [[rule]] still classifies the rest of it. A
+[[package]] row does the same for the declarations of an npm package, which no upstream path holds. `scripts/upstream.sh
+status` (scripts/sync-status.py) lists the upstream commits after the pin with their changed paths and marks a commit
+to port when its diff touches a copied declaration, and skips it when it changes only the rest of an "out" file.
+`scripts/upstream.sh copies` checks that every listed declaration exists upstream at the commit its crate follows,
+and that its Rust file marks it: a `///` doc comment on the item that holds the copy names the declaration in
+backticks and its upstream file, such as "`registerApiProvider` of compat.ts". Removing the item removes the marker,
+so the check fails. `cargo test -p port-check` runs both the check and a self-test of the classification and the
+check.
 
 Where a task needed an upstream file that no task ports, it wrote the minimum into its own files with a comment naming
 the source. The copies on main, with the class of their source file:
@@ -238,13 +242,34 @@ Class "out" (never ported, PLAN.md section 11 decision 9, so the copy stays for 
   `createAgentSession` and `AgentSession` stand-ins (coding-agent session-manager.ts, sdk.ts, agent-session.ts) in
   pi-coding-agent `virtual_models.rs`, mapped by the methods they model. `AgentSession.navigateTree` (194 lines) is
   left out: the stand-in only moves the leaf.
+- source: `lazyStream`, `LazyStreamObserver` and the helpers they use (ai api/lazy.ts, a lazy-loading shim) in pi-ai
+  `utils/event_stream.rs`; `findGitPaths` and `GitPaths` (coding-agent footer-data-provider.ts) in pi-coding-agent
+  `resource_loader.rs`, without `headPath`, which only the footer reads.
+- tests: Chord's `defineRegistry` (chord registries/registry.ts) as the `ExtensionsRegistry` stand-in in pi-durable
+  `tests/upstream/harness_registry_reader.rs`; `THINKING_LEVELS` and `getEffortThinkingLevelMap` (ai
+  catalog/reasoning.ts) and `ModelsDevReasoningOption` (ai catalog/sources/models-dev.ts) in pi-ai
+  `tests/upstream/reasoning_options.rs`.
 - tests without a copy: `ModelRegistry` (coding-agent model-registry.ts). `model_runtime_modify_models_compat.rs` and
   `model_runtime_test_utils.rs` call the `ModelRuntime` methods that `ModelRegistry` forwards to. The app calls
   `ModelRuntime`, not `ModelRegistry` (PLAN.md section 2).
 
+Not a copy, so no partial row: the runtime part of pi-ai `tests/upstream/identity.rs` follows the documented "rust"
+deviation of `runtimeDescription` in ai utils/identity.ts, which has a row that maps the whole file to
+`utils/identity.rs`.
+
+An npm package, with a [[package]] row: the job types and functions of `@earendil-works/pi-images` 0.1.1 (`ImageJob`,
+`FittedImage`, `compileImages`, `openImageJob`) in pi-durable `images/pi_images/processor.rs`. The package is on npm,
+not in the mirror. The check fails once durable's package.json at the crate's commit pins another version, and where
+the oracle build at that commit has the package installed, it checks the installed version and that its
+`dist/index.d.ts` declares each name.
+
 Each copy was checked against upstream at the pin. One differed: provider_composer.rs had a minimal registry
 (`register_api_provider(api, streams)`, no source id, no check of the model's API). It is now compat.ts's registry,
 with `wrapStream`'s "Mismatched api" error, `getApiProviders` and `unregisterApiProviders(sourceId)`, and a test.
+The audit of d9-copy-mappings found that the registry started empty, where compat.ts runs
+`registerBuiltInApiProviders()` when it loads, so a models.json provider of a built-in API without a built-in base
+failed with "No API provider registered". fix-d9-copy-mappings-1 registers the two built-in APIs the port has
+(anthropic-messages and openai-codex-responses, in `BUILTIN_APIS`'s order) when the registry is first used.
 
 Example: upstream changes `stripJsonComments` in `utils/json.ts`. `scripts/upstream.sh status` marks the commit
 "port" with "copied: stripJsonComments -> crates/pi-coding-agent/src/core/model_config.rs", so the sync ports the

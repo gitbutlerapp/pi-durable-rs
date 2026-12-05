@@ -55,7 +55,8 @@ pub enum ImageThread {
     Blocking,
 }
 
-/// A fitted image's upright size, and the upright size of its source (pi-images `js/index.ts`).
+/// `FittedImage` of pi-images 0.1.1 (`js/index.ts`, `dist/index.d.ts` in the package): a fitted image's upright size,
+/// and the upright size of its source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FittedImage {
     pub width: u32,
@@ -63,8 +64,8 @@ pub struct FittedImage {
     pub from: ImageSize,
 }
 
-/// One instance of the library: decodes, keeps one fitted image, encodes it (pi-images `js/index.ts`). A call that
-/// traps closes the job and fails with a [`RuntimeError`]; every call on a closed job fails.
+/// `ImageJob` of pi-images 0.1.1 (`js/index.ts`): one instance of the library: decodes, keeps one fitted image,
+/// encodes it. A call that traps closes the job and fails with a [`RuntimeError`]; every call on a closed job fails.
 pub trait ImageJob: ImageEncoder + Send {
     /// Decodes `bytes` (PNG, JPEG, GIF, WebP or BMP, read from the bytes) to check them, keeping nothing: their size as
     /// stored, or `None` when they do not decode.
@@ -413,7 +414,7 @@ fn engine() -> &'static wasmtime::Engine {
     ENGINE.get_or_init(wasmtime::Engine::default)
 }
 
-/// `compileImages(bytes)`: `pi-images.wasm` compiled. It takes about a second of CPU, so a caller on an async runtime
+/// `compileImages` of pi-images 0.1.1, as `compileImages(bytes)`: `pi-images.wasm` compiled. It takes about a second of CPU, so a caller on an async runtime
 /// runs it with `spawn_blocking`.
 pub fn compile_images(bytes: &[u8]) -> Result<WasmImageModule, AbortReason> {
     let module = wasmtime::Module::new(engine(), bytes)
@@ -440,7 +441,7 @@ impl std::fmt::Debug for WasmImageModule {
 
 #[async_trait]
 impl ImageModule for WasmImageModule {
-    /// `openImageJob(module)`: a new job, a fresh instance with its own memory.
+    /// `openImageJob` of pi-images 0.1.1, as `openImageJob(module)`: a new job, a fresh instance with its own memory.
     async fn open(&self) -> Result<Box<dyn ImageJob>, AbortReason> {
         let exports = Exports::instantiate(&self.module).map_err(runtime_error)?;
         Ok(Box::new(Job {

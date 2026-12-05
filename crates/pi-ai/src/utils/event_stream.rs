@@ -18,7 +18,8 @@
 //!   `performance.now()` (`pi_js::globals`).
 //! - `lazyStream` and `LazyStreamObserver` come from packages/ai/src/api/lazy.ts, which sync/paths.toml leaves out as
 //!   a JavaScript lazy-loading shim (`lazyApi`). telemetry.ts and models.ts need them, so they are at the end of this
-//!   file. A source is a [`LazySource`]: a stream of events and, when the source has one, its `result()`.
+//!   file, and a partial row of sync/paths.toml maps them and the helpers they use to it. A source is a
+//!   [`LazySource`]: a stream of events and, when the source has one, its `result()`.
 
 use std::collections::VecDeque;
 use std::error::Error;
@@ -436,8 +437,10 @@ pub fn create_assistant_message_event_stream() -> AssistantMessageEventStream {
     AssistantMessageEventStream::new()
 }
 
-// From packages/ai/src/api/lazy.ts.
+// From packages/ai/src/api/lazy.ts. sync/paths.toml maps the declarations marked below to this file, so the sync
+// follows upstream's changes to them.
 
+/// `createSetupErrorMessage` of lazy.ts.
 fn create_setup_error_message(
     model: &Model,
     error: &dyn fmt::Display,
@@ -466,6 +469,8 @@ fn create_setup_error_message(
     }
 }
 
+/// `LazyStreamObserver` of lazy.ts.
+///
 /// Synchronous, read-only observation of the stream's existing forwarding path. An `Err` is the observer's throw:
 /// it leaves the forwarding as upstream's throw does, and the stream ends with an error event that carries its
 /// message, as a setup failure does.
@@ -479,7 +484,7 @@ pub trait LazyStreamObserver: Send {
 }
 
 /// What a lazy stream's setup returns: upstream's `AsyncIterable<AssistantMessageEvent>`, with the source's
-/// `result()` when it has one.
+/// `result()` when it has one, which `hasResult` of lazy.ts asks.
 pub struct LazySource {
     pub events: BoxStream<'static, AssistantMessageEvent>,
     pub result: Option<BoxFuture<'static, AssistantMessage>>,
@@ -522,7 +527,8 @@ impl ResultObservation {
     }
 }
 
-/// `Err` is the observer's throw, which ends the forwarding: the source's remaining events are dropped with it.
+/// `forwardStream` of lazy.ts. `Err` is the observer's throw, which ends the forwarding: the source's remaining
+/// events are dropped with it.
 async fn forward_stream(
     target: &AssistantMessageEventStream,
     source: LazySource,
@@ -551,6 +557,8 @@ async fn forward_stream(
     observation.observe_result(result.as_ref())
 }
 
+/// `lazyStream` of lazy.ts.
+///
 /// Returns a stream synchronously while running async setup (auth resolution, lazy module loading) behind it. Setup
 /// failures terminate the stream with an error event. The setup runs on a tokio task, so this needs a runtime.
 pub fn lazy_stream<F>(

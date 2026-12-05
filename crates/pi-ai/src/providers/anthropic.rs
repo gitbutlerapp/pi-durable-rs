@@ -27,7 +27,7 @@ use crate::providers::anthropic_models::ANTHROPIC_MODELS;
 use crate::types::{AnyModel, ProviderEnv, ProviderStreams};
 
 /// `anthropicMessagesApi()` of anthropic-messages.lazy.ts: the API module as `ProviderStreams`.
-fn anthropic_messages_api() -> ProviderStreams {
+pub fn anthropic_messages_api() -> ProviderStreams {
     ProviderStreams {
         stream: Arc::new(anthropic_messages::stream),
         stream_simple: Arc::new(anthropic_messages::stream_simple),

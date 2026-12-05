@@ -215,11 +215,11 @@ pub fn find_latest_response(messages: &[Message]) -> Option<&AssistantMessage> {
     reason = "entries hold their message by value as upstream does"
 )]
 pub enum SessionEntry {
-    /// `ModelChangeEntry`: `{ type: "model_change", provider, modelId }`.
+    /// `ModelChangeEntry` of session-manager.ts: `{ type: "model_change", provider, modelId }`.
     ModelChange { provider: String, model_id: String },
-    /// `SessionMessageEntry`: `{ type: "message", message }`.
+    /// `SessionMessageEntry` of session-manager.ts: `{ type: "message", message }`.
     Message { message: Message },
-    /// `CustomEntry`: `{ type: "custom", customType, data }`.
+    /// `CustomEntry` of session-manager.ts: `{ type: "custom", customType, data }`.
     Custom {
         custom_type: String,
         data: Option<Value>,

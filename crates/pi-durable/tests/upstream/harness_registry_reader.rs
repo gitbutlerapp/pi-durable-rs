@@ -73,8 +73,8 @@ fn compose(table: &IndexMap<String, Arc<Extension>>, report: &mut dyn FnMut(Conf
     registry.snapshot()
 }
 
-/// The minimum of Chord's `defineRegistry<Extension, RegistrySnapshot>("app.harness.extensions")` with its
-/// contributions (packages/chord/src/registries/registry.ts).
+/// `defineRegistry` of packages/chord/src/registries/registry.ts: the minimum of Chord's
+/// `defineRegistry<Extension, RegistrySnapshot>("app.harness.extensions")` with its contributions.
 struct ExtensionsRegistry {
     table: Mutex<IndexMap<String, Arc<Extension>>>,
     value: Mutex<Snapshot>,

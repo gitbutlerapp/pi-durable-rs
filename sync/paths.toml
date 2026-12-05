@@ -2848,8 +2848,8 @@ part = "the legacy extension OAuth types provider-composer.ts uses; the file is 
 upstream = "packages/ai/src/compat.ts"
 rust = "crates/pi-coding-agent/src/core/provider_composer.rs"
 task = "d9-copy-mappings"
-functions = ["ApiStreamFunction", "ApiStreamSimpleFunction", "ApiProvider", "ApiProviderInternal", "RegisteredApiProvider", "apiProviderRegistry", "wrapStream", "wrapStreamSimple", "registerApiProvider", "getApiProvider", "getApiProviders", "unregisterApiProviders"]
-part = "the API provider registry provider-composer.ts reads with getApiProvider; the rest of the file is out (legacy global API)"
+functions = ["ApiStreamFunction", "ApiStreamSimpleFunction", "ApiProvider", "ApiProviderInternal", "RegisteredApiProvider", "apiProviderRegistry", "wrapStream", "wrapStreamSimple", "registerApiProvider", "getApiProvider", "getApiProviders", "unregisterApiProviders", "BUILTIN_APIS", "registerBuiltInApiProviders"]
+part = "the API provider registry provider-composer.ts reads with getApiProvider, with the built-in APIs the port has registered when it is first used; the rest of the file is out (legacy global API)"
 
 [[file]]
 upstream = "packages/ai/src/providers/openrouter-api.ts"
@@ -2934,6 +2934,55 @@ rust = "crates/chord/tests/upstream/context/abort_origin.rs"
 task = "d9-copy-mappings"
 functions = ["withLinkedAbortSignal"]
 part = "withLinkedAbortSignal, which abort-origin.test.ts calls; the rest is out (Chord's host)"
+
+[[file]]
+upstream = "packages/ai/src/api/lazy.ts"
+rust = "crates/pi-ai/src/utils/event_stream.rs"
+task = "d9-copy-mappings"
+functions = ["createSetupErrorMessage", "hasResult", "LazyStreamObserver", "forwardStream", "lazyStream"]
+part = "lazyStream and what it uses, which telemetry.ts and models.ts call; lazyApi is out (JavaScript lazy-loading shim)"
+
+[[file]]
+upstream = "packages/coding-agent/src/core/footer-data-provider.ts"
+rust = "crates/pi-coding-agent/src/core/resource_loader.rs"
+task = "d9-copy-mappings"
+functions = ["GitPaths", "findGitPaths"]
+part = "findGitPaths, which resource-loader.ts calls, without headPath, which only the footer reads; the rest is out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/chord/src/registries/registry.ts"
+rust = "crates/pi-durable/tests/upstream/harness_registry_reader.rs"
+task = "d9-copy-mappings"
+functions = ["defineRegistry"]
+part = "a stand-in for one registry and its contributions, the part harness-registry-reader.test.ts reads; the rest is out (Chord module durable doesn't use)"
+
+[[file]]
+upstream = "packages/ai/catalog/sources/models-dev.ts"
+rust = "crates/pi-ai/tests/upstream/reasoning_options.rs"
+task = "d9-copy-mappings"
+functions = ["ModelsDevReasoningOption"]
+part = "the reasoning option type getEffortThinkingLevelMap reads, as JSON values; the rest is out (catalog generator)"
+
+[[file]]
+upstream = "packages/ai/catalog/reasoning.ts"
+rust = "crates/pi-ai/tests/upstream/reasoning_options.rs"
+task = "d9-copy-mappings"
+functions = ["THINKING_LEVELS", "getEffortThinkingLevelMap"]
+part = "getEffortThinkingLevelMap, which reasoning-options.test.ts checks; the rest is out (catalog generator)"
+
+# Copies of an npm package's declarations, which no upstream path holds. `manifest` is the upstream package.json that
+# pins the package; `scripts/upstream.sh copies` fails once it pins another version than `version`, and compares
+# `functions` with `types` of the package installed in the oracle build at the crate's commit when that build exists.
+
+[[package]]
+name = "@earendil-works/pi-images"
+version = "0.1.1"
+manifest = "packages/durable/package.json"
+types = "dist/index.d.ts"
+rust = "crates/pi-durable/src/images/pi_images/processor.rs"
+task = "d9-copy-mappings"
+functions = ["FittedImage", "ImageJob", "compileImages", "openImageJob"]
+part = "the library's job types and functions processor.ts imports; pi-images.wasm itself is embedded byte for byte (crates/pi-durable/wasm/SOURCE.md)"
 
 [[rule]]
 match = "^(apps/|packages/(tui|agent|env|evals)/)"

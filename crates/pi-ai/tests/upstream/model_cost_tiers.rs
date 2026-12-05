@@ -98,8 +98,8 @@ mod catalog {
         base
     }
 
-    /// `buildOpenRouterCatalog(listed, [], []).chat` of catalog/sources/openrouter.ts, reduced to what these tests
-    /// read: the tool-capable models and their cost.
+    /// `buildOpenRouterCatalog` of catalog/sources/openrouter.ts, as `buildOpenRouterCatalog(listed, [], []).chat`,
+    /// reduced to what these tests read: the tool-capable models and their cost.
     pub fn build_open_router_catalog_chat_costs(listed: &[Value]) -> Vec<ModelCost> {
         listed
             .iter()
@@ -127,7 +127,7 @@ mod catalog {
         }
     }
 
-    /// `RATE_FIELDS`: each rate and the field of its prompt-length brackets.
+    /// `RATE_FIELDS` of catalog/sources/vercel-ai-gateway.ts: each rate and the field of its prompt-length brackets.
     const RATE_FIELDS: [(&str, &str); 4] = [
         ("input", "input_tiers"),
         ("output", "output_tiers"),

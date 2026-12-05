@@ -185,6 +185,7 @@ mod stand_in {
     pub struct SessionManager(Arc<Mutex<SessionTree>>);
 
     impl SessionManager {
+        /// `SessionManager.inMemory` of session-manager.ts.
         pub fn in_memory() -> Self {
             Self::default()
         }
@@ -203,6 +204,7 @@ mod stand_in {
             id
         }
 
+        /// `SessionManager.appendModelChange` of session-manager.ts.
         pub fn append_model_change(&self, provider: &str, model_id: &str) -> String {
             self.append(SessionEntry::ModelChange {
                 provider: provider.to_owned(),
@@ -210,17 +212,19 @@ mod stand_in {
             })
         }
 
+        /// `SessionManager.appendMessage` of session-manager.ts.
         pub fn append_message(&self, message: impl Into<Message>) -> String {
             self.append(SessionEntry::Message {
                 message: message.into(),
             })
         }
 
-        /// `appendThinkingLevelChange`: an entry `getBranchSelection` skips.
+        /// `SessionManager.appendThinkingLevelChange` of session-manager.ts: an entry `getBranchSelection` skips.
         pub fn append_thinking_level_change(&self) -> String {
             self.append(SessionEntry::Other)
         }
 
+        /// `SessionManager.appendCustomEntry` of session-manager.ts.
         pub fn append_custom_entry(&self, custom_type: &str, data: Value) -> String {
             self.append(SessionEntry::Custom {
                 custom_type: custom_type.to_owned(),
@@ -228,7 +232,7 @@ mod stand_in {
             })
         }
 
-        /// The entries from the root to the leaf.
+        /// `SessionManager.getBranch` of session-manager.ts: the entries from the root to the leaf.
         pub fn get_branch(&self) -> Vec<SessionEntry> {
             let tree = self.0.lock();
             let mut branch = Vec::new();
@@ -242,6 +246,7 @@ mod stand_in {
             branch
         }
 
+        /// `SessionManager.getLeafId` of session-manager.ts.
         pub fn get_leaf_id(&self) -> Option<String> {
             self.0.lock().leaf_id.clone()
         }
@@ -250,7 +255,7 @@ mod stand_in {
             self.0.lock().leaf_id = Some(id.to_owned());
         }
 
-        /// `buildSessionContext().messages`.
+        /// `SessionManager.buildSessionContext` of session-manager.ts, as `buildSessionContext().messages`.
         fn messages(&self) -> Vec<Message> {
             self.get_branch()
                 .into_iter()
@@ -403,14 +408,18 @@ mod stand_in {
     }
 
     impl AgentSession {
+        /// `AgentSession.model` of agent-session.ts.
         pub fn model(&self) -> Option<Model> {
             self.agent.state.lock().model.clone()
         }
 
+        /// `AgentSession.messages` of agent-session.ts.
         pub fn messages(&self) -> Vec<Message> {
             self.agent.state.lock().messages.clone()
         }
 
+        /// `AgentSession.routedModel` of agent-session.ts.
+        ///
         /// Under a virtual selection, the physical model and thinking level of the latest successful response.
         pub fn routed_model(&self) -> Option<(Model, Option<ModelThinkingLevel>)> {
             let state = self.agent.state.lock();
@@ -427,7 +436,7 @@ mod stand_in {
 
         pub fn dispose(&self) {}
 
-        /// `_installAgentRequestProjection`: route a virtual selection for each request.
+        /// `AgentSession._installAgentRequestProjection` of agent-session.ts: route a virtual selection for each request.
         fn install_agent_request_projection(&self) {
             let previous_prepare_request = self.agent.prepare_request.lock().clone();
             let runtime = self.runtime.clone();
@@ -488,7 +497,7 @@ mod stand_in {
             });
         }
 
-        /// `_recordModelSelection`: record the model on the current branch when the branch implies another one.
+        /// `AgentSession._recordModelSelection` of agent-session.ts: record the model on the current branch when the branch implies another one.
         fn record_model_selection(&self) {
             let Some(model) = self.model() else { return };
             let get_model =
@@ -513,7 +522,7 @@ mod stand_in {
                 .append_model_change(&model.provider, &model.id);
         }
 
-        /// `prompt(text)`: one user message and one response.
+        /// `AgentSession.prompt` of agent-session.ts, as `prompt(text)`: one user message and one response.
         pub async fn prompt(&self, text: &str) {
             self.record_model_selection();
             let message = super::user(text, pi_js::globals::date_now());
@@ -561,7 +570,7 @@ mod stand_in {
                 .push(Message::Assistant(response));
         }
 
-        /// `setModel(model)`: select the model and record it.
+        /// `AgentSession.setModel` of agent-session.ts, as `setModel(model)`: select the model and record it.
         pub async fn set_model(&self, model: &Model) {
             let configured = self
                 .runtime

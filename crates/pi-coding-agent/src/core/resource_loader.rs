@@ -11,7 +11,7 @@
 //!
 //! Deviations from upstream:
 //! - `findGitPaths` comes from footer-data-provider.ts, which has no task (out of scope with the TUI footer). The part
-//!   this file needs is ported below as [`find_git_paths`].
+//!   this file needs is ported below as [`find_git_paths`], and a partial row of sync/paths.toml maps it here.
 //! - `path.basename` and `path.dirname` are small helpers here for the resolved paths this file passes; the
 //!   `node:path` port in utils/paths.rs has neither.
 //! - The warning for a context file that cannot be read goes to stderr without chalk's yellow.

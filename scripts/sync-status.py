@@ -8,9 +8,14 @@
 #       the mirror's main.
 #   sync-status.py check
 #       Every partial row of sync/paths.toml (a [[file]] row with `functions`) names declarations that exist in its
-#       upstream file at the commit its crate follows, and a Rust file that exists and names each of them.
+#       upstream file at the commit its crate follows, and a Rust file that exists and marks each of them: a `///` doc
+#       comment that holds the name in backticks and the upstream file's name, such as "`getPiUserAgent` of
+#       pi-user-agent.ts", on the item that holds the copy. A [[package]] row is the same for an npm package's
+#       declarations: upstream's `manifest` at the crate's commit pins the row's `version`, the Rust file marks each
+#       name with the package's last name part (pi-images), and where the oracle build at that commit has the
+#       package installed, it is that version and its `types` file declares each name.
 #   sync-status.py self-test
-#       Runs the classification against a scratch git repository.
+#       Runs the classification and the check against a scratch git repository.
 #
 # A [[file]] row maps an upstream file to a Rust file. Without `functions` it covers the whole file. With
 # `functions` it covers only those declarations: a copy of upstream code in a file of another task (docs/
@@ -18,6 +23,7 @@
 # listed declarations; the file's [[rule]] (out or later) classifies the rest of it. A name is a top-level
 # declaration (`stripJsonComments`) or a member of a top-level class (`AgentSession.setModel`). Otherwise the first
 # [[rule]] whose `match` matches the path classifies it.
+import json
 import os
 import re
 import subprocess
@@ -218,7 +224,9 @@ def cmd_status(args, root=ROOT, mirror=MIRROR, out=print):
     return results
 
 
-def check(root=ROOT, mirror=MIRROR):
+def check(root=ROOT, mirror=MIRROR, cache=None):
+    # The problems of the partial rows and the [[package]] rows. `cache` is the directory of the oracle builds
+    # (<main checkout>/.cache/upstream); a package installed in the build at its crate's commit is compared with it.
     crates, pin = state_commits(root)
     files, _ = load_paths(root)
     problems = []
@@ -227,35 +235,116 @@ def check(root=ROOT, mirror=MIRROR):
             if "functions" not in row:
                 continue
             rust = row.get("rust", "")
-            crate = rust.split("/")[1] if rust.startswith("crates/") else None
-            commit = crates.get(crate, pin)
+            commit = crate_commit(crates, pin, rust)
             text = show(mirror, commit, upstream)
             if text is None:
                 problems.append(f"{upstream}: not in upstream at {commit[:9]}")
                 continue
-            rust_path = root / rust
-            if not rust_path.is_file():
-                problems.append(f"{upstream}: Rust file {rust} does not exist")
-                continue
-            rust_text = rust_path.read_text()
-            if not row["functions"]:
-                problems.append(f"{upstream}: `functions` is empty")
-            for name in row["functions"]:
-                if not declaration_spans(text, name):
-                    problems.append(f"{upstream}: no declaration {name} at {commit[:9]}")
-                if not re.search(rf"\b{re.escape(name.split('.')[-1])}\b", rust_text):
-                    problems.append(f"{upstream}: {rust} does not name {name}")
+            problems += copy_problems(root, upstream, row, text, commit, upstream.rsplit("/", 1)[-1])
+    for row in load_packages(root):
+        problems += package_problems(root, mirror, cache, crates, pin, row)
     return problems
 
 
+def crate_commit(crates, pin, rust):
+    crate = rust.split("/")[1] if rust.startswith("crates/") else None
+    return crates.get(crate, pin)
+
+
+def copy_problems(root, source, row, text, commit, file_name):
+    # A copy's `functions` exist in `text`, the upstream source at `commit` (not checked when None), and its Rust file
+    # marks each of them.
+    rust = row.get("rust", "")
+    rust_path = root / rust
+    if not rust_path.is_file():
+        return [f"{source}: Rust file {rust} does not exist"]
+    blocks = doc_blocks(rust_path.read_text())
+    problems = []
+    if not row["functions"]:
+        problems.append(f"{source}: `functions` is empty")
+    for name in row["functions"]:
+        if text is not None and not declaration_spans(text, name):
+            problems.append(f"{source}: no declaration {name} at {commit[:9]}")
+        if not any(f"`{name}`" in block and file_name in block for block in blocks):
+            problems.append(f"{source}: {rust} has no doc comment naming `{name}` and {file_name}")
+    return problems
+
+
+def load_packages(root):
+    return tomllib.loads((root / "sync" / "paths.toml").read_text()).get("package", [])
+
+
+def package_problems(root, mirror, cache, crates, pin, row):
+    # A [[package]] row: a copy of an npm package's declarations, which no upstream path holds. Upstream's manifest at
+    # the crate's commit must pin the version the copy follows, and the Rust file marks each declaration with the
+    # package's last name part (pi-images). Where the oracle build at that commit has the package installed, its
+    # version and its declarations in `types` are checked too.
+    name, version, rust = row["name"], row["version"], row.get("rust", "")
+    commit = crate_commit(crates, pin, rust)
+    manifest = show(mirror, commit, row["manifest"])
+    if manifest is None:
+        return [f"{name}: {row['manifest']} not in upstream at {commit[:9]}"]
+    dependencies = json.loads(manifest)
+    pinned = next(
+        (dependencies[kind][name] for kind in DEPENDENCY_KINDS if name in dependencies.get(kind, {})), None
+    )
+    if pinned != version:
+        return [f"{name}: {row['manifest']} at {commit[:9]} pins {pinned}, the copy in {rust} follows {version}"]
+    installed = None if cache is None else cache / commit / "node_modules" / name
+    if installed is None or not (installed / "package.json").is_file():
+        # No build to read the declarations from: only the markers are checked.
+        return copy_problems(root, name, row, None, commit, name.rsplit("/", 1)[-1])
+    installed_version = json.loads((installed / "package.json").read_text()).get("version")
+    if installed_version != version:
+        return [f"{name}: the oracle build at {commit[:9]} has {installed_version}, the copy in {rust} follows {version}"]
+    types = installed / row["types"]
+    if not types.is_file():
+        return [f"{name}: {types} does not exist"]
+    return copy_problems(root, name, row, types.read_text(), commit, name.rsplit("/", 1)[-1])
+
+
+DEPENDENCY_KINDS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+
+
+def oracle_cache(root=ROOT):
+    # <main checkout>/.cache/upstream, which every slot shares (scripts/oracle-build.sh).
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False).stdout.strip()
+    return Path(common).parent / ".cache" / "upstream" if common else None
+
+
+def doc_blocks(rust_text):
+    # The `///` doc comments of a Rust file, each run of consecutive lines as one string. A copy marks each copied
+    # declaration with the upstream name in backticks and the upstream file's name in the doc comment of the item
+    # that holds it, such as "/// `registerApiProvider` of compat.ts.", so removing the item removes the marker.
+    blocks, current = [], []
+    for line in rust_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("///"):
+            current.append(stripped[3:])
+        elif current:
+            blocks.append("\n".join(current))
+            current = []
+    if current:
+        blocks.append("\n".join(current))
+    return blocks
+
+
 def cmd_check():
-    problems = check()
+    cache = oracle_cache()
+    problems = check(cache=cache)
     for problem in problems:
         print(problem)
     if problems:
         sys.exit(1)
     count = sum(1 for rows in load_paths(ROOT)[0].values() for r in rows if "functions" in r)
-    print(f"ok: {count} partial rows")
+    crates, pin = state_commits(ROOT)
+    packages = load_packages(ROOT)
+    compared = [
+        row["name"]
+        for row in packages
+        if cache and (cache / crate_commit(crates, pin, row.get("rust", "")) / "node_modules" / row["name"]).is_dir()
+    ]
+    print(f"ok: {count} partial rows, {len(packages)} packages ({len(compared)} compared with the oracle build)")
 
 
 SELF_TEST_V1 = """import { x } from "./x.ts";
@@ -282,6 +371,39 @@ export class Session {
 }
 """
 
+SELF_TEST_SET_MODEL = """/// `Session.setModel` of json.ts: select the model.
+fn set_model(session: &mut Session, model: &str) {
+    session.model = model.to_owned();
+}
+"""
+
+SELF_TEST_PACKAGE = """[[package]]
+name = "@x/pkg"
+version = "{version}"
+manifest = "packages/durable/package.json"
+types = "dist/index.d.ts"
+rust = "crates/pi-coding-agent/copy.rs"
+task = "t"
+functions = ["openJob"]
+"""
+
+SELF_TEST_COPY = f"""/// `openJob` of pkg.
+fn open_job() {{}}
+
+/// `stripJsonComments` of json.ts.
+///
+/// Strip comments.
+fn strip_json_comments(input: &str) -> String {{
+    input.replace('a', "")
+}}
+
+{SELF_TEST_SET_MODEL}
+// The session setModel changes.
+struct Session {{
+    model: String,
+}}
+"""
+
 
 def self_test():
     with tempfile.TemporaryDirectory() as scratch:
@@ -303,16 +425,41 @@ def self_test():
             return git(mirror, "rev-parse", "HEAD").stdout.strip()
 
         git(mirror, "init", "-q", "-b", "main")
+        (mirror / "packages" / "durable").mkdir(parents=True)
+        (mirror / "packages" / "durable" / "package.json").write_text('{"dependencies": {"@x/pkg": "1.0.0"}}')
         pin = commit(SELF_TEST_V1, "pin")
         (root / "crates" / "pi-coding-agent").mkdir(parents=True)
-        (root / "crates" / "pi-coding-agent" / "copy.rs").write_text("// stripJsonComments, setModel\n")
+        copy = root / "crates" / "pi-coding-agent" / "copy.rs"
+        copy.write_text(SELF_TEST_COPY)
         (root / "sync" / "state.toml").write_text(f'[pin]\ncommit = "{pin}"\n\n[crates]\npi-coding-agent = "{pin}"\n')
         (root / "sync" / "paths.toml").write_text(
             f'[[file]]\nupstream = "{path}"\nrust = "crates/pi-coding-agent/copy.rs"\ntask = "t"\n'
             'functions = ["stripJsonComments", "Session.setModel"]\n\n'
-            '[[rule]]\nmatch = "^packages/coding-agent/"\nclass = "out"\nreason = "rest"\n'
+            '[[rule]]\nmatch = "^packages/coding-agent/"\nclass = "out"\nreason = "rest"\n\n'
+            + SELF_TEST_PACKAGE.format(version="1.0.0")
         )
         assert check(root, mirror) == [], check(root, mirror)
+        # The package installed in the oracle build at the crate's commit: its declarations and version count.
+        cache = scratch / "cache"
+        installed = cache / pin / "node_modules" / "@x" / "pkg"
+        (installed / "dist").mkdir(parents=True)
+        (installed / "package.json").write_text('{"version": "1.0.0"}')
+        (installed / "dist" / "index.d.ts").write_text("export declare function openJob(): void;\n")
+        assert check(root, mirror, cache) == [], check(root, mirror, cache)
+        (installed / "dist" / "index.d.ts").write_text("export declare function openOtherJob(): void;\n")
+        assert check(root, mirror, cache) == [f"@x/pkg: no declaration openJob at {pin[:9]}"], check(root, mirror, cache)
+        (installed / "package.json").write_text('{"version": "1.0.1"}')
+        assert check(root, mirror, cache) == [
+            f"@x/pkg: the oracle build at {pin[:9]} has 1.0.1, the copy in crates/pi-coding-agent/copy.rs follows 1.0.0"
+        ], check(root, mirror, cache)
+        # Upstream pinning another version than the copy follows fails with or without a build.
+        paths = (root / "sync" / "paths.toml").read_text()
+        (root / "sync" / "paths.toml").write_text(paths.replace('version = "1.0.0"', 'version = "0.9.0"'))
+        assert check(root, mirror) == [
+            f"@x/pkg: packages/durable/package.json at {pin[:9]} pins 1.0.0, the copy in crates/pi-coding-agent/copy.rs"
+            " follows 0.9.0"
+        ], check(root, mirror)
+        (root / "sync" / "paths.toml").write_text(paths)
 
         v2 = SELF_TEST_V1.replace('.replace(/a/g, "")', '.replace(/b/g, "")')
         commit(v2, "body of the copied function")
@@ -338,12 +485,22 @@ def self_test():
         assert "copied: stripJsonComments -> crates/pi-coding-agent/copy.rs" in lines[1], lines
         assert "copied: Session.setModel" in "\n".join(lines), lines
 
-        (root / "crates" / "pi-coding-agent" / "copy.rs").write_text("// nothing\n")
-        problems = check(root, mirror)
-        assert problems == [
-            f"{path}: crates/pi-coding-agent/copy.rs does not name stripJsonComments",
-            f"{path}: crates/pi-coding-agent/copy.rs does not name Session.setModel",
-        ], problems
+        missing = f"{path}: crates/pi-coding-agent/copy.rs has no doc comment naming"
+        # Removing one copy, with its doc comment, fails for that copy only, though its name is still in the file.
+        copy.write_text(SELF_TEST_COPY.replace(SELF_TEST_SET_MODEL, ""))
+        assert "setModel" in copy.read_text()
+        assert check(root, mirror) == [f"{missing} `Session.setModel` and json.ts"], check(root, mirror)
+        # A marker in a plain comment, or one without the upstream file's name, does not count.
+        copy.write_text(SELF_TEST_COPY.replace("/// `stripJsonComments` of json.ts.", "// `stripJsonComments` of json.ts."))
+        assert check(root, mirror) == [f"{missing} `stripJsonComments` and json.ts"], check(root, mirror)
+        copy.write_text(SELF_TEST_COPY.replace("`stripJsonComments` of json.ts", "`stripJsonComments`"))
+        assert check(root, mirror) == [f"{missing} `stripJsonComments` and json.ts"], check(root, mirror)
+        copy.write_text("// stripJsonComments, Session.setModel\nfn strip_json_comments() {}\n")
+        assert check(root, mirror) == [
+            f"{missing} `stripJsonComments` and json.ts",
+            f"{missing} `Session.setModel` and json.ts",
+            "@x/pkg: crates/pi-coding-agent/copy.rs has no doc comment naming `openJob` and pkg",
+        ], check(root, mirror)
     print("ok: self-test")
 
 

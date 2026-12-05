@@ -18,7 +18,7 @@ use crate::providers::openai_codex_models::OPENAI_CODEX_MODELS;
 use crate::types::{AnyModel, ProviderStreams};
 
 /// `openAICodexResponsesApi()` of openai-codex-responses.lazy.ts: the API module as `ProviderStreams`.
-fn open_ai_codex_responses_api() -> ProviderStreams {
+pub fn open_ai_codex_responses_api() -> ProviderStreams {
     ProviderStreams {
         stream: Arc::new(openai_codex_responses::stream),
         stream_simple: Arc::new(openai_codex_responses::stream_simple),
