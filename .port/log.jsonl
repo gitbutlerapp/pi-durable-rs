@@ -2156,3 +2156,4 @@
 {"time": "2026-12-05T13:22:55+01:00", "event": "done", "task": "d1-patch-5", "commit": "ffc152c548cbf18fc8bfd1cf8dee3fb3ed020b0b", "tests": ["(no upstream test files of its own) packages/durable/test/harness-generation.test.ts and packages/durable/test/harness-idle-scopes.test.ts: 1 case each marked patched (05-context-retention) and passing against the patched TypeScript; 3 tests of the app's patch added in harness_idle_scopes::app_context_retention, all passing; 0 skipped, 0 ignored", "scenarios: 144/144 checks (main: 144/144); workspace at landing: upstream cases 3190 of 3410 passing (8 patched); differential 255 of 255"]}
 {"time": "2026-12-05T13:22:55+01:00", "event": "finished", "task": "d1-patch-5", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T13:22:55+01:00", "event": "audit-claim", "task": "d1-patch-5", "attempt": 1}
+{"time": "2026-12-05T13:31:51+01:00", "event": "started", "task": "audit:d1-patch-5", "agent": 3307}

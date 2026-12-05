@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:22:55+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:31:51+01:00; do not edit.
 
 ## Status
 
@@ -142,10 +142,10 @@ Decided:
 
 ## Score
 
-After d1-patch-5 at 2026-12-05T13:22:42+01:00:
+After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
-- Differential tests: 255 of 255 passing.
+- Differential tests: 294 of 294 passing.
 - Scenarios: 48 of 48 match TypeScript end to end; checks 144 of 144, provider 48/48, storage 48/48, harness 48/48.
 
 | day | upstream passing | differential | scenario checks | landings |
@@ -154,7 +154,7 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 255 | 144 to 144 | 5 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 6 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -167,7 +167,7 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 | pi-ai | 671 | 669 | 597 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 183 | 80 | 6 | 0/0 |
-| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 173/173 |
+| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 212/212 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -181,7 +181,7 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1654 | 0 | 1790 | 0 | 5 | 627 |
+| pi-durable | 1523 | 1654 | 0 | 1790 | 0 | 5 | 666 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -589,7 +589,7 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
-| d1-patch-5 | todo |  |  |
+| d1-patch-5 | running |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
@@ -992,8 +992,6 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 
 ## Last events
 
-- 2026-12-05T12:40:35+01:00 started task=audit:d1-patch-4, agent=3296
-- 2026-12-05T12:42:34+01:00 fix-added task=fix-d1-patch-4-1, source=d1-patch-4, findings=1
 - 2026-12-05T12:42:34+01:00 audit-done task=d1-patch-4, findings=1, fix=fix-d1-patch-4-1
 - 2026-12-05T12:42:34+01:00 finished task=audit:d1-patch-4, state=done, outcome=AUDITED
 - 2026-12-05T12:51:07+01:00 done task=d4-pi-images-diff, commit=7317717661e91d482b27d700e04ccba87cd5fb89
@@ -1022,3 +1020,5 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 - 2026-12-05T13:22:42+01:00 started task=d1-patch-6, agent=3305
 - 2026-12-05T13:22:55+01:00 done task=d1-patch-5, commit=ffc152c548cbf18fc8bfd1cf8dee3fb3ed020b0b
 - 2026-12-05T13:22:55+01:00 finished task=d1-patch-5, state=done, outcome=DONE
+- 2026-12-05T13:22:55+01:00 audit-claim task=d1-patch-5, attempt=1
+- 2026-12-05T13:31:51+01:00 started task=audit:d1-patch-5, agent=3307
