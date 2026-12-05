@@ -6,18 +6,18 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-05T17:51:05+01:00.
 
-Tasks: 290 done, 0 failed, 3 deferred, 1 running, 0 todo, of 294.
+Tasks: 291 done, 0 failed, 3 deferred, 0 running, 0 todo, of 294.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 63 of 66 done
+- Phase 5: 64 of 66 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-fix-sqlite-answer-order-1-1-1 (agent 3330, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -1007,6 +1007,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | fix-sqlite-answer-order-1 | 2026-12-05T17:50 | 1 | 5003150e7 |
 | fix-env-watch-compare-1 | 2026-12-05T16:44 | 1 | 3871715a6 |
 | fix-fix-sqlite-answer-order-1-1 | 2026-12-05T18:50 | 1 | 09ece3dca |
+| fix-fix-fix-sqlite-answer-order-1-1-1 | 2026-12-05T19:45 | 1 | 1fd3c3d6d |
 
 ## Failed and deferred
 
@@ -1018,8 +1019,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T16:34:46+01:00 audit-done task=env-watch-compare, findings=6, fix=fix-env-watch-compare-1
-- 2026-12-05T16:34:46+01:00 finished task=audit:env-watch-compare, state=done, outcome=AUDITED
 - 2026-12-05T16:34:47+01:00 claim task=fix-env-watch-compare-1, slot=1, attempt=1
 - 2026-12-05T16:34:47+01:00 started task=fix-env-watch-compare-1, agent=3326
 - 2026-12-05T16:44:48+01:00 done task=fix-env-watch-compare-1, commit=3871715a6ce76bfdcf3c87eda24c7683debcd7c2
@@ -1048,3 +1047,5 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-05T18:56:51+01:00 claim task=fix-fix-fix-sqlite-answer-order-1-1-1, slot=1, attempt=1
 - 2026-12-05T18:56:52+01:00 started task=fix-fix-fix-sqlite-answer-order-1-1-1, agent=3330
 - 2026-12-05T19:45:24+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=Audited although a fix task: chord's transaction API became 'static and transactions run unpolled.
+- 2026-12-05T19:45:24+01:00 done task=fix-fix-fix-sqlite-answer-order-1-1-1, commit=1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288
+- 2026-12-05T19:45:24+01:00 finished task=fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=DONE

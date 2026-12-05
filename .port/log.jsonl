@@ -2256,3 +2256,5 @@
 {"time": "2026-12-05T18:56:51+01:00", "event": "claim", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-05T18:56:52+01:00", "event": "started", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "agent": 3330}
 {"time": "2026-12-05T19:45:24+01:00", "event": "decision", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "text": "Audited although a fix task: chord's transaction API became 'static and transactions run unpolled."}
+{"time": "2026-12-05T19:45:24+01:00", "event": "done", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "commit": "1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288", "tests": ["(fix task, no upstream test files of its own): workspace upstream cases 3190 of 3410 passing (3275 ported, 135 skipped, 85 ignored, 71 patched)", "scenarios: 144/144 checks (main: 144/144); pi_durable_diff: 130 of 130 differential, pi_durable_compat: 82 of 82"]}
+{"time": "2026-12-05T19:45:24+01:00", "event": "finished", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "state": "done", "outcome": "DONE"}
