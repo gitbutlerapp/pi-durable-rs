@@ -2143,3 +2143,5 @@
 {"time": "2026-12-05T13:01:22+01:00", "event": "for-david", "task": "sync-v1-8-0", "item": "tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml."}
 {"time": "2026-12-05T13:01:22+01:00", "event": "for-david", "task": "sync-v1-8-0", "item": "Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed."}
 {"time": "2026-12-05T13:01:22+01:00", "event": "finished", "task": "sync-v1-8-0", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T13:01:22+01:00", "event": "claim", "task": "fix-d4-pi-images-diff-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-05T13:01:22+01:00", "event": "audit-claim", "task": "sync-v1-8-0", "attempt": 1}
