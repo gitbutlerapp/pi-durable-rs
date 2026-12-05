@@ -1,0 +1,24 @@
+# env-watch-compare: env watch conformance failures, upstream TypeScript against Rust, 2026-12-05
+
+Made with scripts/env-watch-compare.py (the first two windows with an earlier copy of it in /tmp that logged the
+same fields except the FSEvents delay). Each pair runs upstream's `vitest --run test/env-node-conformance.test.ts -t
+watch` in .cache/upstream/867444aa (unpatched) and Rust's `cargo test -p pi-durable --test pi_durable_upstream --
+env_node_conformance::`, one after the other, order alternating, never in parallel, paused while land.lock was held.
+"Stress N" ran N processes that create, rename and remove files under /tmp to load fseventsd. The FSEvents delay is
+the slowest of 10 writes seen through Node's fs.watch, measured before each run.
+
+| Window | Rust at | Stress | Pairs | fseventsd CPU (median, max) | Upstream failed runs | Rust failed runs |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15:04 to 15:14 | c3f1abd7 | 0 | 40 | 4%, 19% | 1 (load average 144) | 0 |
+| 15:15 to 15:38 | c3f1abd7 | 3 | 40 | 40%, 102% | 0 | 0 |
+| 15:42 to 16:08 | d5a922ef | 0 | 40 | 0.3%, 3% | 0 | 0 |
+| 16:08 to 16:24 | d5a922ef | 4 | 40 | 124%, 131% | 0 | 0 |
+
+Total: upstream 1 of 160 runs failed, Rust 0 of 160. Upstream's one failure was
+`watch follows a directory replaced at the same path`: "No change reported .../skills/a/y.md; got []", the same
+message Rust's land.sh failures on 2026-12-04 show.
+
+The FSEvents delay stayed at 1 to 53 ms in every window, also with fseventsd at 130% CPU, so file churn alone does
+not reproduce the 1 to 9 s delays seen on 2026-12-04. In land.sh's logs the watch cases needed a rerun only between
+2026-12-04 07:01 and 08:41 (7 landings) and in none of the 12 landings since. Rust at c3f1abd7 includes fe8bfae2;
+d5a922ef also includes cd9eb75e (the audit fixes).
