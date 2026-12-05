@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:13:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:13:27+01:00; do not edit.
 
 ## Status
 
-The port is stopped since 2026-12-04T09:16:22+01:00.
+The port is running since 2026-12-05T12:13:27+01:00.
 
 Tasks: 272 done, 0 failed, 3 deferred, 0 running, 11 todo, of 286.
 - Phase 0: 11 of 11 done
@@ -979,7 +979,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T08:11:42+01:00 finished task=audit:d1-patch-1, state=done, outcome=AUDITED
 - 2026-12-04T08:32:38+01:00 decision task=d1-patch-3, text=check-task.py now reruns the env watch cases like land.sh (6d7f1035), closing the gap that failed d1-patch-3's landing; its retry continues from d7eadcde.
 - 2026-12-04T08:32:55+01:00 retry task=d1-patch-3, reason=The code is finished but did not land. All three land.sh attempts failed, and only the fseventsd-dependent env watch cases broke them. fseventsd sat at 100 to 110% CPU and 4.4 GB the whole time. Attempt 1 hit a rebase conflict in patches/series against d1-patch-1. I resolved it as "01-codemode-section.patch" then "03-tool-state-changes.patch" and built that oracle key. Attempt 2 failed because the env watch cases failed 4 times even when rerun alone. Attempt 3 got past land.sh's watch retry in test_workspace. It then failed at `check-task.py d1-patch-3 --no-progress`, which runs `cargo test --workspace --quiet` again without the watch-flake tolerance, and 3 watch cases failed there. That is a gap in scripts/land.sh: the leniency covers only its own test run, not the second full run inside check-task. Every other test in the workspace passed in every run. A retry needs nothing but a `scripts/land.sh d1-patch-3` from slot-3 when fseventsd is quiet, or a land.sh fix so check-task's run ge
 - 2026-12-04T08:32:55+01:00 finished task=d1-patch-3, state=done, outcome=RETRY
@@ -1009,3 +1008,4 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-04T09:16:22+01:00 stop agents=7
 - 2026-12-04T09:18:56+01:00 paused text=David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept.
 - 2026-12-05T12:13:22+01:00 decision text=Chat 857220 (David AFK, 2026-12-04 12:30): only three items now. Sync to v1.8.0 (sync-v1-8-0), D1 (d1-patch-4/5/6, d1-patch-2 after the sync, d1-final-check), D4 as a pi-images byte check (d4-pi-images-diff). D3 skipped (d3-live-tests-prep deferred). env-watch-compare, sqlite-answer-order, fix-fix-durable-env-node-tests-2-1 and d9-copy-mappings wait for the three. Slots 3 to keep load down. D2 now: follow the release the app runs.
+- 2026-12-05T12:13:27+01:00 go project=pi-durable-rust
