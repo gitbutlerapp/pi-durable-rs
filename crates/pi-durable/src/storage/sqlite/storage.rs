@@ -12,6 +12,10 @@
 //! - `watchCalls` is [`WatchedExecutor`], an executor that sets a shared flag when one of its calls fails.
 //! - A transaction callback's errors are [`Thrown`], which carries the thrown [`AbortReason`] through Chord's
 //!   `transaction`.
+//! - A Rust async function ends in the microtask in which upstream's promise settles, and an `await` of it goes on at
+//!   once, where upstream's goes on a microtask later. Wherever upstream awaits one of its own async functions, in
+//!   reads and commits alike, the Rust code awaits it with `.returned()` (`core_thread::returned`), so a read or a
+//!   commit resumes its caller in the microtask upstream's does (PORTING.md, "Runtime").
 
 use std::fmt;
 use std::sync::Arc;
@@ -458,7 +462,7 @@ impl SqliteStorage {
     ) -> Result<Option<StoredEntry>, AbortReason> {
         let mut conversation = None;
         if let Some(conversation_id) = conversation_id {
-            conversation = self.read_conversation(conversation_id).await?;
+            conversation = self.read_conversation(conversation_id).returned().await?;
             if conversation.is_none() {
                 return Err(request_error(format!(
                     "Unknown conversation: {conversation_id}"
@@ -487,7 +491,10 @@ impl SqliteStorage {
                     return Ok(None);
                 };
                 upper_entry_id = upper_entry_id.min(parent.at.get());
-                conversation = self.parent_conversation(parent.conversation_id).await?;
+                conversation = self
+                    .parent_conversation(parent.conversation_id)
+                    .returned()
+                    .await?;
             }
             if entry.id.get() > upper_entry_id {
                 return Ok(None);
@@ -505,7 +512,8 @@ impl SqliteStorage {
         conversation_id: ConversationId,
         at_or_before_entry_id: Option<EntryId>,
     ) -> Result<Option<HeadMarker>, AbortReason> {
-        let Some(mut conversation) = self.read_conversation(conversation_id).await? else {
+        let Some(mut conversation) = self.read_conversation(conversation_id).returned().await?
+        else {
             return Err(request_error(format!(
                 "Unknown conversation: {conversation_id}"
             )));
@@ -541,7 +549,10 @@ impl SqliteStorage {
             };
             let at = id_integer(parent.at);
             upper = Some(upper.map_or(at, |upper| upper.min(at)));
-            conversation = self.parent_conversation(parent.conversation_id).await?;
+            conversation = self
+                .parent_conversation(parent.conversation_id)
+                .returned()
+                .await?;
         }
     }
 
@@ -554,9 +565,17 @@ impl SqliteStorage {
         let ScanStart { order, after } =
             scan_start(query.order, cursor, ScanOrder::Descending).map_err(AbortReason::error)?;
         if order == ScanOrder::Ascending {
-            return self.read_entries_ascending(query, limit, after).await;
+            // `return this.readEntriesAscending(...)` from an async function: its promise adopts that one, a job later.
+            return self
+                .read_entries_ascending(query, limit, after)
+                .returned()
+                .await;
         }
-        let Some(mut conversation) = self.read_conversation(query.conversation_id).await? else {
+        let Some(mut conversation) = self
+            .read_conversation(query.conversation_id)
+            .returned()
+            .await?
+        else {
             return Err(request_error(format!(
                 "Unknown conversation: {}",
                 query.conversation_id
@@ -606,7 +625,10 @@ impl SqliteStorage {
             {
                 break;
             }
-            conversation = self.parent_conversation(parent.conversation_id).await?;
+            conversation = self
+                .parent_conversation(parent.conversation_id)
+                .returned()
+                .await?;
         }
         page(values, limit, ScanOrder::Descending)
     }
@@ -619,7 +641,11 @@ impl SqliteStorage {
         after: Option<i64>,
     ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
         let mut segments: Vec<(ConversationId, Option<i64>)> = Vec::new();
-        let Some(mut conversation) = self.read_conversation(query.conversation_id).await? else {
+        let Some(mut conversation) = self
+            .read_conversation(query.conversation_id)
+            .returned()
+            .await?
+        else {
             return Err(request_error(format!(
                 "Unknown conversation: {}",
                 query.conversation_id
@@ -639,7 +665,10 @@ impl SqliteStorage {
             {
                 break;
             }
-            conversation = self.parent_conversation(parent.conversation_id).await?;
+            conversation = self
+                .parent_conversation(parent.conversation_id)
+                .returned()
+                .await?;
         }
         let mut lower: Option<i64> = query.min_entry_id.map(id_integer);
         if let Some(after) = after {
@@ -701,7 +730,8 @@ impl SqliteStorage {
         self.admitted_reads.fetch_add(1, Ordering::SeqCst);
         let _admitted = AdmittedRead { storage: self };
         self.assert_open()?;
-        read.await
+        // `return await read()`.
+        read.returned().await
     }
 
     async fn read_conversation(
@@ -722,7 +752,8 @@ impl SqliteStorage {
         row.as_ref().map(record_of).transpose()
     }
 
-    /// A fork parent's record, which storage holds for every conversation it holds.
+    /// A fork parent's record, which storage holds for every conversation it holds: upstream's
+    /// `(await this.readConversation(id))!`, so its callers await it as they would `readConversation`.
     async fn parent_conversation(
         &self,
         id: ConversationId,

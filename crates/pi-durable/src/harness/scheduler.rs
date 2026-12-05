@@ -102,7 +102,9 @@ use crate::harness::types::{
     TaskInspectionState, Unsubscribe, Wake,
 };
 use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
-use crate::session::core_thread::{listener_on_core, spawn_on_core, start_now, start_on_core};
+use crate::session::core_thread::{
+    Returned, adopted, listener_on_core, microtask, promise, spawn_on_core, start_on_core,
+};
 use crate::session::keys::{
     ALL_KEYS, INTENT_KEY, ROOTS_KEY, conversation_key, owned_key, task_key,
 };
@@ -2196,7 +2198,8 @@ impl TaskScheduler {
         if cascade {
             self.with_state(|state| state.cascade_pending = false);
         }
-        let marks = self.marks().await?;
+        // `#marks()` and `#finalize()` are async functions upstream: each caller resumes a microtask after it returns.
+        let marks = self.marks().returned().await?;
         for mark in marks.values() {
             tx.set_task(with_abort_mark(&mark.record, mark.reason))?;
         }
@@ -2215,7 +2218,7 @@ impl TaskScheduler {
         for id in withdrawn {
             (self.withdraw_inputs)(tx, id).await?;
         }
-        self.finalize(tx).await
+        self.finalize(tx).returned().await
     }
 
     /// The abort marks committed records imply (spec §5.4, §5.5): every live foreground task below a live owner with
@@ -2457,7 +2460,15 @@ impl TaskScheduler {
     /// Load the owner chains of the tasks in `unloaded` and, with `queued`, of every conversation with queued inputs,
     /// on the Session line; returns the latter. Reads through the line's Storage, so it may run inside a commit
     /// callback.
+    ///
+    /// Upstream's `#loadScopes()` is an async function: its caller resumes a microtask after it returns.
     async fn load_scopes(&self, queued: bool) -> Result<Vec<ConversationId>, AbortReason> {
+        let loaded = self.load_scopes_body(queued).await;
+        microtask().await;
+        loaded
+    }
+
+    async fn load_scopes_body(&self, queued: bool) -> Result<Vec<ConversationId>, AbortReason> {
         let unloaded: Vec<TaskId> =
             self.with_state(|state| state.unloaded.iter().copied().collect());
         for id in unloaded {
@@ -2695,7 +2706,19 @@ impl TaskScheduler {
     /// and it runs again. A waiting job holds the line, so unpublished writes only shrink, and the runs converge. What
     /// a region read that had no unpublished writer gets none for the rest of the job, so its result stands while the
     /// job applies it.
+    ///
+    /// Upstream's `#region()` is an async function: its caller resumes a microtask after it returns.
     async fn region<T>(
+        &self,
+        decide: impl FnMut(&State) -> T,
+        refresh: bool,
+    ) -> Result<T, AbortReason> {
+        let decided = self.region_body(decide, refresh).await;
+        microtask().await;
+        decided
+    }
+
+    async fn region_body<T>(
         &self,
         mut decide: impl FnMut(&State) -> T,
         refresh: bool,
@@ -3679,6 +3702,13 @@ impl TaskScheduler {
     /// cannot erase that. The candidates not dropped go back in front of the fresh set, unless they ended or hold
     /// meanwhile.
     async fn plan_candidates(&self, now: f64) -> Result<ReservationPlan, AbortReason> {
+        // An async function upstream: its caller resumes a microtask after it returns.
+        let plan = self.plan_candidates_body(now).await;
+        microtask().await;
+        plan
+    }
+
+    async fn plan_candidates_body(&self, now: f64) -> Result<ReservationPlan, AbortReason> {
         let candidates = self.with_state(|state| std::mem::take(&mut state.runnable));
         crate::core_trace!(
             "sched candidates {:?}",
@@ -3963,8 +3993,8 @@ impl TaskScheduler {
             // `kick`, leaving the invocation registered, its waiters pending and the line never draining again.
             let ran = AssertUnwindSafe(async {
                 match invocation.mode {
-                    InvocationMode::Run => this.run(reservation).await,
-                    InvocationMode::Abort => this.run_abort(reservation).await,
+                    InvocationMode::Run => this.run(reservation).returned().await,
+                    InvocationMode::Abort => this.run_abort(reservation).returned().await,
                 }
             })
             .catch_unwind()
@@ -4035,12 +4065,15 @@ impl TaskScheduler {
                 None => Ok(true),
             })
         };
+        // `#step()`, `#phase()`'s span and the handlers are async upstream: each `await` of one resumes a microtask after
+        // it settles.
         let mut current = self
             .step(
                 &invocation,
                 Box::new(|state, task| state.rules(task, None)),
                 Some(progress.clone()),
             )
+            .returned()
             .await;
         while let Some(task) = current {
             if self.closing() {
@@ -4061,6 +4094,8 @@ impl TaskScheduler {
                     // A handler's throw is its `Err`, which upstream's `try` around the handler takes. A panic in the
                     // app's handler is caught too and counted as a throw: escaping, it would end the invocation
                     // without a fault record, so the task would stay `running` and be reserved and panic again.
+                    // Upstream's handlers are async functions: `await handler(...)` resumes a microtask after one
+                    // returns.
                     let ran = AssertUnwindSafe(definition.definition.run_phase(
                         &name,
                         (*task).clone(),
@@ -4068,6 +4103,7 @@ impl TaskScheduler {
                         invocation_.context(),
                     ))
                     .catch_unwind()
+                    .returned()
                     .await;
                     let previous = PhaseResult {
                         checkpoint,
@@ -4077,13 +4113,16 @@ impl TaskScheduler {
                             Err(panic) => Some(panic_reason(panic)),
                         },
                     };
+                    // `return this.#step(...)` from the async arrow: its promise adopts the step's.
                     self.step(
                         &invocation_,
                         Box::new(move |state, next| state.rules(next, Some(&previous))),
                         Some(progress),
                     )
+                    .returned()
                     .await
                 })
+                .returned()
                 .await?;
         }
         // A gate's sleep committed under a snapshot the registry has since replaced: the phase could not take a fresh
@@ -4155,7 +4194,8 @@ impl TaskScheduler {
                 let previous = invocation.context();
                 invocation.state.lock().context = with_telemetry(span.clone(), &previous);
                 let started = std::time::Instant::now();
-                let value = run.await;
+                // `return await run()`.
+                let value = run.returned().await;
                 let (terminal, status) = {
                     let mut state = invocation.state.lock();
                     state.context = previous;
@@ -4225,6 +4265,9 @@ impl TaskScheduler {
                 Ok(value)
             })
             .await;
+        // The starter's promise settles a microtask after the span's callback: upstream's no-op `startSpan` is an
+        // async function that returns the callback's promise, which it adopts.
+        microtask().await;
         result.map_err(|PhaseThrow(error)| error)
     }
 
@@ -4325,6 +4368,7 @@ impl TaskScheduler {
                 invocation.context(),
             ))
             .catch_unwind()
+            .returned()
             .await;
             let failure = match ran {
                 Ok(Ok(())) => None,
@@ -4342,8 +4386,10 @@ impl TaskScheduler {
                 }),
                 None,
             )
+            .returned()
             .await;
         })
+        .returned()
         .await
     }
 
@@ -5286,19 +5332,36 @@ impl InvocationRuntime {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>> {
-        let this = self.clone();
-        let context = context.clone();
-        start_on_core(async move {
-            let context = &context;
-            this.ended()?;
-            (this.scheduler.env)(this.invocation.conversation_id, context.clone()).await
-        })
+        // `#read()` is an async function that returns the promise of `buildEnv()`: its caller resumes three microtasks
+        // after the call for one built at once (`adopted`), and one that throws at the call rejects in a microtask.
+        if let Err(ended) = self.ended() {
+            return async move {
+                microtask().await;
+                Err(ended)
+            }
+            .boxed();
+        }
+        let built = (self.scheduler.env)(self.invocation.conversation_id, context.clone());
+        adopted(start_on_core(built)).boxed()
     }
 
     /// Run hook `invoke` on every handler set of the phase's task, or of `task` when given, in the agent's selected
     /// extensions, in order. An ordinary error is reported and the next handler runs; once the invocation is
     /// signalled, the error propagates.
+    ///
+    /// Upstream's `each` is an async function that awaits `agent()` first, a promise settled once the phase resolved its
+    /// agent (`promise`), and its caller resumes a microtask after it returns or throws.
     pub async fn each_hook(
+        &self,
+        invoke: ErasedHookInvoke<'_>,
+        task: Option<&str>,
+    ) -> Result<(), AbortReason> {
+        let ran = self.each_hook_body(invoke, task).await;
+        microtask().await;
+        ran
+    }
+
+    async fn each_hook_body(
         &self,
         mut invoke: ErasedHookInvoke<'_>,
         task: Option<&str>,
@@ -5307,7 +5370,7 @@ impl InvocationRuntime {
             Some(task) => task.to_owned(),
             None => self.task_name(),
         };
-        let agent = self.agent_shared().await?;
+        let agent = promise(self.agent_shared()).await?;
         for hook in agent_hooks(&agent, &task) {
             let Some(ran) = invoke(hook.handlers.as_ref()) else {
                 continue;
@@ -5347,20 +5410,26 @@ impl InvocationRuntime {
         let committed = scheduler.gated(
             &invocation,
             Box::new(move |tx, current| {
-                async move {
+                // `#gated()`'s callback returns this async arrow's promise, and its own promise adopts it a microtask
+                // after it settled.
+                let arrow = async move {
                     let mark: Arc<Mutex<Option<String>>> = Arc::default();
                     let too_deep: Arc<Mutex<Option<pi_js::StackOverflow>>> = Arc::default();
+                    // `await change(tx, current)` and `await this.#commitState(...)` resume a microtask after the call
+                    // returned.
                     let next = ENDED_BY_CRASHES
                         .scope(
                             mark.clone(),
                             TOO_DEEP_TO_COPY
                                 .scope(too_deep.clone(), change_(tx, (*current).clone())),
                         )
+                        .returned()
                         .await?;
                     if let Some(next) = &next {
                         let too_deep = too_deep.lock().take();
                         scheduler_
                             .commit_state(tx, &invocation_, &current, next.clone(), too_deep)
+                            .returned()
                             .await?;
                     }
                     if let Some(NextTaskState::Running { checkpoint }) = &next
@@ -5387,6 +5456,11 @@ impl InvocationRuntime {
                         }
                     }
                     Ok(())
+                };
+                async move {
+                    let settled = arrow.await;
+                    microtask().await;
+                    settled
                 }
                 .boxed()
             }),
@@ -5394,35 +5468,57 @@ impl InvocationRuntime {
             options,
         );
         async move {
-            committed.await?;
-            if let Some((message, reason, restarts)) = interrupted.lock().take() {
-                (scheduler.report)(
-                    error(message),
-                    ReportInfo::TaskInterrupted {
-                        task: invocation.report_task(),
-                        extension: invocation.extension.clone(),
-                        reason,
-                        restarts,
-                    },
-                    Some(invocation.context()),
-                );
-            }
-            if let Some(phase) = checkpoint.lock().take() {
-                let attributes = SpanAttributes::from([(
-                    "phase".to_owned(),
-                    AttributeValue::from(phase.as_str()),
-                )]);
-                invocation
-                    .context()
-                    .telemetry()
-                    .add_event("pi.durable.checkpoint", Some(&attributes))?;
-            }
-            Ok(())
+            // An async arrow that awaits `#gated()`'s promise: its caller resumes a microtask after the arrow returns or
+            // throws, and a refusal at the call is a rejected promise the `await` takes a microtask for (`promise`).
+            let committed = promise(committed).await;
+            let result = Self::committed(
+                committed,
+                &scheduler,
+                &invocation,
+                &interrupted,
+                &checkpoint,
+            );
+            microtask().await;
+            result
         }
         .boxed()
     }
 
-    /// Read at the call, as upstream's `#read()` runs its read before the first `await`.
+    /// What `commit()` does once the commit is published: report a task that ended for crashes, and record a new
+    /// checkpoint phase.
+    fn committed(
+        committed: Result<(), AbortReason>,
+        scheduler: &TaskScheduler,
+        invocation: &Invocation,
+        interrupted: &Mutex<Option<(String, TaskInterruptedReason, u32)>>,
+        checkpoint: &Mutex<Option<String>>,
+    ) -> Result<(), AbortReason> {
+        committed?;
+        if let Some((message, reason, restarts)) = interrupted.lock().take() {
+            (scheduler.report)(
+                error(message),
+                ReportInfo::TaskInterrupted {
+                    task: invocation.report_task(),
+                    extension: invocation.extension.clone(),
+                    reason,
+                    restarts,
+                },
+                Some(invocation.context()),
+            );
+        }
+        if let Some(phase) = checkpoint.lock().take() {
+            let attributes =
+                SpanAttributes::from([("phase".to_owned(), AttributeValue::from(phase.as_str()))]);
+            invocation
+                .context()
+                .telemetry()
+                .add_event("pi.durable.checkpoint", Some(&attributes))?;
+        }
+        Ok(())
+    }
+
+    /// Read at the call, as upstream's `#read()` runs its read before the first `await`. `#read()` returns the promise of
+    /// an async arrow, so the caller resumes three microtasks after the call, or one when the invocation has ended.
     pub fn memo(
         &self,
         name: &str,
@@ -5433,7 +5529,7 @@ impl InvocationRuntime {
             self.scheduler
                 .with_state(|state| memo_of(state.live.get(&id).map(|record| &**record), name))
         });
-        futures::future::ready(read).boxed()
+        read_resumes(read).boxed()
     }
 
     pub fn memo_or(
@@ -5487,7 +5583,7 @@ impl InvocationRuntime {
                 .with_state(|state| state.live.get(&id).and_then(|record| record.memos.clone()));
             read_signal(memos.as_ref(), token, key)
         });
-        futures::future::ready(read).boxed()
+        read_resumes(read).boxed()
     }
 
     pub fn sleep_until(
@@ -6165,7 +6261,9 @@ impl<H: Send + Sync + 'static> HookRunner<H> for TypedHooks<H> {
         invoke: ErasedHookInvoke<'a>,
         task: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), AbortReason>> {
-        start_now(self.erased.each_hook(invoke, task))
+        // Not started at the call: nothing runs before upstream's first `await`, and a yield taken in a poll with
+        // `start_now`'s waker would be lost.
+        self.erased.each_hook(invoke, task).boxed()
     }
 }
 
@@ -6368,6 +6466,19 @@ where
 /// A task runtime as the `HookApi` its hooks get: its committed reads and memos. Upstream passes the runtime itself,
 /// which has every member of `HookApi`. One adapter for every task kind: generation, compaction, and tool calls.
 pub struct RuntimeHookApi<I, S, R, H>(pub Arc<dyn TaskRuntime<I, S, R, H>>);
+
+/// The caller's resumption of upstream's `#read(invocation, async () => value)`, with `read` done at the call: three
+/// microtasks after the call (`adopted`), or one for a read that threw, as an async function that throws before its
+/// first `await` rejects at once.
+async fn read_resumes<T>(read: Result<T, AbortReason>) -> Result<T, AbortReason> {
+    match read {
+        Ok(value) => adopted(futures::future::ready(Ok(value))).await,
+        Err(error) => {
+            microtask().await;
+            Err(error)
+        }
+    }
+}
 
 /// The `HookApi` of `runtime`.
 pub fn hook_api<I, S, R, H>(runtime: &Arc<dyn TaskRuntime<I, S, R, H>>) -> Arc<dyn HookApi>

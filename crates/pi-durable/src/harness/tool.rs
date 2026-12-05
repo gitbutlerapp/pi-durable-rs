@@ -80,7 +80,9 @@ use crate::harness::types::{
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
-use crate::session::core_thread::{CoreHandle, spawn_on_core, start_now};
+use crate::session::core_thread::{
+    CoreHandle, Returned, adopted, promise, spawn_on_core, start_now,
+};
 use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
 use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
@@ -472,6 +474,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
         },
         &context,
     )
+    .returned()
     .await?;
     run(
         &runtime,
@@ -482,6 +485,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
         Resumed::default(),
         &context,
     )
+    .returned()
     .await
 }
 
@@ -539,7 +543,7 @@ async fn parked_phase(
         wake: wake.clone(),
         checkpoint: checkpoint.clone(),
     };
-    commit_intent(&runtime, intent, &context).await?;
+    commit_intent(&runtime, intent, &context).returned().await?;
     run(
         &runtime,
         &task.input,
@@ -552,6 +556,7 @@ async fn parked_phase(
         },
         &context,
     )
+    .returned()
     .await
 }
 
@@ -1195,7 +1200,9 @@ async fn run(
     resumed: Resumed,
     context: &Context,
 ) -> Result<(), AbortReason> {
-    let attempt = start_attempt(runtime, input, call, tool, resumed, false, context).await?;
+    let attempt = start_attempt(runtime, input, call, tool, resumed, false, context)
+        .returned()
+        .await?;
     let mut ending = Ending::Completed;
     // Execution time of this attempt, for a record without `startedAt` (`settle()`).
     let mut measured: Option<f64> = None;
@@ -1245,11 +1252,6 @@ async fn run(
     let deep = take_too_deep(&mut returned);
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
     let pending = attempt.end().await?;
-    // Upstream's `await attempt.end()` and `await finalResult(...)` below resume a microtask after their async
-    // functions returned. Rust takes those turns too, so of two tools of one round the one that ends at once publishes
-    // its result after what the other does in those turns, as upstream does (scenario nested-tools-parallel,
-    // harness_park_children's `park_on_their_handles_with_policy_any_and_collect_the_results_by_key_across_wakes`).
-    crate::session::core_thread::microtask().await;
     let settled: Result<bool, AbortReason> = async {
         if let ToolReturn::Park(park_value) = &returned {
             let invalid = park(
@@ -1282,9 +1284,9 @@ async fn run(
             unreachable!("a park was handled above")
         };
         let reported = attempt.reported.clone();
-        let settled =
-            final_result(runtime, input, call, tool, result, deep, &reported, context).await?;
-        crate::session::core_thread::microtask().await;
+        let settled = final_result(runtime, input, call, tool, result, deep, &reported, context)
+            .returned()
+            .await?;
         settle(
             runtime,
             input,
@@ -1294,6 +1296,7 @@ async fn run(
             context,
             measured,
         )
+        .returned()
         .await?;
         Ok(false)
     }
@@ -1406,9 +1409,12 @@ impl Api {
         self.ended.store(true, Ordering::SeqCst);
         // No admission starts after `ended`; let those underway commit, so settlement aborts and lists their calls.
         let admissions = std::mem::take(&mut *self.admissions.lock());
-        futures::future::join_all(admissions).await;
+        // `await Promise.allSettled(admissions)` takes a microtask also with none underway.
+        promise(futures::future::join_all(admissions)).await;
         self.reported.lock().output.end();
-        self.progress.stop().await
+        // `return progress.stop()`: `stop()` settles a microtask after the call also with no commit in flight, as its
+        // `await this.#inFlight` takes one (`promise`), and the caller resumes once `end()`'s promise adopted it.
+        adopted(promise(self.progress.stop()).returned()).await
     }
 
     /// Start or find nested call `name`, as `executeTool()` does before it waits.
@@ -2730,7 +2736,11 @@ async fn settle(
         .iter()
         .map(|id| runtime.abort_owned(*id, context))
         .collect();
-    for aborted in futures::future::join_all(aborts).await {
+    let aborted = futures::future::join_all(aborts).await;
+    // `await Promise.all(...)`: the combined promise settles a microtask after the last abort, and at once with none,
+    // and the `await` resumes a microtask later.
+    crate::session::core_thread::microtask().await;
+    for aborted in aborted {
         aborted?;
     }
     let task_id = runtime.task_id();
@@ -3984,7 +3994,12 @@ mod tests {
             options: Option<CommitOptions>,
         ) -> BoxFuture<'static, Result<(), AbortReason>> {
             if let Some(error) = self.commit_error.lock().clone() {
-                return futures::future::ready(Err(error)).boxed();
+                // Upstream's `commit()` is an async function: it rejects after its `await`, not at the call.
+                return async move {
+                    crate::session::core_thread::microtask().await;
+                    Err(error)
+                }
+                .boxed();
             }
             let task = self.task.lock().clone();
             let states = self.states.clone();
@@ -4667,31 +4682,39 @@ mod tests {
         // Upstream's `onError` throws when `runtime.report` does, which rejects the commit `stop()` waits for, so
         // `attempt.end()` and the run reject with that error.
         let (session, task) = model_call(json!({ "path": "a.txt" })).await;
-        let tool = registration("read", echo());
-        let runtime = FakeRuntime::new(session, task.clone(), vec![tool.clone()], Vec::new());
-        let erased: Runtime = runtime.clone();
-        let call = read_call(&erased, &task.input, &BACKGROUND_CONTEXT)
-            .await
-            .unwrap();
-        let api = start_attempt(
-            &erased,
-            &task.input,
-            &call,
-            &tool,
-            Resumed::default(),
-            false,
-            &BACKGROUND_CONTEXT,
-        )
-        .await
-        .unwrap();
-        let ended = plain_error("Task invocation ended");
-        *runtime.commit_error.lock() = Some(plain_error("commit failed"));
-        *runtime.report_error.lock() = Some(ended.clone());
-        // The first change commits at once; ending waits for that commit.
-        api.output(OutputChunk::Text("a\n"), None).unwrap();
-        let error = api.end().await.unwrap_err();
-        assert!(error.ptr_eq(&ended));
-        assert!(runtime.reports.lock().is_empty());
+        // On the Session's core, as upstream's code runs on its event loop: the progress commit starts there, and
+        // `end()` reaches `stop()` while that commit is still in flight.
+        session
+            .clone()
+            .run_on_core(move || async move {
+                let tool = registration("read", echo());
+                let runtime =
+                    FakeRuntime::new(session, task.clone(), vec![tool.clone()], Vec::new());
+                let erased: Runtime = runtime.clone();
+                let call = read_call(&erased, &task.input, &BACKGROUND_CONTEXT)
+                    .await
+                    .unwrap();
+                let api = start_attempt(
+                    &erased,
+                    &task.input,
+                    &call,
+                    &tool,
+                    Resumed::default(),
+                    false,
+                    &BACKGROUND_CONTEXT,
+                )
+                .await
+                .unwrap();
+                let ended = plain_error("Task invocation ended");
+                *runtime.commit_error.lock() = Some(plain_error("commit failed"));
+                *runtime.report_error.lock() = Some(ended.clone());
+                // The first change commits at once; ending waits for that commit.
+                api.output(OutputChunk::Text("a\n"), None).unwrap();
+                let error = api.end().await.unwrap_err();
+                assert!(error.ptr_eq(&ended));
+                assert!(runtime.reports.lock().is_empty());
+            })
+            .await;
     }
 
     /// Tool calls run by a Harness with the faux provider, its stored entries checked as JSON text.

@@ -12,14 +12,19 @@ use chord::context::Context;
 use chord::sqlite::node::{
     DatabaseSync, DatabaseSyncOptions, NodeSqliteDatabase, NodeSqliteMode, exec_sql,
 };
+use chord::sqlite::{SqliteDatabase, SqliteDatabaseExt, SqliteError, SqliteExecutor};
 use chord::watch::WatchEnd;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use pi_durable::session::core_thread::{microtask, running_cores, spawn_on_core};
+use pi_durable::session::core_thread::Returned;
+use pi_durable::session::core_thread::{macrotask, microtask, running_cores, spawn_on_core};
 use pi_durable::session::session::{SessionClock, SessionImpl, SessionOptions};
+use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::storage::sqlite::storage::SqliteStorage;
 use pi_durable::types::{
-    CommitObserver, CommitPublication, Disarm, ObserverAdvance, Session, SetTimer, TimerCallback,
+    CommitObserver, CommitPublication, ConversationOwnership, ConversationQuery, Disarm,
+    DocumentAddress, DocumentPoint, DocumentQuery, DocumentScope, EntryDraft, EntryQuery,
+    ObserverAdvance, ScanOrder, Session, SetTimer, Storage, TimerCallback,
 };
 use pi_js::AbortReason;
 
@@ -42,7 +47,7 @@ use serde_json::{Value as JsonValue, json};
 
 use crate::harness_support::JsonTask;
 use crate::support::{
-    Log, Publications, StorageEvent, TestStorage, conversations, ctx, eventually, follow,
+    Log, Publications, StorageEvent, TestStorage, commit, conversations, ctx, eventually, follow,
     new_session, on_threads, tagged, tags_of,
 };
 
@@ -457,78 +462,570 @@ async fn a_plain_caller_is_resumed_before_the_cores_next_step() {
     }
 }
 
+/// The microtasks from a commit made on the core to its publication, as the first `followCommits` listener sees it,
+/// and to its caller's resumption, as upstream's caller counts them with a ticker started by `queueMicrotask` after
+/// the call.
+async fn microtasks_of_a_commit(storage: Arc<dyn Storage>) -> (Option<usize>, usize) {
+    let session = new_session(storage);
+    let ids = conversations(&session, 1).await;
+    let ticker = Ticker::new();
+    let published = Arc::new(Mutex::new(None));
+    let (counted, first) = (ticker.clone(), published.clone());
+    session
+        .follow_commits(Arc::new(move |_, _| {
+            first.lock().get_or_insert(counted.laps());
+            Ok(())
+        }))
+        .unwrap();
+    let line = Log::default();
+    let on_core = session.clone();
+    let settled = session
+        .run_on_core(move || async move {
+            let committed = tagged(&on_core, ids[0], "after".to_owned(), &line, None);
+            ticker.start();
+            committed.await.expect("the commit resolves");
+            ticker.stop();
+            ticker.laps()
+        })
+        .await;
+    session.close(&ctx()).await.unwrap();
+    let published = *published.lock();
+    (published, settled)
+}
+
 /// core_thread.rs, "SQLite runs at the call", and chord's sqlite/node.rs: a commit on SQLite made on the core is stored
 /// and published after the same number of microtasks every time, whatever the speed of the connection thread, and the
-/// same number as upstream's: published in the 44th microtask after the call, as `session.commit` of this change on
-/// `openNodeSqliteStorage` and `followCommits` count them in Node. The connection thread sleeps up to 2 ms before each
-/// `BEGIN` and `COMMIT`. The caller resumes 2 microtasks after the publication, where Node's resumes 5 after it; on
-/// `MemoryStorage` too (10 and 12, Node 10 and 15), so that gap is not SQLite's. Before, a future polled after its answer came went on at
-/// once, so how far the core got depended on that thread: crash::nested_tools_park then sometimes reserved tasks 14
-/// and 16 in one commit, where upstream reserves task 14 first.
+/// same number as upstream's: published in the 44th microtask after the call and its caller resumed in the 49th, as
+/// `session.commit` of this change on `openNodeSqliteStorage(":memory:")` and `followCommits` count them in Node (the
+/// oracle's build of the pin). The connection thread sleeps up to 2 ms before each `BEGIN` and `COMMIT`. Before, a
+/// future polled after its answer came went on at once, so how far the core got depended on that thread:
+/// crash::nested_tools_park then sometimes reserved tasks 14 and 16 in one commit, where upstream reserves task 14
+/// first. And the caller resumed 2 microtasks after the publication, in the 46th.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_on_sqlite_is_published_after_upstream_s_microtasks_whatever_the_connection_thread_s_speed()
  {
-    let mut settled_at = None;
     for iteration in 0..10u64 {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        let mut database = DatabaseSync::open(
-            directory.path().join("durable.sqlite"),
-            DatabaseSyncOptions {
-                timeout: 5_000,
-                read_only: false,
-            },
+        let storage = SqliteStorage::open(
+            slow_connection(directory.path(), iteration),
+            Default::default(),
         )
-        .expect("the database opens");
-        let mut delay = iteration;
-        database.set_exec(Box::new(move |connection, sql| {
-            if sql.starts_with("BEGIN") || sql == "COMMIT" {
-                delay = (delay * 7 + 3) % 5;
-                std::thread::sleep(Duration::from_micros(delay * 500));
+        .await
+        .expect("the storage opens");
+        assert_eq!(
+            microtasks_of_a_commit(Arc::new(storage)).await,
+            (Some(44), 49),
+            "iteration {iteration}: the microtasks until published and until settled"
+        );
+    }
+}
+
+/// session.rs, `enqueue`: the caller of a commit resumes 5 microtasks after its publication, as upstream's `deliver`
+/// resolves it: `result.after.then(...)`, the adoption by `outcome`, `fence.then(() => outcome)`, its `then(...)` and
+/// the caller's `await`. On `MemoryStorage`, published in the 10th microtask after the call and resumed in the 15th, as
+/// in Node (the oracle's build of the pin). Before, the caller resumed in the 12th.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commit_resumes_its_caller_five_microtasks_after_its_publication() {
+    for iteration in 0..10 {
+        assert_eq!(
+            microtasks_of_a_commit(Arc::new(MemoryStorage::new())).await,
+            (Some(10), 15),
+            "iteration {iteration}: the microtasks until published and until settled"
+        );
+    }
+}
+
+/// A SQLite connection whose thread sleeps up to 2 ms before each `BEGIN` and `COMMIT`, so a count that depended on
+/// the speed of that thread would change between iterations.
+fn slow_connection(directory: &std::path::Path, iteration: u64) -> NodeSqliteDatabase {
+    let mut database = DatabaseSync::open(
+        directory.join("durable.sqlite"),
+        DatabaseSyncOptions {
+            timeout: 5_000,
+            read_only: false,
+        },
+    )
+    .expect("the database opens");
+    let mut delay = iteration;
+    database.set_exec(Box::new(move |connection, sql| {
+        if sql.starts_with("BEGIN") || sql == "COMMIT" {
+            delay = (delay * 7 + 3) % 5;
+            std::thread::sleep(Duration::from_micros(delay * 500));
+        }
+        exec_sql(connection, sql)
+    }));
+    NodeSqliteDatabase::new(database, NodeSqliteMode::ReadWrite)
+}
+
+/// Counts the microtasks of the core from the job after its start, as a ticker started with `queueMicrotask` counts
+/// them in Node: `while (ticking) { laps++; await null; }`. Clones share the count.
+#[derive(Clone)]
+struct Ticker {
+    laps: Arc<AtomicUsize>,
+    ticking: Arc<AtomicBool>,
+}
+
+impl Ticker {
+    fn new() -> Self {
+        Self {
+            laps: Arc::new(AtomicUsize::new(0)),
+            ticking: Arc::new(AtomicBool::new(true)),
+        }
+    }
+
+    /// Spawn the ticker on the core: it counts its first lap in the next job.
+    fn start(&self) {
+        let ticker = self.clone();
+        drop(spawn_on_core(async move {
+            while ticker.ticking.load(Ordering::SeqCst) {
+                ticker.laps.fetch_add(1, Ordering::SeqCst);
+                microtask().await;
             }
-            exec_sql(connection, sql)
         }));
-        let database = NodeSqliteDatabase::new(database, NodeSqliteMode::ReadWrite);
-        let storage = SqliteStorage::open(database, Default::default())
-            .await
-            .expect("the storage opens");
-        let session = new_session(Arc::new(storage));
-        let ids = conversations(&session, 1).await;
-        let laps = Arc::new(AtomicUsize::new(0));
-        let published = Arc::new(Mutex::new(None));
-        let (counted, first) = (laps.clone(), published.clone());
-        session
-            .follow_commits(Arc::new(move |_, _| {
-                first.lock().get_or_insert(counted.load(Ordering::SeqCst));
-                Ok(())
-            }))
-            .unwrap();
-        let line = Log::default();
-        let on_core = session.clone();
-        let settled = session
+    }
+
+    fn laps(&self) -> usize {
+        self.laps.load(Ordering::SeqCst)
+    }
+
+    fn stop(&self) {
+        self.ticking.store(false, Ordering::SeqCst);
+    }
+}
+
+/// What the waiters of [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`] saw: a name, the
+/// ticker's laps then and what the call returned.
+type Seen = Arc<Mutex<Vec<(String, usize, JsonValue)>>>;
+
+/// An integer column of a SQLite row.
+fn sqlite_integer(row: &chord::sqlite::SqliteRow, column: &str) -> i64 {
+    match row.get(column) {
+        Some(chord::sqlite::SqliteValue::Integer(value)) => *value,
+        other => panic!("{column} is an integer: {other:?}"),
+    }
+}
+
+/// chord's sqlite/node.rs, `SerialOperationQueue`: operations and a transaction queued behind a transaction settle in
+/// the microtasks upstream's `enqueue` and `release` settle them, each a fixed count after the `tail` it waited for,
+/// whatever the speed of the connection thread. Behind a transaction T1 that holds the connection wait a write B1, a
+/// read B2, a transaction T2 and a read B3; then T1's callback is let go. The counts are those of the same calls on
+/// upstream's `openNodeSqliteDatabase(":memory:")` in Node (the oracle's build of the pin), counted by a ticker started
+/// with `queueMicrotask` just before T1's callback is let go and read by a waiter per call: T1's callback ends in lap
+/// 1, T1 settles in 6, B1 in 8, B2 in 13 (it reads the rows of T1 and B1), T2's callback starts in 14, T2 settles in 21
+/// and B3 in 26. Before, every operation behind a transaction waited only for that transaction's tail: T2's callback
+/// started in 4, B2 settled in 8 with B1, T2 in 12 and B3 in 16.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks() {
+    for iteration in 0..10u64 {
+        let session = new_session(TestStorage::new());
+        let seen = session
             .run_on_core(move || async move {
-                let committed = tagged(&on_core, ids[0], "after".to_owned(), &line, None);
-                let ticking = Arc::new(AtomicBool::new(true));
-                let (ticked, ticks) = (laps.clone(), ticking.clone());
-                drop(spawn_on_core(async move {
-                    while ticks.load(Ordering::SeqCst) {
-                        ticked.fetch_add(1, Ordering::SeqCst);
-                        microtask().await;
-                    }
+                let directory = tempfile::tempdir().expect("a temporary directory");
+                let database = Arc::new(slow_connection(directory.path(), iteration));
+                database
+                    .exec("CREATE TABLE t (v INTEGER)")
+                    .await
+                    .expect("the table is created");
+                let seen: Seen = Arc::default();
+                let ticker = Ticker::new();
+                let (release, gate) = futures::channel::oneshot::channel::<()>();
+                // Each waiter makes its call at its first poll, in the order they were spawned and before the ticker
+                // starts: T1 begins and holds the connection, and every call after it waits.
+                let mut waiters = Vec::new();
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let (inner, inner_lap) = (log.clone(), lap.clone());
+                    db.transaction(|transaction| async move {
+                        transaction.run("INSERT INTO t VALUES (1)", &[]).await?;
+                        let _ = gate.await;
+                        let lap = inner_lap.laps();
+                        inner
+                            .lock()
+                            .push(("t1 callback end".to_owned(), lap, JsonValue::Null));
+                        Ok::<_, SqliteError>(())
+                    })
+                    .await
+                    .expect("T1 commits");
+                    let lap = lap.laps();
+                    log.lock().push(("t1".to_owned(), lap, JsonValue::Null));
                 }));
-                committed.await.expect("the commit resolves");
-                ticking.store(false, Ordering::SeqCst);
-                laps.load(Ordering::SeqCst)
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    db.run("INSERT INTO t VALUES (2)", &[])
+                        .await
+                        .expect("B1 writes");
+                    let lap = lap.laps();
+                    log.lock().push(("b1".to_owned(), lap, JsonValue::Null));
+                }));
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let rows = db
+                        .all("SELECT v FROM t ORDER BY v", &[])
+                        .await
+                        .expect("B2 reads");
+                    let lap = lap.laps();
+                    let values = rows
+                        .iter()
+                        .map(|row| json!({ "v": sqlite_integer(row, "v") }))
+                        .collect();
+                    log.lock()
+                        .push(("b2".to_owned(), lap, JsonValue::Array(values)));
+                }));
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let (inner, inner_lap) = (log.clone(), lap.clone());
+                    db.transaction(|transaction| async move {
+                        let lap = inner_lap.laps();
+                        inner
+                            .lock()
+                            .push(("t2 callback".to_owned(), lap, JsonValue::Null));
+                        transaction.run("INSERT INTO t VALUES (3)", &[]).await
+                    })
+                    .await
+                    .expect("T2 commits");
+                    let lap = lap.laps();
+                    log.lock().push(("t2".to_owned(), lap, JsonValue::Null));
+                }));
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let row = db
+                        .get("SELECT count(*) AS n FROM t", &[])
+                        .await
+                        .expect("B3 reads")
+                        .expect("a row");
+                    let lap = lap.laps();
+                    log.lock().push((
+                        "b3".to_owned(),
+                        lap,
+                        json!({ "n": sqlite_integer(&row, "n") }),
+                    ));
+                }));
+                // `await new Promise((resolve) => setTimeout(resolve, 10))`: every call made, T1's callback waits.
+                macrotask().await;
+                ticker.start();
+                release.send(()).expect("T1's callback waits");
+                for waiter in waiters {
+                    waiter.await.expect("the waiter ends");
+                }
+                ticker.stop();
+                database.close().await.expect("the database closes");
+                std::mem::take(&mut *seen.lock())
             })
             .await;
+        let seen: Vec<JsonValue> = seen
+            .into_iter()
+            .map(|(name, lap, value)| json!([name, lap, value]))
+            .collect();
         assert_eq!(
-            *published.lock(),
-            Some(44),
-            "iteration {iteration}: the microtasks until published"
+            JsonValue::Array(seen),
+            json!([
+                ["t1 callback end", 1, null],
+                ["t1", 6, null],
+                ["b1", 8, null],
+                ["b2", 13, [{ "v": 1 }, { "v": 2 }]],
+                ["t2 callback", 14, null],
+                ["t2", 21, null],
+                ["b3", 26, { "n": 3 }],
+            ]),
+            "iteration {iteration}"
         );
+        session.close(&ctx()).await.unwrap();
+    }
+}
+
+/// pi-durable's storage/sqlite/storage.rs: a read of `SqliteStorage` resumes its caller in the microtask upstream's
+/// resumes it, as each of its async functions awaits the next (`admitRead`'s `return await read()`, `readEntry`'s
+/// `await this.readConversation(...)`, `readEntries`' `return this.readEntriesAscending(...)`). The counts are those of
+/// the same reads of upstream's `openNodeSqliteStorage(":memory:")` in Node (the oracle's build of the pin): the caller
+/// calls the read, starts a ticker with `queueMicrotask`, awaits the read and reads the ticker. The storage holds a
+/// conversation with a note document and two entries, and a fork of it at the first entry. Before, `entry` took 1
+/// microtask, `entry` through a conversation 2 and through its fork 3, the head marker reads 2 and 4, the descending
+/// scans 2 and 4 and the ascending ones 2 and 4.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_read_of_sqlite_storage_resumes_its_caller_in_upstream_s_microtask() {
+    for iteration in 0..5u64 {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let storage = Arc::new(
+            SqliteStorage::open(
+                slow_connection(directory.path(), iteration),
+                Default::default(),
+            )
+            .await
+            .expect("the storage opens"),
+        );
+        let session = new_session(storage.clone());
+        let chat = conversations(&session, 1).await[0];
+        let first = commit(&session, None, move |tx| {
+            async move {
+                tx.append_entry(chat, EntryDraft::new("note".to_owned()))
+                    .await
+            }
+            .boxed()
+        })
+        .await
+        .expect("the first entry is appended")
+        .id;
+        commit(&session, None, move |tx| {
+            async move {
+                tx.append_entry(chat, EntryDraft::new("note".to_owned()))
+                    .await
+            }
+            .boxed()
+        })
+        .await
+        .expect("the second entry is appended");
+        let fork = commit(&session, None, move |tx| {
+            async move {
+                tx.fork_conversation(chat, first, ConversationOwnership::Ownerless)
+                    .await
+            }
+            .boxed()
+        })
+        .await
+        .expect("the fork is made")
+        .id;
+        let scope = DocumentScope::Conversation {
+            conversation_id: chat,
+        };
+        let documents = DocumentQuery {
+            scope,
+            at: DocumentPoint::Current,
+            kind: None,
+        };
+        let document = storage
+            .scan_documents(&documents, 10, None, &ctx())
+            .await
+            .expect("the documents are scanned")
+            .items[0]
+            .id;
+        let entries = |conversation_id, order| EntryQuery {
+            conversation_id,
+            min_entry_id: None,
+            max_entry_id: None,
+            order,
+        };
+        type Read = Box<dyn FnOnce(Arc<SqliteStorage>) -> BoxFuture<'static, ()> + Send>;
+        let reads: Vec<(&str, Read)> = vec![
+            (
+                "conversation",
+                Box::new(move |storage| {
+                    async move { drop(storage.conversation(chat, &ctx()).returned().await) }.boxed()
+                }),
+            ),
+            (
+                "scan conversations",
+                Box::new(move |storage| {
+                    async move {
+                        let query = ConversationQuery::default();
+                        drop(
+                            storage
+                                .scan_conversations(&query, 10, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "entry",
+                Box::new(move |storage| {
+                    async move { drop(storage.entry(first, &ctx()).returned().await) }.boxed()
+                }),
+            ),
+            (
+                "entry in conversation",
+                Box::new(move |storage| {
+                    async move { drop(storage.entry_in(chat, first, &ctx()).returned().await) }
+                        .boxed()
+                }),
+            ),
+            (
+                "entry in fork",
+                Box::new(move |storage| {
+                    async move { drop(storage.entry_in(fork, first, &ctx()).returned().await) }
+                        .boxed()
+                }),
+            ),
+            (
+                "head marker",
+                Box::new(move |storage| {
+                    async move {
+                        drop(
+                            storage
+                                .find_latest_head_marker(chat, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "head marker in fork",
+                Box::new(move |storage| {
+                    async move {
+                        drop(
+                            storage
+                                .find_latest_head_marker(fork, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "scan descending",
+                Box::new(move |storage| {
+                    async move {
+                        let query = entries(chat, None);
+                        drop(
+                            storage
+                                .scan_entries(&query, 10, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "scan descending in fork",
+                Box::new(move |storage| {
+                    async move {
+                        let query = entries(fork, None);
+                        drop(
+                            storage
+                                .scan_entries(&query, 10, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "scan ascending",
+                Box::new(move |storage| {
+                    async move {
+                        let query = entries(chat, Some(ScanOrder::Ascending));
+                        drop(
+                            storage
+                                .scan_entries(&query, 10, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "scan ascending in fork",
+                Box::new(move |storage| {
+                    async move {
+                        let query = entries(fork, Some(ScanOrder::Ascending));
+                        drop(
+                            storage
+                                .scan_entries(&query, 10, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "scan documents",
+                Box::new(move |storage| {
+                    async move {
+                        drop(
+                            storage
+                                .scan_documents(&documents, 10, None, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "find document",
+                Box::new(move |storage| {
+                    async move {
+                        let address = DocumentAddress {
+                            kind: "ordering.note".to_owned(),
+                            scope,
+                            key: None,
+                        };
+                        drop(
+                            storage
+                                .find_document(&address, DocumentPoint::Current, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+            (
+                "document",
+                Box::new(move |storage| {
+                    async move {
+                        drop(
+                            storage
+                                .document(document, DocumentPoint::Current, &ctx())
+                                .returned()
+                                .await,
+                        )
+                    }
+                    .boxed()
+                }),
+            ),
+        ];
+        let mut counts = serde_json::Map::new();
+        for (name, read) in reads {
+            let storage = storage.clone();
+            let laps = session
+                .run_on_core(move || async move {
+                    let ticker = Ticker::new();
+                    let counted = ticker.clone();
+                    // `const read = call()`: the read runs up to its first `await` before the ticker starts, so it
+                    // runs first in a task of its own, which reads the ticker once `await read` resumes.
+                    let caller = spawn_on_core(async move {
+                        read(storage).await;
+                        counted.laps()
+                    });
+                    microtask().await;
+                    ticker.start();
+                    let laps = caller.await.expect("the read ends");
+                    ticker.stop();
+                    // `await new Promise((resolve) => setTimeout(resolve, 1))`.
+                    macrotask().await;
+                    laps
+                })
+                .await;
+            counts.insert(name.to_owned(), laps.into());
+        }
         assert_eq!(
-            *settled_at.get_or_insert(settled),
-            settled,
-            "iteration {iteration}: the microtasks until settled"
+            JsonValue::Object(counts),
+            json!({
+                "conversation": 1,
+                "scan conversations": 1,
+                "entry": 2,
+                "entry in conversation": 4,
+                "entry in fork": 6,
+                "head marker": 4,
+                "head marker in fork": 7,
+                "scan descending": 4,
+                "scan descending in fork": 7,
+                "scan ascending": 5,
+                "scan ascending in fork": 8,
+                "scan documents": 1,
+                "find document": 1,
+                "document": 8,
+            }),
+            "iteration {iteration}"
         );
         session.close(&ctx()).await.unwrap();
     }

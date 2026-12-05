@@ -65,10 +65,14 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   from another thread enters through the core's inbox and runs at the call, and the calls of one thread enter in the
   order it makes them; its result is handed over a microtask after it settled; wakeups from other threads enter
   through the inbox, so one event's wakeups join the queue together and in order. A SQLite operation's future
-  settles in the promise jobs upstream's does (Chord's `SerialOperationQueue`, sqlite/node.rs), and pi-durable's
-  SQLite storage and `GuardedStorage.commit` take a microtask wherever upstream awaits one of its own async functions
-  (`core_thread::returned`, the `Returned` trait), so a storage call takes as many turns of the core's queue as
-  upstream's: 39 to 44 for a commit in the scenarios, which decides which later commits join the next storage call.
+  settles in the promise jobs upstream's does (Chord's `SerialOperationQueue`, sqlite/node.rs): every queued operation
+  moves the queue's tail barrier, and a transaction whose caller dropped its future releases the connection to the
+  next transaction alone. pi-durable's SQLite storage, reads and commits, `GuardedStorage`, the Session line's
+  handoffs and tail, and the scheduler's and the tool task's own async functions take a microtask wherever upstream
+  awaits one of its own async functions (`core_thread::returned`, the `Returned` trait, `core_thread::adopted` for a
+  promise an async function returns), so a storage call takes as many turns of the core's queue as upstream's: 39 to
+  44 for a commit in the scenarios, which decides which later commits join the next storage call, and a commit's
+  caller resumes 5 microtasks after its publication.
   `core_thread::microtask()` is one
   turn of the core's queue, `core_thread::macrotask()` (`yield_now`) waits for the whole queue; never use `yield_now`
   for an upstream `await`.
@@ -339,6 +343,10 @@ are in `pi_durable_upstream`.
 | A call from a `spawn_blocking` thread of a single-threaded runtime settles beside the calls of the thread that drives the runtime. | `session/core_thread.rs` header | `ordering rust_port::a_call_from_a_blocking_thread_of_a_current_thread_runtime_settles` |
 | A watch the Session or the Harness hands to a caller (a document, the task graph, a conversation's view) delivers on the core, whatever thread starts it: one started from a current-thread runtime that then idles, from one that shuts down right after, or from a thread with no runtime gets every later commit. | chord `watch.rs` header (`Spawn`), `session/core_thread.rs` header | `ordering rust_port::watches::a_document_watch_started_off_the_core_delivers_on_the_core`, `ordering rust_port::watches::a_task_graph_watch_started_off_the_core_delivers_on_the_core`, `ordering rust_port::watches::a_view_watch_started_off_the_core_delivers_on_the_core` |
 | A commit on SQLite made on the core is published in the 44th microtask after the call, as upstream's on `openNodeSqliteStorage`, whatever the speed of the connection thread. | `session/core_thread.rs` header, chord's `sqlite/node.rs` header (`SerialOperationQueue`), `core_thread::returned` | `ordering rust_port::a_commit_on_sqlite_is_published_after_upstream_s_microtasks_whatever_the_connection_thread_s_speed` |
+| A commit's caller resumes 5 microtasks after its publication: in the 49th after the call on SQLite and the 15th on MemoryStorage, as upstream's (measured on the oracle). | `SessionImpl::enqueue` | `ordering rust_port::a_commit_resumes_its_caller_five_microtasks_after_its_publication` |
+| Operations queued on SQLite behind a transaction (two plain operations, a second transaction and one more operation) settle in the microtasks upstream's `SerialOperationQueue` settles them in, measured on the oracle. | chord's `sqlite/node.rs` header (`SerialOperationQueue`) | `ordering rust_port::operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks` |
+| Each read of the SQLite storage resumes its caller in the microtask upstream's does, measured on the oracle for 14 reads. | `storage/sqlite/storage.rs` header | `ordering rust_port::a_read_of_sqlite_storage_resumes_its_caller_in_upstream_s_microtask` |
+| A transaction whose caller dropped its future while it waited for the connection lets the next transaction hold the connection alone. | chord's `sqlite/node.rs` header (`SerialOperationQueue`) | `chord_upstream sqlite::node::rust_port::a_dropped_waiting_transaction_lets_the_next_transaction_hold_the_connection_alone` |
 | A call into a stopped core blocks no thread: a synchronous call returns, an asynchronous result stays pending. | `session/core_thread.rs` header, `CoreHandle::enter` | `ordering rust_port::a_call_into_a_stopped_core_blocks_no_thread` |
 | A dropped Session's core thread ends and leaves no task on the runtime it was opened on (1,000 Sessions). | `session/core_thread.rs` header | `ordering rust_port::dropping_sessions_ends_their_core_threads` |
 | Of a commit's two parts stored together, the reservation pass that a publication asks for plans while the next part waits at `publishing`; the writer starts a flush at the admission, as `#pump` runs `#flush` at once. | `src/session/writer.ts:138-157`, `test/harness-tasks.test.ts:787-853` | `upstream harness_tasks::task_scheduling::runs_a_waiter_whose_last_dependency_is_published_while_a_reservation_pass_plans` |
@@ -361,19 +369,17 @@ Not tested:
 
 David's rule, 2026-12-02: Rust copies upstream's microtask counts only where an upstream test, an ordering test or a
 differential scenario observes them, and names that test above. The offsets below are known differences that no test
-observes. They are not fixed and have no oracle test. With upstream's counts for all three rows in place of Rust's
-at once (a handoff of 3 microtasks after a `#maintain()` job and 4 after an `#enqueue()` job, `LineTail` settling
-when upstream's `#tail` does, and `wait()` resuming 2 after a pending waiter and 3 after the line read for a settled
-record, 1 more through a bound handle), every pi-durable suite passed as before: lib 441, ordering 53, compat 76, diff 46,
-scenarios 220 (with `harness-mt`) and upstream 1781, with the settings count of 35 per round (lib, ordering, scenarios
-and upstream in three runs). So none of them decides an outcome a test checks. The suites do see `wait()`'s count:
+observes. They are not fixed and have no oracle test. With upstream's counts in place of Rust's at once (`wait()`
+resuming 2 after a pending waiter and 3 after the line read for a settled record, 1 more through a bound handle, and
+the line's handoffs and tail, which fix-sqlite-answer-order-1 has since made upstream's), every pi-durable suite
+passed as before: lib 441, ordering 53, compat 76, diff 46, scenarios 220 (with `harness-mt`) and upstream 1781, with
+the settings count of 35 per round (lib, ordering, scenarios and upstream in three runs). So none of them decides an
+outcome a test checks. The suites do see `wait()`'s count:
 with no yields in `wait()` at all, `harness_restart_failure::the_restart_limit_on_the_normal_path_11139::resolves_the_settings_no_more_often_than_before_only_a_task_that_was_cut_off_reads_the_limit`
 fails.
 
 | Upstream | Rust | Where |
 | --- | --- | --- |
-| After a `#maintain()` job (`this.#tail.then(() => this.#onLine(job, work))`, `src/session/session.ts:1671`), the next job's callback runs 4 microtasks after the job's work settles; after an `#enqueue()` job, whose async callback adopts once more (`src/session/session.ts:1598`), 5. | The next job yields `LINE_HANDOFF_TICKS` (4) after either kind, so a job after upkeep (close, `write_at_close`, `unload_documents`, the document sweep, the hold timer's store) starts one microtask later. | `session::spawn_job` |
-| `#tail = ran.then(ignore, ignore)` settles 4 microtasks after the job's work settles (3 after a `#maintain()` job), so a job enqueued in between waits for it. | `LineTail` settles as the job's work returns, so a job enqueued in that window starts without waiting. | `SessionImpl::enqueue`, `SessionImpl::maintain` |
 | `Submissions.wait()` returns `found.promise` from an async function (`src/harness/submissions.ts:134-145`): a caller resumes 2 microtasks after a pending waiter settles and 3 after the line read for a record already settled; a bound handle's async wrapper (`src/harness/harness.ts:571-576`) adds 1 to each. | 2 yields after either: a caller resumes 3 microtasks after a waiter settles and 2 after the line read, through a root or a bound handle. | `Submissions::wait`, the bound handle's `wait` (harness.rs) |
 
 ## Streaming partials

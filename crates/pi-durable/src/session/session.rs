@@ -37,8 +37,9 @@
 //! - `GuardedStorage`'s set of calls underway is a count with a notifier. `toWellFormed` of a document key is the key
 //!   itself: a Rust string has no lone surrogates.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -274,10 +275,10 @@ fn signal() -> (oneshot::Sender<()>, Signal) {
 /// so does the job, in line order, whatever its caller polls. Dropping the handle does not cancel the job. A panic in
 /// the job resumes in whoever awaits the handle.
 ///
-/// The job starts as upstream's `this.#tail.then(async () => ...)` callback does. On a settled tail it is spawned now,
-/// so it runs after what is queued on the core already. Else it is spawned when the job before it leaves the line, and
-/// first yields [`LINE_HANDOFF_TICKS`] microtasks. A task spawned at the call instead would run at its place in the
-/// queue at the call, ahead of what the jobs before it queue as they run.
+/// The job starts as upstream's `this.#tail.then(...)` callback does, a microtask after the tail settled: it is
+/// spawned once `previous` settles, now on a settled tail, and runs after what is queued on the core already. A task
+/// spawned at the call instead would run at its place in the queue at the call, ahead of what the jobs before it queue
+/// as they run.
 fn spawn_job<R: Send + 'static>(
     core: &CoreHandle,
     previous: &LineTail,
@@ -285,15 +286,7 @@ fn spawn_job<R: Send + 'static>(
 ) -> BoxFuture<'static, R> {
     let (spawned, handle) = oneshot::channel();
     let core = core.clone();
-    previous.then(move |handoff| {
-        let job = async move {
-            if handoff {
-                for _ in 0..LINE_HANDOFF_TICKS {
-                    crate::session::core_thread::microtask().await;
-                }
-            }
-            job.await
-        };
+    previous.then(move || {
         let _ = spawned.send(core.spawn(job));
     });
     async move {
@@ -313,22 +306,25 @@ fn spawn_job<R: Send + 'static>(
     .boxed()
 }
 
-/// The microtasks between a line job's end and the start of the job after it, which waited, in upstream's
-/// `#enqueue()`: `#onLine`'s `await work(...)` resumes (1), the async callback that returned `#onLine`'s promise
-/// adopts it (2), and `#tail = ran.then(ignore, ignore)` settles (1); the next callback is then queued. The Rust job
-/// hands over as its work returns, so the next job yields the 4 itself. Two known differences, which no test observes
-/// (PORTING.md, "Microtask offsets no test observes"): after a `#maintain()` job, whose plain arrow adopts nothing
-/// (session.ts:1671), upstream's count is 3, and the tail settles as the work returns, where upstream's `#tail`
-/// settles 4 microtasks later (3 after `#maintain()`), so a job enqueued in between starts without waiting.
-const LINE_HANDOFF_TICKS: usize = 4;
+/// The microtasks between the settling of a line job's work and the settling of upstream's `#tail` in `#enqueue()`:
+/// `#onLine`'s `await work(...)` resumes and its promise settles (1), the async callback's promise that adopted it
+/// settles a microtask later (2), `ran`, which adopted that, another later (3), and `#tail = ran.then(ignore, ignore)`
+/// another (4). The next job's callback runs a microtask after that, and `outcome`'s reaction to `ran` in the same
+/// microtask as `#tail`'s, after it.
+const LINE_TAIL_TICKS: usize = 4;
+
+/// The microtasks between the settling of a `#maintain()` job's work and the settling of its `ran`, whose callback
+/// returns `#onLine`'s promise from a plain arrow (session.ts:1671): `#onLine`'s promise settles (1), and `ran`, which
+/// adopted it, a microtask later (2). `#tail` settles a microtask after `ran`.
+const MAINTAIN_RAN_TICKS: usize = 2;
 
 /// The end of the line: settles once the last job enqueued is through its line part, and then starts what waits for
 /// it, the next job.
 #[derive(Clone)]
 struct LineTail(Arc<Mutex<Option<Vec<LineStart>>>>);
 
-/// Starts a line job, told whether it waited for the job before it (a handoff) or found the line free.
-type LineStart = Box<dyn FnOnce(bool) + Send>;
+/// Starts a line job.
+type LineStart = Box<dyn FnOnce() + Send>;
 
 impl LineTail {
     fn settled() -> Self {
@@ -341,14 +337,14 @@ impl LineTail {
         (LineDone(tail.clone()), tail)
     }
 
-    /// Call `start` once the tail settles: now with `false` if it has, else then with `true`.
-    fn then(&self, start: impl FnOnce(bool) + Send + 'static) {
+    /// Call `start` once the tail settles: now if it has.
+    fn then(&self, start: impl FnOnce() + Send + 'static) {
         let mut waiting = self.0.lock();
         match &mut *waiting {
             Some(waiting) => waiting.push(Box::new(start)),
             None => {
                 drop(waiting);
-                start(false);
+                start();
             }
         }
     }
@@ -361,7 +357,7 @@ impl Drop for LineDone {
     fn drop(&mut self) {
         let waiting = self.0.0.lock().take();
         for start in waiting.into_iter().flatten() {
-            start(true);
+            start();
         }
     }
 }
@@ -556,12 +552,9 @@ struct State {
     next_index: usize,
     /// The job on the line, while one runs: its index, and whether it waited at a gate.
     current: Option<Arc<Job>>,
-    /// Settles once every job so far has its outcome delivered.
-    /// The line indexes of the jobs `enqueue()` registered whose outcome has not settled, for the outcome fence.
-    unsettled: BTreeSet<usize>,
-    /// Deliveries waiting at the outcome fence, by their job's line index: each until every job before it has its
+    /// Upstream's `#fence`: settles once the newest job `enqueue()` registered, and every one before it, has its
     /// outcome.
-    fenced: BTreeMap<usize, Vec<oneshot::Sender<()>>>,
+    fence: Signal,
     last_delivered: i64,
     /// Jobs that started on the line and have no outcome delivered yet (`MAX_OUTSTANDING`).
     outstanding: usize,
@@ -743,8 +736,7 @@ impl SessionImpl {
                     tail: LineTail::settled(),
                     next_index: 0,
                     current: None,
-                    unsettled: BTreeSet::new(),
-                    fenced: BTreeMap::new(),
+                    fence: futures::future::ready(()).boxed().shared(),
                     last_delivered: -1,
                     outstanding: 0,
                     room: None,
@@ -1118,7 +1110,10 @@ impl SessionImpl {
                 async move {
                     session.assert_healthy()?;
                     let storage: Arc<dyn Storage> = session.gated.clone();
-                    Ok(Ran::value(job(storage).await?))
+                    // `{ value: await job(this.#gated) }`.
+                    Ok(Ran::value(
+                        crate::session::core_thread::returned(job(storage)).await?,
+                    ))
                 }
                 .boxed()
             },
@@ -2896,28 +2891,56 @@ impl SessionImpl {
     /// every unpublished commit. A job whose outcome comes after the one a failure is gets `SessionFailed` instead. At
     /// most `MAX_OUTSTANDING` jobs wait for their delivery; beyond it the line waits. The job takes its place in line
     /// order now and runs as its own task (`spawn_job()`), whether or not anyone polls the returned future.
+    ///
+    /// Each promise of upstream's `#enqueue` that settles after another is a step of a core task here, and the caller
+    /// resumes in the microtask upstream's does. With W the microtask in which the work settles: `ran` settles in W+3
+    /// (`#onLine`'s `await`, then two adoptions), and `#tail` ([`LINE_TAIL_TICKS`]) and `outcome`'s reaction both in
+    /// W+4, so the next job's callback runs in W+5. `outcome`'s reaction is the outcome
+    /// (O = W+4) when no commit was admitted; else it returns `result.after.then(...)`, which runs a microtask after
+    /// the publication and no earlier than W+5 (A), and `outcome` adopts it, so O = A+1. `fence.then(() => outcome)`
+    /// ([`fence_then_outcome`]) settles in G, a microtask after O or three after the fence, whichever is later; the
+    /// next job's fence and a fenced delivery follow in G+1, and the caller's `await` resumes in G+2.
     fn enqueue<T, W>(&self, work: W, exempt: bool) -> BoxFuture<'static, Result<T, AbortReason>>
     where
         T: Send + 'static,
         W: FnOnce(usize) -> BoxFuture<'static, Result<Ran<T>, AbortReason>> + Send + 'static,
     {
-        let (job, previous, line_done) = {
+        let (job, previous, line_done, fence, next_fence) = {
             let mut state = self.state.lock();
             let job = Job::new(state.next_index);
             state.next_index += 1;
             let (line_done, tail) = LineTail::pending();
             let previous = std::mem::replace(&mut state.tail, tail);
-            // Delivered later, after the outcomes before it.
-            state.unsettled.insert(job.index);
-            (job, previous, line_done)
+            // `this.#fence = fence.then(() => outcome).then(ignore, ignore)`.
+            let (next_fence, fence_signal) = signal();
+            let fence = std::mem::replace(&mut state.fence, fence_signal);
+            (job, previous, line_done, fence, next_fence)
         };
         crate::core_trace!("line enqueue {} exempt={exempt}", job.index);
         let session = self.arc();
-        let outcome_done = OutcomeGuard {
-            session: session.clone(),
-            index: job.index,
-        };
-        spawn_job(self.core(), &previous, async move {
+        let outcome: Arc<Mutex<Option<Delivered<T>>>> = Arc::default();
+        let (outcome_settled, outcome_signal) = signal();
+        let mut outcome_settled = Some(outcome_settled);
+        let (deliver, delivered) = oneshot::channel::<Delivered<T>>();
+        let deliver = Arc::new(Mutex::new(Some(deliver)));
+        let core = self.core().clone();
+        // The next job's fence, and with `deliver(true)` the delivery: `fence.then(() => outcome)`, made now.
+        drop(core.spawn({
+            let (session, fence, outcome_signal) =
+                (session.clone(), fence.clone(), outcome_signal.clone());
+            let (outcome, deliver) = (outcome.clone(), deliver.clone());
+            let index = job.index;
+            async move {
+                fence_then_outcome(fence, outcome_signal).await;
+                crate::session::core_thread::microtask().await;
+                drop(next_fence);
+                if !exempt {
+                    crate::core_trace!("line delivered {index}");
+                    session.deliver(index, true, &outcome, &deliver);
+                }
+            }
+        }));
+        drop(spawn_job(&core.clone(), &previous, async move {
             let mut guard = JobGuard {
                 session: session.clone(),
                 job: job.clone(),
@@ -2926,85 +2949,116 @@ impl SessionImpl {
             session.wait_for_room().await;
             guard.counted = true;
             crate::core_trace!("line start {}", job.index);
-            let ran = session.on_line(&job, work).await;
-            drop(line_done);
+            let ran = AssertUnwindSafe(session.on_line(&job, work))
+                .catch_unwind()
+                .await;
             crate::core_trace!(
                 "line done {} admitted={}",
                 job.index,
-                matches!(&ran, Ok(Ran { after: Some(_), .. }))
+                matches!(&ran, Ok(Ok(Ran { after: Some(_), .. })))
             );
-            let mut admitted = false;
-            let outcome = match ran {
-                Ok(Ran { value, after: None }) => {
-                    session.ended(&job);
-                    Ok(value)
-                }
-                Ok(Ran {
+            // `ran` settles, then `#tail` and `outcome`'s reaction to `ran` in one microtask.
+            for _ in 0..LINE_TAIL_TICKS {
+                crate::session::core_thread::microtask().await;
+            }
+            drop(line_done);
+            let (settled, after) = match ran {
+                Ok(Ok(Ran { value, after: None })) => (Some(Ok(Ok(value))), None),
+                Ok(Ok(Ran {
                     value,
                     after: Some(after),
-                }) => {
-                    admitted = true;
-                    // `await outcome` resumes a microtask after the publication settled it, after the host dispatch it
-                    // queued, even when the writer published at the admission (`core_thread::promise`).
-                    let published = crate::session::core_thread::promise(after).await;
-                    session.ended(&job);
-                    published.map(|()| value)
-                }
-                Err(error) => {
-                    session.ended(&job);
-                    Err(error)
-                }
+                })) => (None, Some((value, after))),
+                Ok(Err(error)) => (Some(Ok(Err(error))), None),
+                Err(panic) => (Some(Err(panic)), None),
             };
-            drop(outcome_done);
+            let admitted = after.is_some();
+            if let Some(settled) = settled {
+                session.ended(&job);
+                *outcome.lock() = Some(settled);
+                guard.counted = false;
+                drop(outcome_settled.take());
+            }
             // Only a job without writes is exempt: one with writes waits for its own publication and the outcomes
-            // before it.
-            let fenced = !exempt || job.hit() || admitted;
+            // before it. `ran.then((result) => deliver(...))`, after `outcome`'s reaction in the same microtask.
+            let unfenced = exempt && !job.hit() && !admitted;
             crate::core_trace!(
-                "line outcome {} fenced={fenced} hit={}",
+                "line outcome {} exempt={exempt} hit={} admitted={admitted}",
                 job.index,
                 job.hit()
             );
-            if fenced {
-                session.fence(job.index).await;
+            if exempt && !unfenced {
+                // `deliver(true)`: `fence.then(() => outcome)` made now, then its `then(...)`, which the promise of
+                // `ran.then(...)` adopts.
+                drop(core.spawn({
+                    let (session, outcome, deliver) =
+                        (session.clone(), outcome.clone(), deliver.clone());
+                    let outcome_signal = outcome_signal.clone();
+                    let index = job.index;
+                    async move {
+                        fence_then_outcome(fence, outcome_signal).await;
+                        crate::session::core_thread::microtask().await;
+                        let delivery = session.take_delivery(index, true, &outcome);
+                        crate::session::core_thread::microtask().await;
+                        send_delivery(&deliver, delivery);
+                    }
+                }));
             }
-            crate::core_trace!("line delivered {}", job.index);
-            guard.counted = false;
-            session.delivered(job.index, fenced);
-            if let Some(failure) = session.poisoned(job.index) {
-                return Err(session_failed(failure));
+            if let Some((value, after)) = after {
+                // `result.after.then(...)` runs a microtask after the publication settled it, after the host
+                // dispatch it queued, even when the writer published before (`core_thread::promise`).
+                let published = crate::session::core_thread::promise(after).await;
+                session.ended(&job);
+                // `outcome` adopted that promise: it settles a microtask later.
+                crate::session::core_thread::microtask().await;
+                *outcome.lock() = Some(Ok(published.map(|()| value)));
+                guard.counted = false;
+                drop(outcome_settled.take());
             }
-            outcome
-        })
+            if unfenced {
+                // `deliver(false)`: `outcome.then(...)`, which the promise of `ran.then(...)` adopts.
+                crate::session::core_thread::microtask().await;
+                let delivery = session.take_delivery(job.index, false, &outcome);
+                crate::session::core_thread::microtask().await;
+                send_delivery(&deliver, delivery);
+            }
+        }));
+        async move {
+            match delivered.await {
+                Ok(Ok(result)) => result,
+                Ok(Err(panic)) => std::panic::resume_unwind(panic),
+                // The core stopped before the delivery: nothing settles it.
+                Err(_) => futures::future::pending().await,
+            }
+        }
+        .boxed()
     }
 
-    /// Resolve once every job `enqueue()` registered before line index `index` has its outcome.
-    fn fence(&self, index: usize) -> BoxFuture<'static, ()> {
-        let mut state = self.state.lock();
-        if state.unsettled.first().is_none_or(|first| *first >= index) {
-            return futures::future::ready(()).boxed();
-        }
-        let (sender, receiver) = oneshot::channel::<()>();
-        state.fenced.entry(index).or_default().push(sender);
-        receiver.map(|_| ()).boxed()
+    /// `#delivered()` and the poison check of a delivery of job `index`, which upstream's caller then sees: the
+    /// outcome, or `SessionFailed` when a failure comes before it. `None` when the job's task ended without one.
+    fn take_delivery<T>(
+        &self,
+        index: usize,
+        fenced: bool,
+        outcome: &Mutex<Option<Delivered<T>>>,
+    ) -> Option<Delivered<T>> {
+        let taken = outcome.lock().take()?;
+        self.delivered(index, fenced);
+        Some(taken.map(|result| match self.poisoned(index) {
+            Some(failure) => Err(session_failed(failure)),
+            None => result,
+        }))
     }
 
-    /// Job `index` has its outcome: release the deliveries no earlier outcome holds any more.
-    fn outcome_settled(&self, index: usize) {
-        let released = {
-            let mut state = self.state.lock();
-            state.unsettled.remove(&index);
-            match state.unsettled.first().copied() {
-                // Waiting at or before the first unsettled job: every outcome before them is settled.
-                Some(first) => {
-                    let held = state.fenced.split_off(&(first + 1));
-                    std::mem::replace(&mut state.fenced, held)
-                }
-                None => std::mem::take(&mut state.fenced),
-            }
-        };
-        for sender in released.into_values().flatten() {
-            let _ = sender.send(());
-        }
+    /// [`Self::take_delivery`], handed to the caller at once.
+    fn deliver<T>(
+        &self,
+        index: usize,
+        fenced: bool,
+        outcome: &Mutex<Option<Delivered<T>>>,
+        deliver: &Mutex<Option<oneshot::Sender<Delivered<T>>>>,
+    ) {
+        let delivery = self.take_delivery(index, fenced, outcome);
+        send_delivery(deliver, delivery);
     }
 
     /// Wait while `MAX_OUTSTANDING` jobs have no outcome delivered, then count this one.
@@ -3056,11 +3110,28 @@ impl SessionImpl {
             (job, previous, line_done)
         };
         let session = self.arc();
-        spawn_job(self.core(), &previous, async move {
-            let result = session.on_line(&job, work).await;
+        let (settled, ran) = oneshot::channel();
+        drop(spawn_job(self.core(), &previous, async move {
+            let result = AssertUnwindSafe(session.on_line(&job, work))
+                .catch_unwind()
+                .await;
+            for _ in 0..MAINTAIN_RAN_TICKS {
+                crate::session::core_thread::microtask().await;
+            }
+            let _ = settled.send(result);
+            // `#tail = ran.then(ignore, ignore)`.
+            crate::session::core_thread::microtask().await;
             drop(line_done);
-            result
-        })
+        }));
+        async move {
+            match ran.await {
+                Ok(Ok(result)) => result,
+                Ok(Err(panic)) => std::panic::resume_unwind(panic),
+                // The core stopped before the job ended: nothing settles it.
+                Err(_) => futures::future::pending().await,
+            }
+        }
+        .boxed()
     }
 
     /// Hold the line for `job` until its line part, through admission, is done. Gates are its touches' own.
@@ -3168,21 +3239,33 @@ impl Drop for CurrentGuard<'_> {
     }
 }
 
-/// A job's outcome, settled when dropped: when the job has it, or when its task ends without one (a panic, or a runtime
-/// shutting down), as a promise chain moves past a rejected link.
-struct OutcomeGuard {
-    session: Arc<SessionImpl>,
-    index: usize,
-}
+/// A job's outcome as its caller gets it: its result, or the panic of its work, which resumes in the caller.
+type Delivered<T> = Result<Result<T, AbortReason>, Box<dyn std::any::Any + Send>>;
 
-impl Drop for OutcomeGuard {
-    fn drop(&mut self) {
-        self.session.outcome_settled(self.index);
+/// Hand a delivery to the caller; without one (the job's task ended before its outcome), the caller waits forever, as
+/// nothing settles upstream's promise.
+fn send_delivery<T>(
+    deliver: &Mutex<Option<oneshot::Sender<Delivered<T>>>>,
+    delivery: Option<Delivered<T>>,
+) {
+    let sender = deliver.lock().take();
+    if let (Some(sender), Some(delivery)) = (sender, delivery) {
+        let _ = sender.send(delivery);
     }
 }
 
-/// A job whose task ends before its outcome is delivered (a panic, or a runtime shutting down): its count of
-/// outstanding jobs is given back and what waited for its end runs.
+/// `fence.then(() => outcome)`, made as the task that runs this is spawned: settles in the microtask upstream's
+/// promise does. Its reaction to `fence` runs in the task's first poll, a microtask after the spawn, or once `fence`
+/// settles. It returns `outcome`, a thenable: `NewPromiseResolveThenableJob` runs a microtask later, and the reaction
+/// that settles the promise a microtask after both it ran and `outcome` settled (`core_thread::promise`).
+async fn fence_then_outcome(fence: Signal, outcome: Signal) {
+    fence.await;
+    crate::session::core_thread::microtask().await;
+    crate::session::core_thread::promise(outcome).await;
+}
+
+/// A job whose task ends before its outcome is settled (a runtime shutting down): its count of outstanding jobs is
+/// given back and what waited for its end runs.
 struct JobGuard {
     session: Arc<SessionImpl>,
     job: Arc<Job>,
@@ -3864,10 +3947,22 @@ impl GuardedStorage {
         read: Option<&Context>,
         run: impl Future<Output = Result<T, AbortReason>>,
     ) -> Result<T, AbortReason> {
+        let called = self.call_body(read, run).await;
+        crate::session::core_thread::microtask().await;
+        called
+    }
+
+    async fn call_body<T>(
+        &self,
+        read: Option<&Context>,
+        run: impl Future<Output = Result<T, AbortReason>>,
+    ) -> Result<T, AbortReason> {
         let underway = self.begin()?;
-        // Upstream's `return await call`: the caller goes on a microtask after the backend settled, also when it
-        // settled at once (MemoryStorage), so what the caller does after its `await` never runs during its call.
-        let result = crate::session::core_thread::promise(run).await;
+        // `const call = (async () => run())()` adopts the backend's promise, `result = await call` resumes a microtask
+        // after that settled (`adopted`), and the caller's own `await` of `#call()` one more, also when the backend
+        // settled at once (MemoryStorage). `returned` stands for the backend's async function.
+        let result =
+            crate::session::core_thread::adopted(crate::session::core_thread::returned(run)).await;
         drop(underway);
         match result {
             Ok(result) => {

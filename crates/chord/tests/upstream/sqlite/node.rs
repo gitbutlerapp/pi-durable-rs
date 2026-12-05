@@ -565,3 +565,63 @@ mod the_outcome_of_a_transaction_slice_6b_d4 {
         assert!(!matches!(error, Thrown::Error(_)));
     }
 }
+
+/// Rust-only cases: what the queue does where a Rust future, unlike a promise, can be dropped.
+mod rust_port {
+    use super::*;
+
+    /// A transaction waiting behind another whose future is dropped begins, finds nobody to run its callback, and rolls
+    /// back once the one before it ended. What waited behind it then waits for the next transaction, as upstream's
+    /// queue runs nothing while a transaction holds the connection: the plain write after that transaction is not part
+    /// of it, so its rollback keeps the write, and the transaction after the write begins once the write ran.
+    #[tokio::test]
+    async fn a_dropped_waiting_transaction_lets_the_next_transaction_hold_the_connection_alone() {
+        let database = open().await;
+        database
+            .exec("CREATE TABLE dropped_waiter (value INTEGER)")
+            .await
+            .unwrap();
+        let (release_first, first_gate) = tokio::sync::oneshot::channel::<()>();
+        let first = database.transaction(|transaction| async move {
+            transaction
+                .exec("INSERT INTO dropped_waiter (value) VALUES (1)")
+                .await?;
+            first_gate.await.unwrap();
+            Ok::<_, SqliteError>(())
+        });
+        drop(database.transaction(|transaction| async move {
+            transaction
+                .exec("INSERT INTO dropped_waiter (value) VALUES (2)")
+                .await
+        }));
+        let rolled_back = database.transaction(|transaction| async move {
+            transaction
+                .exec("INSERT INTO dropped_waiter (value) VALUES (3)")
+                .await?;
+            Err::<(), _>(Thrown::error("roll back"))
+        });
+        let write = database.run("INSERT INTO dropped_waiter (value) VALUES (?)", &[4.into()]);
+        let last = database.transaction(|transaction| async move {
+            transaction
+                .exec("INSERT INTO dropped_waiter (value) VALUES (5)")
+                .await
+        });
+        release_first.send(()).unwrap();
+        let (first, rolled_back, write, last) = tokio::join!(first, rolled_back, write, last);
+        first.unwrap();
+        let error = rolled_back.unwrap_err();
+        assert!(error.to_string().contains("roll back"), "{error}");
+        write.unwrap();
+        last.unwrap();
+        assert_eq!(
+            rows_json(
+                &database
+                    .all("SELECT value FROM dropped_waiter ORDER BY value", &[])
+                    .await
+                    .unwrap()
+            ),
+            json!([{ "value": 1 }, { "value": 4 }, { "value": 5 }])
+        );
+        database.close().await.unwrap();
+    }
+}

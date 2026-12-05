@@ -18,6 +18,13 @@
 //!   pending, else when the transaction before it ended. An operation queued behind a transaction runs on the
 //!   connection right after that transaction ended, whether its future was polled or not, and its caller resumes in
 //!   the jobs upstream's does.
+//! - Every operation queued behind a transaction moves the queue's `tail`, as upstream's
+//!   `this.tail = settled.then(ignore, ignore)` does, but as a count of promise jobs after the newest transaction's
+//!   barrier (`Tail`) instead of a promise of its own, so nothing has to poll the queued operation's future for the
+//!   operations after it to settle in upstream's jobs.
+//! - A transaction whose future was dropped while it waited for the connection has no callback to run: it is begun
+//!   and ended at once when its turn comes. Ending it runs what waited behind it up to the next transaction, which then
+//!   holds the connection alone.
 //! - Integers read as `SqliteValue::Integer` without loss, where node:sqlite reads a JavaScript number.
 //! - Rust only: [`track_requests`] counts a thread's queued operations, for tests that wait until the work a thread
 //!   started has settled, as node:sqlite's synchronous calls have settled when they return.
@@ -313,11 +320,42 @@ struct QueueState {
     holder: bool,
     /// What waits for the transaction that holds the connection, in call order.
     waiting: VecDeque<Waiting>,
-    /// Upstream's `tail` as far as transactions set it: settles once the newest transaction let the queue go.
-    barrier: Option<Shared<oneshot::Receiver<()>>>,
+    /// Upstream's `tail`.
+    tail: Tail,
 }
 
-/// Settles a transaction's barrier once: when upstream does, or when its future is dropped.
+/// Upstream's `tail`, counted from the newest transaction: it settles `jobs` promise jobs after that transaction let
+/// the queue go (`barrier`). An operation queued behind it settles its own `tail` a fixed number of jobs after the one
+/// it waited for ([`QUEUED_OPERATION_JOBS`]), so the count needs no poll of that operation's future: upstream's promise
+/// chain runs whether anyone awaits it or not, and a caller may await a later operation before an earlier one.
+#[derive(Clone, Default)]
+struct Tail {
+    /// Settles once the newest transaction let the queue go; `None` before the first.
+    barrier: Option<Shared<oneshot::Receiver<()>>>,
+    jobs: usize,
+}
+
+impl Tail {
+    /// `this.tail.then(operation)`: resolves in the job that runs `operation`. A tail that settled already runs the
+    /// reaction a job after the first poll.
+    async fn then(self) {
+        reaction(async {
+            if let Some(barrier) = self.barrier {
+                let _ = barrier.await;
+            }
+        })
+        .await;
+        for _ in 0..self.jobs {
+            job().await;
+        }
+    }
+}
+
+/// The promise jobs from the `tail` an operation waited for to its own: `tail.then(operation)` runs it (1), then
+/// `operation.finally(...)` settles (3), then `settled.then(ignore, ignore)` (1).
+const QUEUED_OPERATION_JOBS: usize = 5;
+
+/// Settles an operation's barrier, upstream's `tail`, once: when upstream's settles, or when its future is dropped.
 struct Barrier(Option<oneshot::Sender<()>>);
 
 impl Barrier {
@@ -402,7 +440,7 @@ impl SerialOperationQueue {
                 pending: 0,
                 holder: false,
                 waiting: VecDeque::new(),
-                barrier: None,
+                tail: Tail::default(),
             })),
         }
     }
@@ -429,13 +467,17 @@ impl SerialOperationQueue {
         )
     }
 
-    /// A new barrier as the queue's `tail`, with the one before it.
-    fn barrier(state: &mut QueueState) -> (Option<Shared<oneshot::Receiver<()>>>, Barrier) {
+    /// A transaction's barrier as the queue's `tail`, with the tail before it.
+    fn barrier(state: &mut QueueState) -> (Tail, Barrier) {
         let (release, barrier) = oneshot::channel();
-        (
-            state.barrier.replace(barrier.shared()),
-            Barrier(Some(release)),
-        )
+        let tail = std::mem::replace(
+            &mut state.tail,
+            Tail {
+                barrier: Some(barrier.shared()),
+                jobs: 0,
+            },
+        );
+        (tail, Barrier(Some(release)))
     }
 
     /// `this.pending++`.
@@ -467,7 +509,8 @@ impl SerialOperationQueue {
             return Box::pin(await_settled(result));
         }
         let mut pending = self.count(&mut state);
-        let tail = state.barrier.clone();
+        let tail = state.tail.clone();
+        state.tail.jobs += QUEUED_OPERATION_JOBS;
         let (sender, result) = oneshot::channel();
         let run: Run = Box::new(move |queue| {
             let _ = sender.send(operation(queue));
@@ -484,17 +527,11 @@ impl SerialOperationQueue {
         Box::pin(async move {
             let _in_flight = in_flight;
             // `this.tail.then(operation)`. The operation ran on the connection as soon as the transaction before it
-            // ended; its caller goes on as upstream's does once the transaction let the queue go.
-            let result = reaction(async {
-                if let Some(tail) = tail {
-                    let _ = tail.await;
-                }
-                result.await
-            })
-            .await
-            .unwrap_or(Err(SqliteError::NotOpen));
-            // `release`: `operation.finally(() => this.pending--)`, then the caller's `await` of it, a job after the
-            // new `tail` settled.
+            // ended; its caller goes on as upstream's does, counted from the tail it waited for.
+            tail.then().await;
+            let result = result.await.unwrap_or(Err(SqliteError::NotOpen));
+            // `release`: `operation.finally(() => this.pending--)`, then the caller's `await` of it, in the job in
+            // which the new `tail` (`settled.then(ignore, ignore)`) settles.
             let result = finally(result, || pending.uncount()).await;
             job().await;
             result
@@ -515,9 +552,10 @@ impl SerialOperationQueue {
                     match self.begin(begin) {
                         Ok(open) => {
                             if let Err(Ok(mut open)) = begun.send(Ok(open)) {
-                                // Its future is gone: nothing else will end it.
+                                // Its future is gone: nothing else will end it. Ending it runs what waited behind it,
+                                // up to the next transaction, which then holds the connection: what is left waits for
+                                // that one.
                                 drop(open.end(false));
-                                continue;
                             }
                             return;
                         }
@@ -916,24 +954,23 @@ impl SqliteDatabase for NodeSqliteDatabase {
                 return await_settled(outcome).await;
             }
             // `this.tail.then(operation)`: the operation starts in the reaction job after the tail settled.
-            let begun = reaction(async {
-                if let Some(tail) = tail {
-                    let _ = tail.await;
-                }
-                begun.await
-            })
-            .await
-            .unwrap_or(Err(SqliteError::NotOpen));
+            tail.then().await;
+            let begun = begun.await.unwrap_or(Err(SqliteError::NotOpen));
+            let begin_failed = begun.is_err();
             let outcome = transaction_body(queue, begun, callback).await;
-            // The promise `then` returned is resolved with the operation's promise, a thenable:
-            // `NewPromiseResolveThenableJob`, then the reaction that settles it.
+            // The promise `then` returned is resolved with the operation's promise, a thenable. Its
+            // `NewPromiseResolveThenableJob` runs in the job after the operation started, and the reaction that
+            // settles it a job after both. The callback's `await` takes at least that job, so it settles a job after
+            // the operation did; a `BEGIN` that throws rejects the operation at its start, two jobs before.
             job().await;
-            job().await;
-            // `release`: `finally(() => this.pending--)`, then the new `tail` (`settled.then(ignore)`) and, a job later,
-            // the caller's `await`.
+            if begin_failed {
+                job().await;
+            }
+            // `release`: `finally(() => this.pending--)`, then the new `tail`, `settled.then(ignore, ignore)`, and in the
+            // same round of jobs the caller's `await`.
             let outcome = finally(outcome, || pending.uncount()).await;
-            barrier.release();
             job().await;
+            barrier.release();
             outcome
         })
     }

@@ -730,6 +730,36 @@ pub async fn returned<F: Future>(future: F) -> F::Output {
     value
 }
 
+/// `await f()` for an async function `f` that ends with `return promise`, for the `promise` that `future` stands for,
+/// awaited as [`promise`] awaits one: `f`'s own promise adopts it a microtask after `f` returned, and settles a
+/// microtask after both that and `promise` settled, and the caller resumes a microtask after that. With `f` called in
+/// microtask E and an `await promise` that would resume in C, the caller resumes in max(E + 3, C + 1): three microtasks
+/// after the call for a promise settled already. The first three polls run a microtask apart, as this future wakes
+/// itself until then, so they tell E + 1 and E + 2 from later.
+pub async fn adopted<F: Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let mut polls = 0;
+    let value = std::future::poll_fn(|context| {
+        polls += 1;
+        match future.as_mut().poll(context) {
+            Poll::Ready(value) => Poll::Ready(value),
+            Poll::Pending => {
+                if polls < 3 {
+                    context.waker().wake_by_ref();
+                }
+                Poll::Pending
+            }
+        }
+    })
+    .await;
+    // Polled in E, E + 1 and E + 2, then once `future` woke it. Ready at poll 2 or 3 is C = E + 1 or E + 2; ready at
+    // once is a settled promise, whose `await` resumes in E + 1.
+    for _ in 0..(4 - polls.min(3)) {
+        microtask().await;
+    }
+    value
+}
+
 /// [`returned`] as a method, for an `await f()` written as a chain of calls.
 pub trait Returned: Future + Sized {
     /// `await f()` for the async function call `self`: [`returned`].
