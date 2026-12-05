@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T14:13:30+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T14:47:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 280 done, 0 failed, 3 deferred, 1 running, 5 todo, of 289.
+Tasks: 281 done, 0 failed, 3 deferred, 0 running, 5 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 54 of 61 done
+- Phase 5: 55 of 61 done
 
 ## Next
 
-Ready: none.
-Running: d1-patch-2 (agent 3310, slot 1).
+Ready: d1-final-check.
 
 ## For David
 
@@ -142,7 +141,7 @@ Decided:
 
 ## Score
 
-After d1-patch-6 at 2026-12-05T13:53:25+01:00:
+After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -154,7 +153,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 8 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 9 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -181,7 +180,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1657 | 0 | 1793 | 0 | 5 | 666 |
+| pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 666 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -587,6 +586,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
+| d1-patch-2 | todo |  |  |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-5 | done | 1 findings, fix task fix-d1-patch-5-1 | .port/audits/d1-patch-5.md |
@@ -971,6 +971,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | fix-fix-diff-harness-crash-2-1 | 2026-12-04T06:13 | 1 | f13f08f2d |
 | d1-patch-layer | 2026-12-04T07:20 | 2 | 4c3153785 |
 | d1-patch-1 | 2026-12-04T08:06 | 1 | d27c71f3a |
+| d1-patch-2 | 2026-12-05T14:47 | 1 | 5924adfdf |
 | d1-patch-3 | 2026-12-04T08:42 | 2 | ba52a84f6 |
 | d1-patch-4 | 2026-12-05T12:34 | 1 | b1fcf4373 |
 | d1-patch-5 | 2026-12-05T13:22 | 1 | ffc152c54 |
@@ -996,8 +997,6 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 
 ## Last events
 
-- 2026-12-05T13:01:22+01:00 audit-claim task=sync-v1-8-0, attempt=1
-- 2026-12-05T13:01:23+01:00 started task=fix-d4-pi-images-diff-1, agent=3301
 - 2026-12-05T13:01:23+01:00 started task=audit:sync-v1-8-0, agent=3302
 - 2026-12-05T13:06:07+01:00 audit-done task=sync-v1-8-0, findings=0, fix=
 - 2026-12-05T13:06:07+01:00 finished task=audit:sync-v1-8-0, state=done, outcome=AUDITED
@@ -1026,3 +1025,5 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 - 2026-12-05T13:53:38+01:00 started task=audit:d1-patch-6, agent=3311
 - 2026-12-05T13:55:27+01:00 audit-done task=d1-patch-6, findings=0, fix=
 - 2026-12-05T13:55:27+01:00 finished task=audit:d1-patch-6, state=done, outcome=AUDITED
+- 2026-12-05T14:47:26+01:00 done task=d1-patch-2, commit=5924adfdfec40d1f05c1b5672d6f27b3aff32341
+- 2026-12-05T14:47:26+01:00 finished task=d1-patch-2, state=done, outcome=DONE

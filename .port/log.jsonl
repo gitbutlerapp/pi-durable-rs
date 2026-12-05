@@ -2174,3 +2174,5 @@
 {"time": "2026-12-05T13:53:38+01:00", "event": "started", "task": "audit:d1-patch-6", "agent": 3311}
 {"time": "2026-12-05T13:55:27+01:00", "event": "audit-done", "task": "d1-patch-6", "findings": 0, "fix": ""}
 {"time": "2026-12-05T13:55:27+01:00", "event": "finished", "task": "audit:d1-patch-6", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-05T14:47:26+01:00", "event": "done", "task": "d1-patch-2", "commit": "5924adfdfec40d1f05c1b5672d6f27b3aff32341", "tests": ["packages/durable/test/harness-compaction.test.ts: 114 of 114 cases ported, 114 passing, 0 skipped, 0 ignored. 70 are marked patched for 02-compaction-continuation, and 6 app tests that are not upstream cases pass as well.", "scenarios: 144/144 checks (main: 144/144); pi_durable_diff: 130 of 130 differential (workspace: 294 of 294)"]}
+{"time": "2026-12-05T14:47:26+01:00", "event": "finished", "task": "d1-patch-2", "state": "done", "outcome": "DONE"}
