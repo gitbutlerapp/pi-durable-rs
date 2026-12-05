@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:34:46+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:34:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 287 done, 0 failed, 3 deferred, 1 running, 1 todo, of 292.
+Tasks: 287 done, 0 failed, 3 deferred, 2 running, 0 todo, of 292.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 287 done, 0 failed, 3 deferred, 1 running, 1 todo, of 292.
 
 ## Next
 
-Ready: fix-env-watch-compare-1.
-Running: fix-sqlite-answer-order-1 (agent 3324, slot 3).
+Ready: none.
+Running: fix-sqlite-answer-order-1 (agent 3324, slot 3), fix-env-watch-compare-1 (agent 3326, slot 1).
 
 ## For David
 
@@ -1011,8 +1011,6 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 
 ## Last events
 
-- 2026-12-05T15:26:13+01:00 claim task=d9-copy-mappings, slot=1, attempt=2
-- 2026-12-05T15:26:14+01:00 started task=d9-copy-mappings, agent=3320
 - 2026-12-05T15:34:39+01:00 done task=d9-copy-mappings, commit=369c2046b3f242b1001295600d829c0b041c4ea6
 - 2026-12-05T15:34:39+01:00 finished task=d9-copy-mappings, state=done, outcome=DONE
 - 2026-12-05T15:34:40+01:00 audit-claim task=d9-copy-mappings, attempt=1
@@ -1041,3 +1039,5 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 - 2026-12-05T16:34:46+01:00 fix-added task=fix-env-watch-compare-1, source=env-watch-compare, findings=5
 - 2026-12-05T16:34:46+01:00 audit-done task=env-watch-compare, findings=6, fix=fix-env-watch-compare-1
 - 2026-12-05T16:34:46+01:00 finished task=audit:env-watch-compare, state=done, outcome=AUDITED
+- 2026-12-05T16:34:47+01:00 claim task=fix-env-watch-compare-1, slot=1, attempt=1
+- 2026-12-05T16:34:47+01:00 started task=fix-env-watch-compare-1, agent=3326

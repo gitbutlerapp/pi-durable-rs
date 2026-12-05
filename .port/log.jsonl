@@ -2229,3 +2229,4 @@
 {"time": "2026-12-05T16:34:46+01:00", "event": "audit-done", "task": "env-watch-compare", "findings": 6, "fix": "fix-env-watch-compare-1"}
 {"time": "2026-12-05T16:34:46+01:00", "event": "finished", "task": "audit:env-watch-compare", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T16:34:47+01:00", "event": "claim", "task": "fix-env-watch-compare-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-05T16:34:47+01:00", "event": "started", "task": "fix-env-watch-compare-1", "agent": 3326}
