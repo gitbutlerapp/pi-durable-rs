@@ -2117,3 +2117,6 @@
 {"time": "2026-12-05T12:13:27+01:00", "event": "claim", "task": "sync-v1-8-0", "slot": 1, "attempt": 1}
 {"time": "2026-12-05T12:13:27+01:00", "event": "claim", "task": "d1-patch-4", "slot": 2, "attempt": 1}
 {"time": "2026-12-05T12:13:27+01:00", "event": "claim", "task": "d4-pi-images-diff", "slot": 3, "attempt": 1}
+{"time": "2026-12-05T12:13:27+01:00", "event": "started", "task": "sync-v1-8-0", "agent": 3291}
+{"time": "2026-12-05T12:13:27+01:00", "event": "started", "task": "d1-patch-4", "agent": 3292}
+{"time": "2026-12-05T12:13:27+01:00", "event": "started", "task": "d4-pi-images-diff", "agent": 3293}

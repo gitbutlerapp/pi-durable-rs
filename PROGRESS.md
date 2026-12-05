@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 272 done, 0 failed, 3 deferred, 0 running, 11 todo, of 286.
+Tasks: 272 done, 0 failed, 3 deferred, 3 running, 8 todo, of 286.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 272 done, 0 failed, 3 deferred, 0 running, 11 todo, of 286.
 
 ## Next
 
-Ready: sync-v1-8-0, d1-patch-4, d4-pi-images-diff, d1-patch-5, d1-patch-6.
+Ready: d1-patch-5, d1-patch-6.
+Running: d1-patch-4 (agent 3292, slot 2), sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
 
 ## For David
 
@@ -979,12 +980,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T08:32:38+01:00 decision task=d1-patch-3, text=check-task.py now reruns the env watch cases like land.sh (6d7f1035), closing the gap that failed d1-patch-3's landing; its retry continues from d7eadcde.
-- 2026-12-04T08:32:55+01:00 retry task=d1-patch-3, reason=The code is finished but did not land. All three land.sh attempts failed, and only the fseventsd-dependent env watch cases broke them. fseventsd sat at 100 to 110% CPU and 4.4 GB the whole time. Attempt 1 hit a rebase conflict in patches/series against d1-patch-1. I resolved it as "01-codemode-section.patch" then "03-tool-state-changes.patch" and built that oracle key. Attempt 2 failed because the env watch cases failed 4 times even when rerun alone. Attempt 3 got past land.sh's watch retry in test_workspace. It then failed at `check-task.py d1-patch-3 --no-progress`, which runs `cargo test --workspace --quiet` again without the watch-flake tolerance, and 3 watch cases failed there. That is a gap in scripts/land.sh: the leniency covers only its own test run, not the second full run inside check-task. Every other test in the workspace passed in every run. A retry needs nothing but a `scripts/land.sh d1-patch-3` from slot-3 when fseventsd is quiet, or a land.sh fix so check-task's run ge
-- 2026-12-04T08:32:55+01:00 finished task=d1-patch-3, state=done, outcome=RETRY
-- 2026-12-04T08:32:56+01:00 claim task=d1-patch-3, slot=3, attempt=2
-- 2026-12-04T08:32:56+01:00 started task=d1-patch-3, agent=3177
-- 2026-12-04T08:33:19+01:00 done task=fix-durable-env-node-tests-2, commit=fe8bfae253f225c677bf7edb73bae1c97a57d7cc
 - 2026-12-04T08:33:19+01:00 for-david task=fix-durable-env-node-tests-2, item=fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
 - 2026-12-04T08:33:19+01:00 finished task=fix-durable-env-node-tests-2, state=done, outcome=DONE
 - 2026-12-04T08:33:20+01:00 claim task=d1-patch-5, slot=1, attempt=1
@@ -1009,3 +1004,9 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-04T09:18:56+01:00 paused text=David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept.
 - 2026-12-05T12:13:22+01:00 decision text=Chat 857220 (David AFK, 2026-12-04 12:30): only three items now. Sync to v1.8.0 (sync-v1-8-0), D1 (d1-patch-4/5/6, d1-patch-2 after the sync, d1-final-check), D4 as a pi-images byte check (d4-pi-images-diff). D3 skipped (d3-live-tests-prep deferred). env-watch-compare, sqlite-answer-order, fix-fix-durable-env-node-tests-2-1 and d9-copy-mappings wait for the three. Slots 3 to keep load down. D2 now: follow the release the app runs.
 - 2026-12-05T12:13:27+01:00 go project=pi-durable-rust
+- 2026-12-05T12:13:27+01:00 claim task=sync-v1-8-0, slot=1, attempt=1
+- 2026-12-05T12:13:27+01:00 claim task=d1-patch-4, slot=2, attempt=1
+- 2026-12-05T12:13:27+01:00 claim task=d4-pi-images-diff, slot=3, attempt=1
+- 2026-12-05T12:13:27+01:00 started task=sync-v1-8-0, agent=3291
+- 2026-12-05T12:13:27+01:00 started task=d1-patch-4, agent=3292
+- 2026-12-05T12:13:27+01:00 started task=d4-pi-images-diff, agent=3293
