@@ -298,16 +298,19 @@ mod node_sqlite_driver {
 
     #[tokio::test]
     async fn queues_database_calls_made_synchronously_by_a_transaction_that_started_immediately() {
-        let database = open().await;
+        let database = Arc::new(open().await);
         database
             .exec("CREATE TABLE barrier_probe (value INTEGER)")
             .await
             .unwrap();
-        let outside = Mutex::new(None);
-        let transaction = database.transaction(|handle| {
+        let outside = Arc::new(Mutex::new(None));
+        let (database_in_callback, outside_in_callback) = (database.clone(), outside.clone());
+        let transaction = database.transaction(move |handle| {
             // Misuse: this call must wait for the transaction instead of joining it.
-            *outside.lock() =
-                Some(database.run("INSERT INTO barrier_probe (value) VALUES (?)", &[2.into()]));
+            *outside_in_callback.lock() = Some(
+                database_in_callback
+                    .run("INSERT INTO barrier_probe (value) VALUES (?)", &[2.into()]),
+            );
             async move {
                 handle
                     .run("INSERT INTO barrier_probe (value) VALUES (?)", &[1.into()])
@@ -339,18 +342,18 @@ mod node_sqlite_driver {
             .exec("CREATE TABLE stale_probe (value INTEGER)")
             .await
             .unwrap();
-        let mut handle: Option<Arc<dyn SqliteExecutor>> = None;
-        let slot = &mut handle;
+        let handle: Arc<Mutex<Option<Arc<dyn SqliteExecutor>>>> = Arc::default();
+        let slot = handle.clone();
         database
-            .transaction(|transaction| async move {
-                *slot = Some(transaction.clone());
+            .transaction(move |transaction| async move {
+                *slot.lock() = Some(transaction.clone());
                 transaction
                     .run("INSERT INTO stale_probe (value) VALUES (?)", &[1.into()])
                     .await
             })
             .await
             .unwrap();
-        let handle = handle.unwrap();
+        let handle = handle.lock().take().unwrap();
         let stale = "SQLite transaction handle is no longer active";
         let error = handle
             .exec("INSERT INTO stale_probe (value) VALUES (2)")
@@ -450,9 +453,9 @@ mod read_only_connections {
         let reader = NodeSqliteDatabase::new(connection, NodeSqliteMode::ReadOnly);
         // One snapshot per transaction: a write committed meanwhile shows in the next one.
         let (before, after) = reader
-            .transaction(|tx| {
+            .transaction({
                 let writer = writer.clone();
-                async move {
+                move |tx| async move {
                     let before = tx.all("SELECT value FROM probe", &[]).await?;
                     writer.run("INSERT INTO probe VALUES (2)", &[]).await?;
                     Ok::<_, SqliteError>((before, tx.all("SELECT value FROM probe", &[]).await?))
@@ -570,12 +573,55 @@ mod the_outcome_of_a_transaction_slice_6b_d4 {
 mod rust_port {
     use super::*;
 
-    /// A transaction waiting behind another whose future is dropped begins, finds nobody to run its callback, and rolls
-    /// back once the one before it ended. What waited behind it then waits for the next transaction, as upstream's
-    /// queue runs nothing while a transaction holds the connection: the plain write after that transaction is not part
-    /// of it, so its rollback keeps the write, and the transaction after the write begins once the write ran.
+    /// A transaction waiting behind another whose future is dropped still runs its callback and commits, as upstream's
+    /// promise chain runs whether or not anyone awaits it: it is a task of the caller's runtime.
     #[tokio::test]
-    async fn a_dropped_waiting_transaction_lets_the_next_transaction_hold_the_connection_alone() {
+    async fn a_transaction_whose_future_is_dropped_still_runs_and_commits() {
+        let database = open().await;
+        database
+            .exec("CREATE TABLE dropped_runs (value INTEGER)")
+            .await
+            .unwrap();
+        let (release_first, first_gate) = tokio::sync::oneshot::channel::<()>();
+        let first = database.transaction(|transaction| async move {
+            transaction
+                .exec("INSERT INTO dropped_runs (value) VALUES (1)")
+                .await?;
+            first_gate.await.unwrap();
+            Ok::<_, SqliteError>(())
+        });
+        drop(database.transaction(|transaction| async move {
+            transaction
+                .exec("INSERT INTO dropped_runs (value) VALUES (2)")
+                .await
+        }));
+        let write = database.run("INSERT INTO dropped_runs (value) VALUES (?)", &[3.into()]);
+        release_first.send(()).unwrap();
+        first.await.unwrap();
+        write.await.unwrap();
+        assert_eq!(
+            rows_json(
+                &database
+                    .all("SELECT value FROM dropped_runs ORDER BY value", &[])
+                    .await
+                    .unwrap()
+            ),
+            json!([{ "value": 1 }, { "value": 2 }, { "value": 3 }])
+        );
+        database.close().await.unwrap();
+    }
+
+    /// Outside a tokio runtime the caller's future runs a transaction's chain. A transaction waiting behind another
+    /// whose future is dropped there begins, finds nobody to run its callback, and rolls back once the one before it
+    /// ended. What waited behind it then waits for the next transaction, as upstream's queue runs nothing while a
+    /// transaction holds the connection: the plain write after that transaction is not part of it, so its rollback
+    /// keeps the write, and the transaction after the write begins once the write ran.
+    #[test]
+    fn a_dropped_waiting_transaction_lets_the_next_transaction_hold_the_connection_alone() {
+        futures::executor::block_on(a_dropped_waiting_transaction_outside_a_runtime());
+    }
+
+    async fn a_dropped_waiting_transaction_outside_a_runtime() {
         let database = open().await;
         database
             .exec("CREATE TABLE dropped_waiter (value INTEGER)")

@@ -128,10 +128,10 @@ impl SqliteExecutor for ControlledSettlementDatabase {
 }
 
 impl SqliteDatabase for ControlledSettlementDatabase {
-    fn transaction_dyn<'a>(
-        &'a self,
-        callback: TransactionCallback<'a>,
-    ) -> BoxFuture<'a, Result<(), TransactionFailure>> {
+    fn transaction_dyn(
+        &self,
+        callback: TransactionCallback,
+    ) -> BoxFuture<'static, Result<(), TransactionFailure>> {
         let (mode, settled) = {
             let mut settlement = self.settlement.lock();
             let mode = std::mem::replace(&mut settlement.mode, SettlementMode::Immediate);

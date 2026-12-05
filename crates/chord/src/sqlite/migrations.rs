@@ -29,8 +29,12 @@ pub async fn apply_sqlite_migrations<D: SqliteDatabase + ?Sized>(
         }
     }
 
+    // The transaction owns what its callback reads: it runs whether or not this call is awaited.
+    let table = table.to_owned();
+    let migrations = migrations.to_vec();
     database
-        .transaction(|transaction| async move {
+        .transaction(move |transaction| async move {
+            let table = table.as_str();
             transaction
                 .exec(&format!(
                     "CREATE TABLE IF NOT EXISTS {table} (

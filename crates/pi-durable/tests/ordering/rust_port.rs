@@ -916,6 +916,155 @@ async fn an_operation_whose_future_is_held_unpolled_lets_later_calls_run_at_the_
     }
 }
 
+/// chord's sqlite/node.rs, `SerialOperationQueue`: a transaction queued behind another runs whether or not anyone
+/// awaits it, as upstream's `tail.then(operation)` does, so a caller may await an operation queued after it first.
+/// Behind a transaction T1 that holds the connection, one waiter calls a transaction T2 (which writes 2) and a read
+/// O3, awaits O3 and only then T2. The counts are those of the same calls on upstream's `openNodeSqliteDatabase` in
+/// Node (the oracle's build of the pin), counted as in [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]:
+/// T1's callback ends in lap 1, T2's callback starts in 4, T1 settles in 6, O3 in 16 with T2's row, and T2's await,
+/// made in 16, resumes in 17. Before, T2 ran only when its future was polled: O3 waited behind it and never settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_queued_transaction_runs_while_an_operation_after_it_is_awaited_first() {
+    for iteration in 0..10u64 {
+        let session = new_session(TestStorage::new());
+        let seen = session.run_on_core(move || async move {
+            let directory = tempfile::tempdir().expect("a temporary directory");
+            let database = Arc::new(slow_connection(directory.path(), iteration));
+            database
+                .exec("CREATE TABLE t (v INTEGER)")
+                .await
+                .expect("the table is created");
+            let seen: Arc<Mutex<Vec<JsonValue>>> = Arc::default();
+            let ticker = Ticker::new();
+            let (release, gate) = futures::channel::oneshot::channel::<()>();
+            let mut waiters = Vec::new();
+            let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+            waiters.push(spawn_on_core(async move {
+                let (inner, inner_lap) = (log.clone(), lap.clone());
+                db.transaction(|transaction| async move {
+                    transaction.run("INSERT INTO t VALUES (1)", &[]).await?;
+                    let _ = gate.await;
+                    inner
+                        .lock()
+                        .push(json!(["t1 callback end", inner_lap.laps()]));
+                    Ok::<_, SqliteError>(())
+                })
+                .await
+                .expect("T1 commits");
+                log.lock().push(json!(["t1", lap.laps()]));
+            }));
+            let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+            waiters.push(spawn_on_core(async move {
+                let (inner, inner_lap) = (log.clone(), lap.clone());
+                let t2 = db.transaction(|transaction| async move {
+                    inner.lock().push(json!(["t2 callback", inner_lap.laps()]));
+                    transaction.run("INSERT INTO t VALUES (2)", &[]).await
+                });
+                let o3 = db.all("SELECT v FROM t ORDER BY v", &[]);
+                let rows = o3.await.expect("O3 reads");
+                let values: Vec<i64> = rows.iter().map(|row| sqlite_integer(row, "v")).collect();
+                log.lock().push(json!(["o3", lap.laps(), values]));
+                let at = lap.laps();
+                t2.await.expect("T2 commits");
+                log.lock().push(json!(["t2", at, lap.laps()]));
+            }));
+            macrotask().await;
+            ticker.start();
+            release.send(()).expect("T1's callback waits");
+            for waiter in waiters {
+                waiter.await.expect("the waiter ends");
+            }
+            ticker.stop();
+            database.close().await.expect("the database closes");
+            std::mem::take(&mut *seen.lock())
+        });
+        let seen = tokio::time::timeout(Duration::from_secs(20), seen)
+            .await
+            .expect("O3 settles while T2 is not awaited");
+        assert_eq!(
+            JsonValue::Array(seen),
+            json!([
+                ["t1 callback end", 1],
+                ["t2 callback", 4],
+                ["t1", 6],
+                ["o3", 16, [1, 2]],
+                ["t2", 16, 17],
+            ]),
+            "iteration {iteration}"
+        );
+        session.close(&ctx()).await.unwrap();
+    }
+}
+
+/// chord's sqlite/node.rs, `SerialOperationQueue`: a transaction called while nothing is pending starts its callback in
+/// the call, as upstream's `runAsync` calls the operation, and runs whether or not anyone awaits it. A table holds two
+/// rows; a caller starts a ticker, calls a transaction T that writes a third row, then awaits a read G of the count
+/// and only then T. The counts are those of the same calls on upstream's `openNodeSqliteDatabase` in Node (the
+/// oracle's build of the pin), counted as in [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]:
+/// T's callback starts in lap 0 and ends in 1, G settles in 8 and reads 3, and T's await, made in 8, resumes in 9.
+/// Before, T's callback ran only when its future was polled: G waited behind it and never settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_immediate_transaction_runs_while_an_operation_after_it_is_awaited_first() {
+    for iteration in 0..10u64 {
+        let session = new_session(TestStorage::new());
+        let seen = session.run_on_core(move || async move {
+            let directory = tempfile::tempdir().expect("a temporary directory");
+            let database = Arc::new(slow_connection(directory.path(), iteration));
+            database
+                .exec("CREATE TABLE t (v INTEGER)")
+                .await
+                .expect("the table is created");
+            database
+                .run("INSERT INTO t VALUES (1)", &[])
+                .await
+                .expect("the first row is written");
+            database
+                .run("INSERT INTO t VALUES (2)", &[])
+                .await
+                .expect("the second row is written");
+            let seen: Arc<Mutex<Vec<JsonValue>>> = Arc::default();
+            let ticker = Ticker::new();
+            ticker.start();
+            let (inner, inner_lap) = (seen.clone(), ticker.clone());
+            let transaction = database.transaction(|transaction| async move {
+                inner.lock().push(json!(["t callback", inner_lap.laps()]));
+                transaction.run("INSERT INTO t VALUES (3)", &[]).await?;
+                inner
+                    .lock()
+                    .push(json!(["t callback end", inner_lap.laps()]));
+                Ok::<_, SqliteError>(())
+            });
+            let row = database
+                .get("SELECT count(*) AS n FROM t", &[])
+                .await
+                .expect("G reads")
+                .expect("a row");
+            seen.lock()
+                .push(json!(["g", ticker.laps(), sqlite_integer(&row, "n")]));
+            let at = ticker.laps();
+            transaction.await.expect("T commits");
+            seen.lock().push(json!(["t", at, ticker.laps()]));
+            ticker.stop();
+            database.close().await.expect("the database closes");
+            std::mem::take(&mut *seen.lock())
+        });
+        let seen = tokio::time::timeout(Duration::from_secs(20), seen)
+            .await
+            .expect("G settles while T is not awaited");
+        assert_eq!(
+            JsonValue::Array(seen),
+            json!([
+                ["t callback", 0],
+                ["t callback end", 1],
+                ["g", 8, 3],
+                ["t", 8, 9],
+            ]),
+            "iteration {iteration}"
+        );
+        session.close(&ctx()).await.unwrap();
+    }
+}
+
 /// pi-durable's storage/sqlite/storage.rs: a read of `SqliteStorage` resumes its caller in the microtask upstream's
 /// resumes it, as each of its async functions awaits the next (`admitRead`'s `return await read()`, `readEntry`'s
 /// `await this.readConversation(...)`, `readEntries`' `return this.readEntriesAscending(...)`). The counts are those of

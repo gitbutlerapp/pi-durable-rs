@@ -2225,12 +2225,16 @@ async fn cancel(
     let cancelled: Result<(), AbortReason> = async {
         let env = runtime.env(context).await?;
         *attempt.env.lock() = env;
-        cleanup(
+        let cancelled = cleanup(
             JsonValue::Object(args.clone()),
             attempt.clone(),
             context.clone(),
         )
-        .await
+        .await;
+        // `await tool.cancel(...)` resumes a microtask after the tool's `cancel` returned or threw, as `run` does after
+        // `execute`.
+        crate::session::core_thread::microtask().await;
+        cancelled
     }
     .await;
     if let Err(error) = cancelled {
@@ -2876,6 +2880,8 @@ async fn settle(
                                 timestamp: now()?,
                                 duration_ms,
                             };
+                            // `await appendToolResult(...)`: `append_tool_result` takes the microtasks of its
+                            // `return tx.appendEntry(...)` and of this `await`.
                             let entry = append_tool_result(
                                 tx,
                                 conversation_id,
@@ -2883,7 +2889,6 @@ async fn settle(
                                 &result,
                                 timing,
                             )
-                            .returned()
                             .await?;
                             if let Some(FoundSlot::Model { slot }) = &found {
                                 finish_slot(slot)?;
@@ -3275,6 +3280,8 @@ pub struct ToolResultMeta {
 
 /// Append a `pi.tool-result` entry. The content ends with the rendered diagnostics, so the stored message is exactly
 /// what the model sees; `data` keeps the structured list. A result's usage is added to `pi.usage` in the same commit.
+/// It returns 2 microtasks after `append_entry` settled, as upstream's caller of `return tx.appendEntry(...)` resumes:
+/// await it plainly.
 pub async fn append_tool_result(
     tx: &dyn Tx,
     conversation_id: ConversationId,
@@ -3315,7 +3322,10 @@ pub async fn append_tool_result(
     }
     .with_kind(&TOOL_RESULT_ENTRY.kind)
     .map_err(AbortReason::error)?;
-    let record = tx.append_entry(conversation_id, draft).await?;
+    // `return tx.appendEntry(...)` of a pending promise: this function's promise adopts it a microtask after it settled,
+    // and the caller's `await` resumes a microtask after that.
+    let record =
+        crate::session::core_thread::adopted(tx.append_entry(conversation_id, draft)).await?;
     typed_entry(record)
 }
 

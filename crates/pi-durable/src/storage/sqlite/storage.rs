@@ -9,6 +9,9 @@
 //!   `Storage.entry() requires an entry ID` cannot happen with typed IDs.
 //! - A fork parent a conversation names but storage does not hold fails with `Unknown conversation: <id>`, where
 //!   upstream's `!` reads a property of `undefined` and throws a `TypeError`.
+//! - A transaction's callback owns what it uses, since Chord's transaction runs whether or not anyone awaits it: the
+//!   schema and `nextId` are shared behind `Arc`, the methods its callbacks call take them as arguments, and `commit`
+//!   copies its batches into the callback.
 //! - `watchCalls` is [`WatchedExecutor`], an executor that sets a shared flag when one of its calls fails.
 //! - A transaction callback's errors are [`Thrown`], which carries the thrown [`AbortReason`] through Chord's
 //!   `transaction`.
@@ -309,8 +312,8 @@ fn revision_of(row: &SqliteRow) -> Result<RevisionRow, AbortReason> {
 /// Portable SQLite implementation of the Pico storage contract.
 pub struct SqliteStorage {
     db: Box<dyn SqliteDatabase>,
-    schema: SqliteSchema,
-    next_id: Mutex<u64>,
+    schema: Arc<SqliteSchema>,
+    next_id: Arc<Mutex<u64>>,
     closed: AtomicBool,
     closing: tokio::sync::Mutex<Option<Result<(), AbortReason>>>,
     admitted_reads: AtomicUsize,
@@ -327,8 +330,8 @@ impl SqliteStorage {
     fn new(db: Box<dyn SqliteDatabase>, schema: SqliteSchema, next_id: u64) -> Self {
         Self {
             db,
-            schema,
-            next_id: Mutex::new(next_id),
+            schema: Arc::new(schema),
+            next_id: Arc::new(Mutex::new(next_id)),
             closed: AtomicBool::new(false),
             closing: tokio::sync::Mutex::new(None),
             admitted_reads: AtomicUsize::new(0),
@@ -389,14 +392,14 @@ impl SqliteStorage {
     }
 
     async fn read_metadata(
-        &self,
+        schema: &SqliteSchema,
         executor: &dyn SqliteExecutor,
     ) -> Result<MetadataRow, AbortReason> {
-        Self::read_metadata_of(executor, &self.schema).await
+        Self::read_metadata_of(executor, schema).await
     }
 
     async fn write_metadata(
-        &self,
+        schema: &SqliteSchema,
         executor: &dyn SqliteExecutor,
         next_id: u64,
         next_seq: u64,
@@ -405,7 +408,7 @@ impl SqliteStorage {
             .run(
                 &format!(
                     "UPDATE {} SET next_id = ?, next_seq = ? WHERE singleton = 1",
-                    self.schema.tables.durable_metadata
+                    schema.tables.durable_metadata
                 ),
                 &[
                     SqliteValue::Text(next_id.to_string()),
@@ -420,7 +423,7 @@ impl SqliteStorage {
     /// Only these checks refuse; a failure of a database call rejects. A copy reads its source from the database, so the
     /// batches before it are written first.
     async fn check_batch(
-        &self,
+        schema: &SqliteSchema,
         transaction: &dyn SqliteExecutor,
         state: &CommitState,
         pending: &mut PendingWrites,
@@ -437,7 +440,7 @@ impl SqliteStorage {
             return Ok(CheckedBatch::Checked(actions));
         }
         pending
-            .flush(transaction, &self.schema.tables)
+            .flush(transaction, &schema.tables)
             .returned()
             .await
             .map_err(database_error)?;
@@ -446,7 +449,10 @@ impl SqliteStorage {
             executor: transaction,
             failed: failed.clone(),
         };
-        if let Err(error) = self.resolve_copies(&watched, &mut actions).returned().await {
+        if let Err(error) = Self::resolve_copies(schema, &watched, &mut actions)
+            .returned()
+            .await
+        {
             if failed.load(Ordering::SeqCst) {
                 return Err(error);
             }
@@ -764,12 +770,12 @@ impl SqliteStorage {
     }
 
     async fn materialize_document(
-        &self,
+        schema: &SqliteSchema,
         executor: &dyn SqliteExecutor,
         id: DocumentId,
         at: DocumentPoint,
     ) -> Result<Option<StoredDocument>, AbortReason> {
-        let tables = &self.schema.tables;
+        let tables = &schema.tables;
         let row = executor
             .get(
                 &format!("SELECT record FROM {} WHERE id = ?", tables.documents),
@@ -845,8 +851,8 @@ impl SqliteStorage {
         }))
     }
 
-    fn candidate_next_id(&self, writes: &[StorageWrite]) -> u64 {
-        let mut next_id = *self.next_id.lock();
+    fn candidate_next_id(next_id: &Mutex<u64>, writes: &[StorageWrite]) -> u64 {
+        let mut next_id = *next_id.lock();
         for write in writes {
             if let Some(claim) = claim_of(write) {
                 next_id = next_id.max(claim.id + 1);
@@ -857,7 +863,7 @@ impl SqliteStorage {
 
     /// Resolve each copy to a base of its source's state before this batch, which may not change the source.
     async fn resolve_copies(
-        &self,
+        schema: &SqliteSchema,
         executor: &dyn SqliteExecutor,
         actions: &mut IndexMap<DocumentId, DocumentAction>,
     ) -> Result<(), AbortReason> {
@@ -866,8 +872,7 @@ impl SqliteStorage {
                 continue;
             };
             let resolved = async {
-                let Some(stored) = self
-                    .materialize_document(executor, copy.id, copy.at)
+                let Some(stored) = Self::materialize_document(schema, executor, copy.id, copy.at)
                     .returned()
                     .await?
                 else {
@@ -936,12 +941,16 @@ impl Storage for SqliteStorage {
     ) -> Result<CommitResult, AbortReason> {
         self.assert_open()?;
         let initial_next_id = *self.next_id.lock();
-        let tables = &self.schema.tables;
+        let schema = self.schema.clone();
+        let next_id = self.next_id.clone();
+        let batches = batches.to_vec();
         let (seqs, refused, candidate_next_id) = self
             .db
-            .transaction(|transaction| async move {
+            .transaction(move |transaction| async move {
                 let transaction: &dyn SqliteExecutor = &*transaction;
-                let metadata = self.read_metadata(transaction).returned().await?;
+                let tables = &schema.tables;
+                let batches = batches.as_slice();
+                let metadata = Self::read_metadata(&schema, transaction).returned().await?;
                 let mut next = metadata.next_seq;
                 let mut seqs: Vec<Seq> = Vec::new();
                 let mut refused: Option<AbortReason> = None;
@@ -952,29 +961,35 @@ impl Storage for SqliteStorage {
                     .await?;
                 let mut pending = PendingWrites::new();
                 for writes in batches {
-                    let actions = match self
-                        .check_batch(transaction, &state, &mut pending, writes)
-                        .returned()
-                        .await?
-                    {
-                        CheckedBatch::Refused(error) => {
-                            refused = Some(error);
-                            break;
-                        }
-                        CheckedBatch::Checked(actions) => actions,
-                    };
+                    let actions =
+                        match Self::check_batch(&schema, transaction, &state, &mut pending, writes)
+                            .returned()
+                            .await?
+                        {
+                            CheckedBatch::Refused(error) => {
+                                refused = Some(error);
+                                break;
+                            }
+                            CheckedBatch::Checked(actions) => actions,
+                        };
                     let seq = seq_from_number(next);
                     next += 1;
                     state.apply(writes, &actions, seq);
                     pending.add(writes, &actions, seq, &state);
                     seqs.push(seq);
-                    candidate_next_id = candidate_next_id.max(self.candidate_next_id(writes));
+                    candidate_next_id =
+                        candidate_next_id.max(Self::candidate_next_id(&next_id, writes));
                 }
                 pending.flush(transaction, tables).returned().await?;
                 if !seqs.is_empty() {
-                    self.write_metadata(transaction, metadata.next_id.max(candidate_next_id), next)
-                        .returned()
-                        .await?;
+                    Self::write_metadata(
+                        &schema,
+                        transaction,
+                        metadata.next_id.max(candidate_next_id),
+                        next,
+                    )
+                    .returned()
+                    .await?;
                 }
                 Ok::<_, Thrown>((seqs, refused, candidate_next_id))
             })
@@ -1292,9 +1307,10 @@ impl Storage for SqliteStorage {
     ) -> Result<Option<StoredDocument>, AbortReason> {
         self.assert_open()?;
         // The record and revision queries must observe one committed state; a commit between them can replace the base.
+        let schema = self.schema.clone();
         self.db
-            .transaction(|transaction| async move {
-                self.materialize_document(&*transaction, id, at)
+            .transaction(move |transaction| async move {
+                Self::materialize_document(&schema, &*transaction, id, at)
                     .await
                     .map_err(Thrown)
             })

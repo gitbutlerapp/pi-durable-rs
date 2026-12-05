@@ -132,10 +132,10 @@ impl SqliteExecutor for RecordingDatabase {
 }
 
 impl SqliteDatabase for RecordingDatabase {
-    fn transaction_dyn<'a>(
-        &'a self,
-        callback: TransactionCallback<'a>,
-    ) -> BoxFuture<'a, Result<(), TransactionFailure>> {
+    fn transaction_dyn(
+        &self,
+        callback: TransactionCallback,
+    ) -> BoxFuture<'static, Result<(), TransactionFailure>> {
         let ran = self.ran.clone();
         self.db.transaction_dyn(Box::new(move |transaction| {
             callback(Arc::new(RecordingExecutor {

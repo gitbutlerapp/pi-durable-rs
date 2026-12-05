@@ -11,6 +11,8 @@
 //! - The generic `transaction<T>` is `SqliteDatabaseExt::transaction` over the object safe
 //!   `SqliteDatabase::transaction_dyn`, as `TelemetryContextExt::start_span` does in pi-telemetry. The callback's own
 //!   error comes back unchanged; a failed `BEGIN`, `COMMIT` or `ROLLBACK` comes back as `E::from(SqliteError)`.
+//! - The callback and its future are `'static`: a transaction runs whether or not anyone awaits it, as upstream's
+//!   promise chain does, so it cannot borrow from its caller.
 //! - Thrown `Error`s are `SqliteError` variants with upstream's messages; `AggregateError` is
 //!   `SqliteError::RollbackFailed`.
 
@@ -306,9 +308,10 @@ pub enum CallbackSettled {
     Rejected,
 }
 
-/// The callback `transaction_dyn` runs once with the transaction's handle.
-pub type TransactionCallback<'a> =
-    Box<dyn FnOnce(Arc<dyn SqliteExecutor>) -> BoxFuture<'a, CallbackSettled> + Send + 'a>;
+/// The callback `transaction_dyn` runs once with the transaction's handle. It owns what it uses (`'static`), since the
+/// transaction runs whether or not its caller awaits it, as upstream's promise chain does.
+pub type TransactionCallback =
+    Box<dyn FnOnce(Arc<dyn SqliteExecutor>) -> BoxFuture<'static, CallbackSettled> + Send>;
 
 /// Why a transaction did not commit.
 #[derive(Debug)]
@@ -341,12 +344,12 @@ pub enum TransactionFailure {
 /// guaranteed rollback.
 pub trait SqliteDatabase: SqliteExecutor {
     /// Runs `callback` in a transaction and settles after commit or rollback. Callers use
-    /// [`SqliteDatabaseExt::transaction`]. The transaction takes its place in the operation order when this is called,
-    /// and holds the queue until its future completes or is dropped (which rolls it back).
-    fn transaction_dyn<'a>(
-        &'a self,
-        callback: TransactionCallback<'a>,
-    ) -> BoxFuture<'a, Result<(), TransactionFailure>>;
+    /// [`SqliteDatabaseExt::transaction`]. The transaction takes its place in the operation order when this is called
+    /// and runs whether or not its future is polled; dropping the future does not withdraw it.
+    fn transaction_dyn(
+        &self,
+        callback: TransactionCallback,
+    ) -> BoxFuture<'static, Result<(), TransactionFailure>>;
     fn close(&self) -> SqliteFuture<()>;
 }
 
@@ -355,15 +358,15 @@ pub trait SqliteDatabaseExt: SqliteDatabase {
     /// Runs `callback` with the transaction's handle and commits when it returns `Ok`. Its `Err` comes back unchanged
     /// after the rollback. A failed `BEGIN` or `COMMIT`, or a failed `ROLLBACK`, comes back as `E::from` a
     /// `SqliteError`.
-    fn transaction<'a, T, E, F, Fut>(
-        &'a self,
+    fn transaction<T, E, F, Fut>(
+        &self,
         callback: F,
-    ) -> impl Future<Output = Result<T, E>> + Send + 'a
+    ) -> impl Future<Output = Result<T, E>> + Send + 'static
     where
-        F: FnOnce(Arc<dyn SqliteExecutor>) -> Fut + Send + 'a,
-        Fut: Future<Output = Result<T, E>> + Send + 'a,
-        T: Send + 'a,
-        E: From<SqliteError> + Into<BoxError> + Send + 'a,
+        F: FnOnce(Arc<dyn SqliteExecutor>) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<T, E>> + Send + 'static,
+        T: Send + 'static,
+        E: From<SqliteError> + Into<BoxError> + Send + 'static,
     {
         let slot = Arc::new(Mutex::new(None));
         let written = slot.clone();

@@ -13,21 +13,21 @@
 //!   operation that ran resumes a job later, and a transaction settles after its callback in the jobs of the
 //!   `await callback(...)`, `started.finally(...)` and the caller's `await`. The scheduler of a Session's core counts
 //!   on it: how many jobs a commit takes decides which later commits join the next storage call.
-//! - Upstream's promise chain runs whether or not anyone awaits it. Every operation queued behind a transaction or
-//!   another queued operation moves the queue's `tail` to a promise of its own (`Signal`), as upstream's
-//!   `this.tail = settled.then(ignore, ignore)` does, and its chain (`tail.then(operation)`, `finally`, the new `tail`)
-//!   is a task of the caller's runtime, spawned in the job the tail it waited for settled in. So `pending` and the
-//!   tail advance and the operation settles in the jobs upstream's does, counted from when that tail settled, whether
-//!   its caller polls its future at once, later or never, and a caller may await a later operation before an earlier
-//!   one. Called outside a tokio runtime, the caller's future runs the chain.
-//! - A transaction's callback borrows from its caller, so its future cannot be a task of its own: it runs only when
-//!   polled. A transaction queued behind another starts at its first poll when that is after the tail it waited for
-//!   settled, where upstream's starts in the job after that tail settled. Its `BEGIN` runs where upstream's would: at
-//!   the call when nothing is pending, else when the transaction before it ended. An operation queued behind a
-//!   transaction runs on the connection right after that transaction ended, whether its future was polled or not.
-//! - A transaction whose future was dropped while it waited for the connection has no callback to run: it is begun
-//!   and ended at once when its turn comes. Ending it runs what waited behind it up to the next transaction, which then
-//!   holds the connection alone.
+//! - Upstream's promise chain runs whether or not anyone awaits it. Every operation or transaction queued behind a
+//!   transaction or another queued operation moves the queue's `tail` to a promise of its own (`Signal`), as
+//!   upstream's `this.tail = settled.then(ignore, ignore)` does, and its chain (`tail.then(operation)`, `finally`, the
+//!   new `tail`) is a task of the caller's runtime, spawned in the job the tail it waited for settled in. So `pending`
+//!   and the tail advance and the operation settles in the jobs upstream's does, counted from when that tail settled,
+//!   whether its caller polls its future at once, later or never, and a caller may await a later operation before an
+//!   earlier one. A transaction called while nothing is pending runs its callback up to its first wait in the call, as
+//!   `runAsync` calls the operation, and the rest is a task of the caller's runtime too. So a transaction's callback is
+//!   `'static`. Called outside a tokio runtime, the caller's future runs the chain, and dropping it drops the chain.
+//! - A transaction's `BEGIN` runs where upstream's would: at the call when nothing is pending, else when the
+//!   transaction before it ended. An operation queued behind a transaction runs on the connection right after that
+//!   transaction ended.
+//! - A transaction whose chain was dropped while it waited for the connection (its runtime shut down, or its caller
+//!   outside a runtime dropped its future) has no callback to run: it is begun and ended at once when its turn comes.
+//!   Ending it runs what waited behind it up to the next transaction, which then holds the connection alone.
 //! - Integers read as `SqliteValue::Integer` without loss, where node:sqlite reads a JavaScript number.
 //! - Rust only: [`track_requests`] counts a thread's queued operations, for tests that wait until the work a thread
 //!   started has settled, as node:sqlite's synchronous calls have settled when they return.
@@ -200,8 +200,8 @@ thread_local! {
     static TRACKER: RefCell<Option<Arc<AtomicUsize>>> = const { RefCell::new(None) };
 }
 
-/// Count the operations this thread queues behind a transaction or another queued operation in `counter` while they
-/// wait: from the call until the operation settled or its future was dropped. `None` stops counting. An operation that
+/// Count the operations and transactions this thread queues behind a transaction or another queued operation in
+/// `counter` while they wait: from the call until the operation settled or its chain was dropped. `None` stops counting. An operation that
 /// runs at once has settled when its call returns, as node:sqlite's synchronous call has. A test that waits until a
 /// Session's core thread has nothing left to do waits for these too.
 pub fn track_requests(counter: Option<Arc<AtomicUsize>>) {
@@ -946,7 +946,7 @@ impl SqliteExecutor for NodeSqliteDatabase {
 async fn transaction_body(
     queue: Arc<SerialOperationQueue>,
     begun: Result<Open, SqliteError>,
-    callback: TransactionCallback<'_>,
+    callback: TransactionCallback,
 ) -> Result<(), TransactionFailure> {
     let mut open = begun.map_err(TransactionFailure::Statement)?;
     let scope = Arc::new(AtomicBool::new(true));
@@ -961,11 +961,54 @@ async fn transaction_body(
     open.end(settled == CallbackSettled::Resolved)
 }
 
+/// The waker of a future's first poll, made in the call: it records the wakeup and passes it to the task that goes on
+/// with the future.
+#[derive(Default)]
+struct Kick {
+    woken: AtomicBool,
+    task: futures::task::AtomicWaker,
+}
+
+impl futures::task::ArcWake for Kick {
+    fn wake_by_ref(kick: &Arc<Self>) {
+        kick.woken.store(true, Ordering::SeqCst);
+        kick.task.wake();
+    }
+}
+
+/// Runs `future` up to its first wait in the call, as calling a JavaScript async function runs it up to its first
+/// `await`, and returns what is left: a future that waits for the wakeup of that first poll and then goes on with it.
+/// It joins the end of its runtime's queue when it is woken, as the reaction job of that `await` would.
+fn start_in_call(future: BoxFuture<'static, ()>) -> Option<BoxFuture<'static, ()>> {
+    let mut future = future;
+    let kick = Arc::new(Kick::default());
+    let waker = futures::task::waker(kick.clone());
+    if future
+        .as_mut()
+        .poll(&mut Context::from_waker(&waker))
+        .is_ready()
+    {
+        return None;
+    }
+    Some(Box::pin(async move {
+        std::future::poll_fn(|context| {
+            kick.task.register(context.waker());
+            if kick.woken.load(Ordering::SeqCst) {
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        })
+        .await;
+        future.await;
+    }))
+}
+
 impl SqliteDatabase for NodeSqliteDatabase {
-    fn transaction_dyn<'a>(
-        &'a self,
-        callback: TransactionCallback<'a>,
-    ) -> BoxFuture<'a, Result<(), TransactionFailure>> {
+    fn transaction_dyn(
+        &self,
+        callback: TransactionCallback,
+    ) -> BoxFuture<'static, Result<(), TransactionFailure>> {
         // A writer takes the write lock at once; a read-only connection cannot, and reads one snapshot.
         let begin = match self.mode {
             NodeSqliteMode::ReadOnly => "BEGIN",
@@ -990,8 +1033,16 @@ impl SqliteDatabase for NodeSqliteDatabase {
             let _ = sender.send(queue.begin(begin));
         }
         drop(guard);
-        Box::pin(async move {
-            if immediate {
+        let (settle, settled) = oneshot::channel();
+        let settled = async move {
+            settled
+                .await
+                .unwrap_or(Err(TransactionFailure::Statement(SqliteError::NotOpen)))
+        };
+        if immediate {
+            // The operation starts in the call and runs whether or not anyone awaits it: the callback runs up to its
+            // first wait here, and the rest is a task of the caller's runtime.
+            let operation = Box::pin(async move {
                 let begun = begun.await.unwrap_or(Err(SqliteError::NotOpen));
                 let outcome = transaction_body(queue, begun, callback).await;
                 // `started.finally(() => { this.pending--; releaseBarrier(); })`, which the caller awaits.
@@ -1000,10 +1051,26 @@ impl SqliteDatabase for NodeSqliteDatabase {
                     barrier.release();
                 })
                 .await;
-                return await_settled(outcome).await;
-            }
-            // `this.tail.then(operation)`: the operation starts in the reaction job after the tail settled.
-            tail.then().await;
+                let _ = settle.send(outcome);
+            });
+            return match (start_in_call(operation), Handle::try_current()) {
+                (None, _) => Box::pin(reaction(settled)),
+                (Some(rest), Ok(handle)) => {
+                    drop(handle.spawn(tokio::task::unconstrained(rest)));
+                    Box::pin(reaction(settled))
+                }
+                // Without a runtime nothing else can run it: the caller's future does.
+                (Some(rest), Err(_)) => Box::pin(async move {
+                    rest.await;
+                    settled.await
+                }),
+            };
+        }
+        let in_flight = InFlight::start();
+        // `release(this.tail.then(operation))`: the operation starts in the reaction job after the tail settled, and
+        // runs whether or not anyone awaits it. Its `BEGIN` ran as soon as the transaction before it ended.
+        let chain = async move {
+            let _in_flight = in_flight;
             let begun = begun.await.unwrap_or(Err(SqliteError::NotOpen));
             let begin_failed = begun.is_err();
             let outcome = transaction_body(queue, begun, callback).await;
@@ -1015,13 +1082,25 @@ impl SqliteDatabase for NodeSqliteDatabase {
             if begin_failed {
                 job().await;
             }
-            // `release`: `finally(() => this.pending--)`, then the new `tail`, `settled.then(ignore, ignore)`, and in the
-            // same round of jobs the caller's `await`.
+            // `finally(() => this.pending--)`: the caller's `await` resumes in the job after it settled.
             let outcome = finally(outcome, || pending.uncount()).await;
+            let _ = settle.send(outcome);
+            // `this.tail = settled.then(ignore, ignore)`.
             job().await;
             barrier.release();
-            outcome
-        })
+        };
+        match Handle::try_current() {
+            Ok(handle) => {
+                tail.react(Reaction::Spawn(handle, Box::pin(chain)));
+                Box::pin(reaction(settled))
+            }
+            // Without a runtime nothing else can run it: the caller's future does.
+            Err(_) => Box::pin(async move {
+                tail.then().await;
+                chain.await;
+                settled.await
+            }),
+        }
     }
 
     fn close(&self) -> SqliteFuture<()> {
