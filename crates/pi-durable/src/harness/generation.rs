@@ -1748,10 +1748,10 @@ pub fn conversation_stream_options(
 ) -> ConversationStreamOptions {
     match agent.cache_retention {
         None => settings.stream.clone(),
-        Some(cache_retention) => ConversationStreamOptions {
-            cache_retention: Some(cache_retention),
-            ..settings.stream.clone()
-        },
+        Some(cache_retention) => settings
+            .stream
+            .clone()
+            .with_cache_retention(cache_retention),
     }
 }
 
@@ -3305,6 +3305,51 @@ mod tests {
                 cache_retention: Some(CacheRetention::Long),
                 ..Default::default()
             }
+        );
+    }
+
+    /// `{ ...settings.stream, cacheRetention }` keeps the harness's keys in their order, with `cacheRetention` in its
+    /// place when the harness's options have it and last otherwise (the app's patch change 4).
+    #[test]
+    fn conversation_stream_options_keep_the_key_order_of_the_spread() {
+        use pi_ai::types::CacheRetention;
+        use pi_ai::types::DeferredOption;
+
+        let spread = |stream: ConversationStreamOptions| {
+            pi_js::stringify(
+                &serde_json::to_value(stream.with_cache_retention(CacheRetention::Long)).unwrap(),
+            )
+        };
+        let built = ConversationStreamOptions {
+            timeout_ms: Some(5.0),
+            deferred: Some(DeferredOption::Enabled(true)),
+            ..Default::default()
+        };
+        assert_eq!(
+            spread(built.clone()),
+            r#"{"timeoutMs":5,"deferred":true,"cacheRetention":"long"}"#
+        );
+        assert_eq!(
+            spread(ConversationStreamOptions {
+                cache_retention: Some(CacheRetention::Short),
+                ..built
+            }),
+            r#"{"timeoutMs":5,"cacheRetention":"long","deferred":true}"#
+        );
+        let read = |text: &str| serde_json::from_str::<ConversationStreamOptions>(text).unwrap();
+        assert_eq!(
+            spread(read(r#"{"deferred":true,"other":1,"timeoutMs":5}"#)),
+            r#"{"deferred":true,"other":1,"timeoutMs":5,"cacheRetention":"long"}"#
+        );
+        assert_eq!(
+            spread(read(r#"{"cacheRetention":"short","timeoutMs":5}"#)),
+            r#"{"cacheRetention":"long","timeoutMs":5}"#
+        );
+        // A checkpoint read back writes the bytes it was read with.
+        let stored = r#"{"deferred":true,"cacheRetention":"long"}"#;
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(read(stored)).unwrap()),
+            stored
         );
     }
 

@@ -1681,6 +1681,12 @@ fn agent_change(value: &Value) -> Result<AgentChange, Problem> {
             }
             "instructions" => change.instructions = Some(field.as_str().map(str::to_owned)),
             "maxTurns" => change.max_turns = Some(field.as_f64()),
+            "cacheRetention" => {
+                change.cache_retention = Some(
+                    serde_json::from_value(field.clone())
+                        .map_err(|error| failed(format!("cacheRetention {field}: {error}")))?,
+                )
+            }
             key => return Err(Problem::NotYet(format!("agent field {key} is not mapped"))),
         }
     }

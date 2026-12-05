@@ -10,6 +10,7 @@ pub use scenarios::{
     Outcome, Scenario, normalize_dump, stage_harness, stage_provider, stage_storage,
 };
 
+mod cache_retention;
 mod codemode_journal;
 mod crash;
 mod pi_images;

@@ -1402,8 +1402,13 @@ pub struct ConversationCreateOptions {
 }
 
 /// Curated pi-ai request options; absent fields use pi-ai defaults.
+///
+/// Upstream stores the host's object in the generation and compaction checkpoints, spread with the conversation's
+/// `cacheRetention` (`conversationStreamOptions()`), so its keys are in the order the host gave them, with an added
+/// `cacheRetention` last. Options read from JSON keep that order and the keys they do not model in `json` and write
+/// them back, as [`AgentState`] does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ConversationStreamOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport: Option<Transport>,
@@ -1428,6 +1433,41 @@ pub struct ConversationStreamOptions {
     pub cache_retention: Option<CacheRetention>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deferred: Option<DeferredOption>,
+    /// The order of the keys it was read with or built in and the keys it does not model.
+    #[serde(skip)]
+    pub json: pi_ai::types::MessageJson,
+}
+
+pi_ai::keeps_message_json!(ConversationStreamOptions, CONVERSATION_STREAM_OPTION_KEYS);
+
+const CONVERSATION_STREAM_OPTION_KEYS: [&str; 10] = [
+    "transport",
+    "timeoutMs",
+    "websocketConnectTimeoutMs",
+    "thinkingBudgets",
+    "maxRetries",
+    "maxRetryDelayMs",
+    "headers",
+    "metadata",
+    "cacheRetention",
+    "deferred",
+];
+
+impl ConversationStreamOptions {
+    /// `{ ...options, cacheRetention }`: these options with `cache_retention`, in place when they have the key and
+    /// last otherwise.
+    pub fn with_cache_retention(mut self, cache_retention: CacheRetention) -> Self {
+        if self.json.is_empty() {
+            // Built in Rust: its keys in declaration order. Absent keys write nothing.
+            self.json = pi_ai::types::MessageJson::with_keys(&CONVERSATION_STREAM_OPTION_KEYS);
+            if self.cache_retention.is_none() {
+                self.json.delete_key("cacheRetention");
+            }
+        }
+        self.json.set_key("cacheRetention");
+        self.cache_retention = Some(cache_retention);
+        self
+    }
 }
 
 /// Durable generation attempt retries; the JSON shape of pi-ai `RetryPolicy`.
