@@ -681,7 +681,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | done | 2 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.md |
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
-| fix-fix-fix-sqlite-answer-order-1-1-1 | todo |  |  |
+| fix-fix-fix-sqlite-answer-order-1-1-1 | running |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-fix-sqlite-answer-order-1-1 | done | 3 findings, fix task fix-fix-fix-sqlite-answer-order-1-1-1 | .port/audits/fix-fix-sqlite-answer-order-1-1.md |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
@@ -1019,8 +1019,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T16:34:47+01:00 claim task=fix-env-watch-compare-1, slot=1, attempt=1
-- 2026-12-05T16:34:47+01:00 started task=fix-env-watch-compare-1, agent=3326
 - 2026-12-05T16:44:48+01:00 done task=fix-env-watch-compare-1, commit=3871715a6ce76bfdcf3c87eda24c7683debcd7c2
 - 2026-12-05T16:44:48+01:00 for-david task=fix-env-watch-compare-1, item=D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
 - 2026-12-05T16:44:48+01:00 finished task=fix-env-watch-compare-1, state=done, outcome=DONE
@@ -1049,3 +1047,5 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-05T19:45:24+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=Audited although a fix task: chord's transaction API became 'static and transactions run unpolled.
 - 2026-12-05T19:45:24+01:00 done task=fix-fix-fix-sqlite-answer-order-1-1-1, commit=1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288
 - 2026-12-05T19:45:24+01:00 finished task=fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=DONE
+- 2026-12-05T19:45:24+01:00 audit-claim task=fix-fix-fix-sqlite-answer-order-1-1-1, attempt=1
+- 2026-12-05T19:45:24+01:00 started task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, agent=3332
