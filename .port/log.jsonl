@@ -2204,3 +2204,6 @@
 {"time": "2026-12-05T15:34:39+01:00", "event": "finished", "task": "d9-copy-mappings", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T15:34:40+01:00", "event": "audit-claim", "task": "d9-copy-mappings", "attempt": 1}
 {"time": "2026-12-05T15:34:41+01:00", "event": "started", "task": "audit:d9-copy-mappings", "agent": 3321}
+{"time": "2026-12-05T15:40:01+01:00", "event": "fix-added", "task": "fix-d9-copy-mappings-1", "source": "d9-copy-mappings", "findings": 3}
+{"time": "2026-12-05T15:40:01+01:00", "event": "audit-done", "task": "d9-copy-mappings", "findings": 3, "fix": "fix-d9-copy-mappings-1"}
+{"time": "2026-12-05T15:40:01+01:00", "event": "finished", "task": "audit:d9-copy-mappings", "state": "done", "outcome": "AUDITED"}

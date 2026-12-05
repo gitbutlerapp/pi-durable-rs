@@ -12406,3 +12406,33 @@ slot = 0
 reason = ""
 minutes = 240
 
+[[task]]
+id = "fix-d9-copy-mappings-1"
+title = "Fix audit findings in d9-copy-mappings"
+phase = 5
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 265
+audit = false
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py fix-d9-copy-mappings-1"
+notes = "Fix the findings of the audit of d9-copy-mappings (.port/audits/d9-copy-mappings.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/src/core/provider_composer.rs:101: upstream compat.ts runs `registerBuiltInApiProviders()` when it loads, which provider-composer.ts triggers by importing `getApiProvider`. So `getApiProvider` finds the built-in APIs, and a models.json provider with no built-in base (for example a proxy with `api: \"anthropic-messages\"`) streams through them. The same holds for a models.json model whose API the base doesn't support. Rust's `API_PROVIDER_REGISTRY` starts empty, and nothing in the crates calls `register_api_provider` outside the test. Those models fail with \"No API provider registered for api: anthropic-messages\". The fix is to register the ported built-in APIs (`anthropic_messages_api`, `open_ai_codex_responses_api`) the way upstream does, and to add `registerBuiltInApiProviders` to the compat.ts row.\n- [missing-check] sync/paths.toml:2829: the notes asked attempt 2 to give copies outside D9's list a `functions` row, and the commit adds none. Each was checked against v1.8.0:\n- [bug] scripts/sync-status.py:246: `check` passes a Rust file that names the last part of each listed name anywhere, comments included. Members like `AgentSession.model`, `.messages` and `.prompt` match unrelated words; \"model\" alone appears 106 times in tests/upstream/virtual_models.rs. So the check would still pass if the stand-in were removed. It should look for a marker per copied declaration, such as the upstream name in backticks on the item's doc comment."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+

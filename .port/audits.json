@@ -889,10 +889,10 @@
   "result": "0 findings"
  },
  "d9-copy-mappings": {
-  "status": "running",
+  "status": "done",
   "commit": "369c2046b3f242b1001295600d829c0b041c4ea6",
-  "agent": 3321,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "3 findings, fix task fix-d9-copy-mappings-1"
  }
 }
