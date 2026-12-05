@@ -917,10 +917,10 @@
   "result": "2 findings, fix task fix-fix-sqlite-answer-order-1-1"
  },
  "fix-fix-sqlite-answer-order-1-1": {
-  "status": "todo",
+  "status": "running",
   "commit": "09ece3dcad92f78965b253e289895d58bfb6cd78",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
