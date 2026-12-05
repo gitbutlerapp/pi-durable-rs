@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:43:30+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:51:32+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 284 done, 0 failed, 3 deferred, 3 running, 0 todo, of 290.
+Tasks: 285 done, 0 failed, 3 deferred, 2 running, 0 todo, of 290.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 57 of 62 done
+- Phase 5: 58 of 62 done
 
 ## Next
 
 Ready: none.
-Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1).
+Running: env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1).
 
 ## For David
 
@@ -144,7 +144,7 @@ Decided:
 
 ## Score
 
-After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
+After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -156,7 +156,7 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 12 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 13 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -697,6 +697,7 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
+| sqlite-answer-order | todo |  |  |
 | sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
@@ -985,6 +986,7 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 | d9-copy-mappings | 2026-12-05T15:34 | 2 | 369c2046b |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
+| sqlite-answer-order | 2026-12-05T15:51 | 1 | 124121a66 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
 | fix-fix-durable-env-node-tests-2-1 | 2026-12-05T15:26 | 1 | cd9eb75e9 |
@@ -1005,8 +1007,6 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 
 ## Last events
 
-- 2026-12-05T14:47:27+01:00 started task=audit:d1-patch-2, agent=3315
-- 2026-12-05T14:53:20+01:00 audit-done task=d1-patch-2, findings=0, fix=
 - 2026-12-05T14:53:20+01:00 finished task=audit:d1-patch-2, state=done, outcome=AUDITED
 - 2026-12-05T15:01:19+01:00 done task=d1-final-check, commit=578e6a12df4bbca33f4ab6ada89a20d85b26609b
 - 2026-12-05T15:01:19+01:00 finished task=d1-final-check, state=done, outcome=DONE
@@ -1035,3 +1035,5 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 - 2026-12-05T15:40:01+01:00 finished task=audit:d9-copy-mappings, state=done, outcome=AUDITED
 - 2026-12-05T15:40:02+01:00 claim task=fix-d9-copy-mappings-1, slot=1, attempt=1
 - 2026-12-05T15:40:02+01:00 started task=fix-d9-copy-mappings-1, agent=3322
+- 2026-12-05T15:51:32+01:00 done task=sqlite-answer-order, commit=124121a6618328181392ddfc17785ee1c3ef8e97
+- 2026-12-05T15:51:32+01:00 finished task=sqlite-answer-order, state=done, outcome=DONE
