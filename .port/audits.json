@@ -847,10 +847,10 @@
   "result": "1 findings, fix task fix-d1-patch-4-1"
  },
  "d4-pi-images-diff": {
-  "status": "todo",
+  "status": "running",
   "commit": "7317717661e91d482b27d700e04ccba87cd5fb89",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
