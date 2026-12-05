@@ -903,10 +903,10 @@
   "result": "4 findings, fix task fix-sqlite-answer-order-1"
  },
  "env-watch-compare": {
-  "status": "running",
+  "status": "done",
   "commit": "712153f961b867a8a916e6e404d692e6c6960d0a",
-  "agent": 3325,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "6 findings, fix task fix-env-watch-compare-1"
  }
 }

@@ -2224,3 +2224,7 @@
 {"time": "2026-12-05T16:33:09+01:00", "event": "finished", "task": "env-watch-compare", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T16:33:09+01:00", "event": "audit-claim", "task": "env-watch-compare", "attempt": 1}
 {"time": "2026-12-05T16:33:09+01:00", "event": "started", "task": "audit:env-watch-compare", "agent": 3325}
+{"time": "2026-12-05T16:34:46+01:00", "event": "for-david", "task": "env-watch-compare", "item": "audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition."}
+{"time": "2026-12-05T16:34:46+01:00", "event": "fix-added", "task": "fix-env-watch-compare-1", "source": "env-watch-compare", "findings": 5}
+{"time": "2026-12-05T16:34:46+01:00", "event": "audit-done", "task": "env-watch-compare", "findings": 6, "fix": "fix-env-watch-compare-1"}
+{"time": "2026-12-05T16:34:46+01:00", "event": "finished", "task": "audit:env-watch-compare", "state": "done", "outcome": "AUDITED"}

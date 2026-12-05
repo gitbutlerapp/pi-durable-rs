@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:33:20+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:34:46+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 287 done, 0 failed, 3 deferred, 1 running, 0 todo, of 291.
+Tasks: 287 done, 0 failed, 3 deferred, 1 running, 1 todo, of 292.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 60 of 63 done
+- Phase 5: 60 of 64 done
 
 ## Next
 
-Ready: none.
+Ready: fix-env-watch-compare-1.
 Running: fix-sqlite-answer-order-1 (agent 3324, slot 3).
 
 ## For David
@@ -118,6 +118,7 @@ Found during the port:
 - 2026-12-05 sync-v1-8-0: Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed.
 - 2026-12-05 fix-fix-durable-env-node-tests-2-1: D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
 - 2026-12-05 fix-fix-durable-env-node-tests-2-1: D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
+- 2026-12-05 env-watch-compare: audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition.
 
 Decided:
 
@@ -647,7 +648,7 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
-| env-watch-compare | running |  |  |
+| env-watch-compare | done | 6 findings, fix task fix-env-watch-compare-1 | .port/audits/env-watch-compare.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
@@ -1010,10 +1011,6 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 
 ## Last events
 
-- 2026-12-05T15:26:12+01:00 done task=fix-fix-durable-env-node-tests-2-1, commit=cd9eb75e9bc9f14928980f4daebd983548e401bc
-- 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
-- 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
-- 2026-12-05T15:26:12+01:00 finished task=fix-fix-durable-env-node-tests-2-1, state=done, outcome=DONE
 - 2026-12-05T15:26:13+01:00 claim task=d9-copy-mappings, slot=1, attempt=2
 - 2026-12-05T15:26:14+01:00 started task=d9-copy-mappings, agent=3320
 - 2026-12-05T15:34:39+01:00 done task=d9-copy-mappings, commit=369c2046b3f242b1001295600d829c0b041c4ea6
@@ -1040,3 +1037,7 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 - 2026-12-05T16:33:09+01:00 finished task=env-watch-compare, state=done, outcome=DONE
 - 2026-12-05T16:33:09+01:00 audit-claim task=env-watch-compare, attempt=1
 - 2026-12-05T16:33:09+01:00 started task=audit:env-watch-compare, agent=3325
+- 2026-12-05T16:34:46+01:00 for-david task=env-watch-compare, item=audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition.
+- 2026-12-05T16:34:46+01:00 fix-added task=fix-env-watch-compare-1, source=env-watch-compare, findings=5
+- 2026-12-05T16:34:46+01:00 audit-done task=env-watch-compare, findings=6, fix=fix-env-watch-compare-1
+- 2026-12-05T16:34:46+01:00 finished task=audit:env-watch-compare, state=done, outcome=AUDITED
