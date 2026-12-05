@@ -12,7 +12,8 @@
 //!   which applies each reconcile's changes in one batch, in order, while the reconcile goes on as if `fs.watch` had
 //!   returned. A failure comes back from that thread: a skipped path leaves `watchers`, any other failure switches to
 //!   polling then, not during the reconcile. Once a change is applied, a rescan finds what changed while the stream
-//!   started; `notify` reports what changes after.
+//!   started; `notify` reports what changes after. Stopping or switching to polling closes that thread as upstream
+//!   closes every `fs.watch`: it drops the changes still queued, and events it already sent are ignored.
 //! - Timers are tokio tasks; `clearTimeout` aborts them. `schedulePoll` aborts a poll timer it replaces, so a
 //!   watcher that switched to polling while opening does not poll twice.
 //! - A watcher dropped without `stop` stops, as `stop` does without waiting for a running rescan.
@@ -20,6 +21,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -28,7 +30,7 @@ use chord::context::Context;
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use indexmap::IndexMap;
-use notify::{PathOp, RecommendedWatcher, Watcher};
+use notify::{PathOp, RecommendedWatcher, WatchPathConfig, Watcher};
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use tokio::runtime::Handle;
@@ -239,9 +241,9 @@ fn now_ms() -> f64 {
 
 struct State {
     watchers: HashMap<String, Installed>,
-    /// Changes for the thread that owns the native watcher all installed paths share, started with the first one.
-    /// Dropping it stops that thread, which drops the watcher.
-    native: Option<std::sync::mpsc::Sender<NativeUpdate>>,
+    /// The thread that owns the native watcher all installed paths share, started with the first one. Dropping it
+    /// stops that thread, which drops the watcher.
+    native: Option<NativeThread>,
     events: HashSet<String>,
     mode: WatchMode,
     snapshot: Snapshot,
@@ -264,6 +266,21 @@ struct Inner {
 
 /// Runs on the native watcher's thread before each change; tests block it there.
 type BeforeNativeUpdate = Arc<dyn Fn() + Send + Sync>;
+
+/// The native watcher's thread, as the watcher sees it: where its changes go, and whether it is closed.
+struct NativeThread {
+    updates: std::sync::mpsc::Sender<NativeUpdate>,
+    closed: Arc<AtomicBool>,
+}
+
+impl Drop for NativeThread {
+    /// Upstream's `#stop` and `#switchToPolling` close every `fs.watch` at once. A channel hands out the updates it
+    /// holds before it reports the dropped sender, so the flag tells the thread to drop them instead of starting
+    /// streams no one listens to.
+    fn drop(&mut self) {
+        self.closed.store(true, Ordering::SeqCst);
+    }
+}
 
 /// Changes for the native watcher, applied in one batch: paths to stop watching, and paths to watch with whether
 /// recursively.
@@ -774,7 +791,8 @@ impl Inner {
         }
         let added = !watch.is_empty();
         if self
-            .native_sender(state)
+            .native_thread(state)
+            .updates
             .send(NativeUpdate { unwatch, watch })
             .is_err()
         {
@@ -785,13 +803,12 @@ impl Inner {
         Reconciled::Added(added)
     }
 
-    /// The sender of the native watcher's thread, started with the tasks that receive its events and outcomes.
-    fn native_sender<'s>(
-        self: &Arc<Self>,
-        state: &'s mut State,
-    ) -> &'s std::sync::mpsc::Sender<NativeUpdate> {
+    /// The native watcher's thread, started with the tasks that receive its events and outcomes.
+    fn native_thread<'s>(self: &Arc<Self>, state: &'s mut State) -> &'s NativeThread {
         state.native.get_or_insert_with(|| {
             let (updates, pending) = std::sync::mpsc::channel();
+            let closed = Arc::new(AtomicBool::new(false));
+            let thread_closed = closed.clone();
             let (events, received_events) = unbounded_channel();
             let (outcomes, received_outcomes) = unbounded_channel();
             self.runtime
@@ -802,8 +819,10 @@ impl Inner {
             // Should the thread not start, `pending` drops with it and sending fails.
             let _ = std::thread::Builder::new()
                 .name("node-watch".to_owned())
-                .spawn(move || run_native(&pending, events, &outcomes, before_update));
-            updates
+                .spawn(move || {
+                    run_native(&pending, &thread_closed, events, &outcomes, before_update);
+                });
+            NativeThread { updates, closed }
         })
     }
 
@@ -851,7 +870,8 @@ impl Inner {
 
     fn on_native_event(self: &Arc<Self>, event: notify::Result<notify::Event>) {
         let mut state = self.state.lock();
-        if state.stopped {
+        // Events the native watcher queued before it closed: upstream's closed `fs.watch` sends none.
+        if state.stopped || state.mode == WatchMode::Polling {
             return;
         }
         match event {
@@ -880,7 +900,7 @@ impl Inner {
                     if state.watchers.remove(&path).is_some()
                         && let Some(native) = &state.native
                     {
-                        let _ = native.send(NativeUpdate {
+                        let _ = native.updates.send(NativeUpdate {
                             unwatch: vec![path],
                             watch: Vec::new(),
                         });
@@ -947,9 +967,11 @@ fn is_skipped_watch_error(error: &notify::Error) -> bool {
     }
 }
 
-/// The native watcher's thread: creates it, applies each update in order, and drops it once the watcher stops.
+/// The native watcher's thread: creates it, applies each update in order, and drops it once the watcher stops or
+/// switches to polling, without applying the updates still queued.
 fn run_native(
     updates: &std::sync::mpsc::Receiver<NativeUpdate>,
+    closed: &AtomicBool,
     events: UnboundedSender<notify::Result<notify::Event>>,
     outcomes: &UnboundedSender<NativeOutcome>,
     before_update: Option<BeforeNativeUpdate>,
@@ -966,8 +988,14 @@ fn run_native(
         }
     };
     while let Ok(update) = updates.recv() {
+        if closed.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(before_update) = &before_update {
             before_update();
+            if closed.load(Ordering::SeqCst) {
+                return;
+            }
         }
         if outcomes.send(update_native(&mut native, update)).is_err() {
             return;
@@ -977,6 +1005,12 @@ fn run_native(
 
 /// Apply an update in one batch, which restarts an FSEvents stream once rather than once per path. A failed
 /// operation ends a batch; the rest is applied again.
+///
+/// When an operation fails, `notify`'s FSEvents watcher still restarts its stream for the operations before it, but
+/// only logs a failed restart and returns the operation's error. A later batch restarts a stream that is not running
+/// and returns that failure. So after a failed last operation, one watched path is watched again: that restarts a
+/// stream that is not running, and costs nothing while it runs. Without it the outcome could say the paths are
+/// watched while no stream runs, where `fs.watch` either watches or throws.
 fn update_native(native: &mut RecommendedWatcher, update: NativeUpdate) -> NativeOutcome {
     let mut ops: Vec<PathOp> = update.unwatch.into_iter().map(PathOp::unwatch).collect();
     ops.extend(update.watch.iter().map(|(path, recursive)| {
@@ -987,10 +1021,14 @@ fn update_native(native: &mut RecommendedWatcher, update: NativeUpdate) -> Nativ
         }
     }));
     let mut skipped = Vec::new();
+    let mut probes: Option<std::vec::IntoIter<PathOp>> = None;
     while let Err(error) = native.update_paths(ops) {
         match error.origin {
             // Upstream closes a watcher without checking.
             Some(PathOp::Unwatch(_)) => {}
+            // A probe's path is gone: the rescan its events or the next update cause unwatches it.
+            Some(PathOp::Watch(..))
+                if probes.is_some() && is_skipped_watch_error(&error.source) => {}
             Some(PathOp::Watch(path, _)) if is_skipped_watch_error(&error.source) => {
                 skipped.push(path.to_string_lossy().into_owned());
             }
@@ -1003,6 +1041,14 @@ fn update_native(native: &mut RecommendedWatcher, update: NativeUpdate) -> Nativ
             }
         }
         ops = error.remaining;
+        if ops.is_empty() && cfg!(target_os = "macos") {
+            let probes = probes.get_or_insert_with(|| watched_again(native).into_iter());
+            match probes.next() {
+                Some(probe) => ops = vec![probe],
+                // Nothing left to watch, so no stream has to run.
+                None => break,
+            }
+        }
     }
     let watched = update
         .watch
@@ -1015,6 +1061,16 @@ fn update_native(native: &mut RecommendedWatcher, update: NativeUpdate) -> Nativ
         skipped,
         fatal: false,
     }
+}
+
+/// An operation for each path the native watcher watches that watches it again as it is.
+fn watched_again(native: &RecommendedWatcher) -> Vec<PathOp> {
+    native
+        .watched_paths()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|watched| PathOp::Watch(watched.path, WatchPathConfig::new(watched.recursive_mode)))
+        .collect()
 }
 
 async fn receive_outcomes(inner: Weak<Inner>, mut outcomes: UnboundedReceiver<NativeOutcome>) {
@@ -1283,31 +1339,47 @@ mod tests {
         assert_eq!(received.lock().len(), count);
     }
 
-    /// Starting a native watch takes seconds per path when fseventsd is busy. `fs.watch` returns at once, so opening a
-    /// watcher must not wait for it, nor block the runtime thread: here the native watcher's update blocks until the
-    /// test, on the same single-threaded runtime, has opened the watcher.
-    #[tokio::test]
-    async fn opens_without_waiting_for_the_native_watcher() {
-        let root = tempfile::tempdir().unwrap();
+    /// A hook for the native watcher's thread: counts the updates it reaches, and holds the first until released.
+    struct Gate {
+        release: std::sync::mpsc::Sender<()>,
+        released: Arc<AtomicBool>,
+        reached: Arc<std::sync::atomic::AtomicUsize>,
+        hook: BeforeNativeUpdate,
+    }
+
+    fn gate() -> Gate {
         let (release, on_release) = std::sync::mpsc::channel::<()>();
         let on_release = Mutex::new(on_release);
-        let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let hook_released = released.clone();
-        let before_native_update: BeforeNativeUpdate = Arc::new(move || {
-            if on_release
-                .lock()
-                .recv_timeout(Duration::from_secs(5))
-                .is_ok()
+        let released = Arc::new(AtomicBool::new(false));
+        let reached = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (hook_released, hook_reached) = (released.clone(), reached.clone());
+        let hook: BeforeNativeUpdate = Arc::new(move || {
+            if hook_reached.fetch_add(1, Ordering::SeqCst) == 0
+                && on_release
+                    .lock()
+                    .recv_timeout(Duration::from_secs(5))
+                    .is_ok()
             {
-                hook_released.store(true, std::sync::atomic::Ordering::SeqCst);
+                hook_released.store(true, Ordering::SeqCst);
             }
         });
-        let root_path = root.path().to_string_lossy().into_owned();
+        Gate {
+            release,
+            released,
+            reached,
+            hook,
+        }
+    }
+
+    async fn watch_gated(
+        root: &str,
+        gate: &Gate,
+    ) -> (NodeFileWatcher, Arc<Mutex<Vec<FileChange>>>) {
         let received = Arc::new(Mutex::new(Vec::new()));
         let sink = received.clone();
         let watcher = NodeFileWatcher::open_with(
             &[WatchTarget {
-                path: root_path.clone(),
+                path: root.to_owned(),
                 recursive: Some(true),
                 exclude: None,
             }],
@@ -1320,22 +1392,104 @@ mod tests {
                 mode: Some(WatchMode::Native),
                 ..NodeWatchOptions::default()
             },
-            Some(before_native_update),
+            Some(gate.hook.clone()),
         )
         .await
         .map_err(|_| "open failed")
         .unwrap();
-        // Written before the native watch exists: the rescan once it does reports it.
+        (watcher, received)
+    }
+
+    /// Starting a native watch takes seconds per path when fseventsd is busy. `fs.watch` returns at once, so opening a
+    /// watcher must not wait for it, nor block the runtime thread: here the native watcher's update blocks until the
+    /// test, on the same single-threaded runtime, has opened the watcher. It stays blocked past macOS's settle rescan,
+    /// and the file is written after that rescan, so only the rescan once the native watch exists reports it.
+    #[tokio::test]
+    async fn opens_without_waiting_for_the_native_watcher() {
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().to_string_lossy().into_owned();
+        let gate = gate();
+        let (watcher, received) = watch_gated(&root_path, &gate).await;
+        tokio::time::sleep(Duration::from_millis(FSEVENTS_SETTLE_MS + 300)).await;
+        assert!(watcher.inner.state.lock().settle_timer.is_none());
+        // Written before the native watch exists: no event reports it.
         let file = format!("{root_path}/file.txt");
         std::fs::write(&file, "x").unwrap();
-        release.send(()).unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!reports(&received.lock(), &file));
+        gate.release.send(()).unwrap();
         assert!(wait_for(&received, |changes| reports(changes, &file)).await);
         assert!(
-            released.load(std::sync::atomic::Ordering::SeqCst),
+            gate.released.load(Ordering::SeqCst),
             "opening waited for the native watcher"
         );
         assert_eq!(watcher.mode(), WatchMode::Native);
         watcher.stop(&BACKGROUND_CONTEXT).await;
+    }
+
+    /// Upstream's `stop` closes every `fs.watch` at once. Here an update waits behind one the native watcher's thread
+    /// is still applying; once the watcher stops, the thread drops it rather than start another stream.
+    #[tokio::test]
+    async fn stop_drops_queued_native_updates() {
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().to_string_lossy().into_owned();
+        let target = format!("{root_path}/target");
+        std::fs::create_dir(&target).unwrap();
+        let gate = gate();
+        let (watcher, _received) = watch_gated(&target, &gate).await;
+        for _ in 0..100 {
+            if gate.reached.load(Ordering::SeqCst) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(gate.reached.load(Ordering::SeqCst), 1);
+        // A replaced target needs a new watch: the rescan queues a second update.
+        std::fs::remove_dir(&target).unwrap();
+        std::fs::create_dir(&target).unwrap();
+        watcher.inner.flush().await;
+        watcher.stop(&BACKGROUND_CONTEXT).await;
+        gate.release.send(()).unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(gate.released.load(Ordering::SeqCst));
+        assert_eq!(gate.reached.load(Ordering::SeqCst), 1);
+    }
+
+    /// A skipped path as the last operation of an update leaves the other paths watched and reported.
+    #[test]
+    fn skips_a_missing_path_and_watches_the_rest() {
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().to_string_lossy().into_owned();
+        let missing = format!("{root_path}/missing");
+        let (events, mut received) = unbounded_channel();
+        let mut native = notify::recommended_watcher(forward_events(events)).unwrap();
+        let outcome = update_native(
+            &mut native,
+            NativeUpdate {
+                unwatch: Vec::new(),
+                watch: vec![(root_path.clone(), true), (missing.clone(), true)],
+            },
+        );
+        assert!(!outcome.fatal);
+        assert_eq!(outcome.watched, [root_path]);
+        assert_eq!(outcome.skipped, [missing]);
+        let file = root.path().join("file.txt");
+        std::fs::write(&file, "x").unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut reported = false;
+        while !reported && std::time::Instant::now() < deadline {
+            match received.try_recv() {
+                Ok(Ok(event)) => {
+                    reported = event
+                        .paths
+                        .iter()
+                        .any(|path| path.file_name() == file.file_name());
+                }
+                Ok(Err(_)) => {}
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+        assert!(reported, "no event for a file in the watched path");
     }
 
     #[tokio::test(flavor = "multi_thread")]

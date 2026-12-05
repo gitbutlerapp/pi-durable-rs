@@ -16,6 +16,8 @@ Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He 
   (d7-mcp-scenarios), D9 b (d9-copy-mappings).
 - Waiting for David: D3 a (d3-live-tests-prep only prepares the session), D4 a (a change in the agent app), D13 a
   (he creates the repository and pushes).
+- Open: D14 and D15 (2026-12-05, from the audit of fix-durable-env-node-tests-2). Rust keeps a for both until David
+  answers.
 - D1 is done (2026-12-05): all six changes are ported and in `patches/series`, checked by d1-final-check.
 - D2 is decided (2026-12-05): the port follows the release the app runs (v1.8.0 now), not main.
 - Superseded on 2026-12-05 by David's instructions through chat 857220: D3 is skipped (David tested against real
@@ -304,6 +306,54 @@ Options:
 - b. Keep it local.
 
 Recommendation: a, because the repository has no other copy.
+
+## D14. When a failed native watch switches to polling
+
+From: audit of fix-durable-env-node-tests-2 (`crates/pi-durable/src/env/node_watch.rs`, `on_native_outcome`).
+
+Upstream's `fs.watch` returns at once or throws, so a watch that runs out of watches switches to polling inside the
+reconcile (node-watch.ts lines 462 and 463). `notify` starts an FSEvents stream synchronously, about a second per path
+when fseventsd is busy, so Rust applies watches on a thread of its own and `open` does not wait for it. A failure
+switches to polling when the thread reports it, after the reconcile.
+
+Example: the process is out of watches and a watcher opens. Upstream's `open` resolves in mode `polling`, and the
+OVERFLOW comes first. Rust's `open` returns in mode `native`, and the OVERFLOW and the switch to polling follow a
+moment later. In a flush that adds a watch, upstream delivers the OVERFLOW before that flush's paths, Rust after them.
+
+Options:
+- a. Keep the deviation (current). Work: none. Every change is still reported: an OVERFLOW tells the caller to reread
+  everything, wherever it comes in the order.
+- b. Wait for the native watcher in `open` and in each reconcile, as before fix-durable-env-node-tests-2. Work: small.
+  Cost: `open` and every flush that adds a watch wait for fseventsd, seconds per path when it is busy, which made the
+  conformance cases time out under load.
+- c. Wait in `open` only, up to a fixed time such as 100 ms, then go on as now. Work: small. Matches upstream when
+  fseventsd answers fast, and a later failure still behaves as in a.
+
+Recommendation: a, because the order of an OVERFLOW and paths changes nothing for a caller that rereads on OVERFLOW,
+and waiting is what made the cases fail.
+
+## D15. FSEvents rescan notices report a target
+
+From: audit of fix-durable-env-node-tests-2 (`crates/pi-durable/src/env/node_watch.rs`, `on_native_event`, code from
+durable-env-node).
+
+libuv's fsevents.c drops events FSEvents flags as UserDropped or KernelDropped, and events outside a handle's path,
+so Node's `fs.watch` never sees them. This comes from the auditor's memory of libuv; its source is not on this Mac.
+Rust rescans on every rescan notice (MustScanSubDirs, UserDropped, KernelDropped) and also adds the notice's path to
+the reported paths. A notice for an ancestor of a target, such as `/`, is in scope, and `reported` maps it to the first
+target below it.
+
+Example: a watcher on `/tmp/project`. fseventsd drops events and sends a rescan notice for `/`. Rust reports
+`/tmp/project` even when nothing in it changed. Node reports nothing, and misses whatever changed in the dropped
+events.
+
+Options:
+- a. Keep it (current). Work: none. Cost: a rare extra report of a target, so the caller rereads it.
+- b. Drop the notices as libuv does. Work: small. Cost: changes in the dropped events are lost, as in Node.
+- c. Rescan on a notice but report only what the rescan finds, without the notice's path. Work: small. Cost: in native
+  mode snapshots do not hash files, so a rewrite that keeps size and modification time is missed.
+
+Recommendation: a, because an extra report costs a reread, while b and c can leave the caller with stale content.
 
 ## Already resolved
 
