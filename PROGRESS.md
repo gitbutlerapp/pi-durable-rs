@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:34:39+01:00; do not edit.
+Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:40:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 273 done, 0 failed, 3 deferred, 2 running, 8 todo, of 286.
+Tasks: 273 done, 0 failed, 3 deferred, 3 running, 7 todo, of 286.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 273 done, 0 failed, 3 deferred, 2 running, 8 todo, of 286.
 
 ## Next
 
-Ready: d1-patch-5, d1-patch-6.
-Running: sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
+Ready: d1-patch-6.
+Running: d1-patch-5 (agent 3295, slot 2), sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
 
 ## For David
 
@@ -179,7 +179,7 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1651 | 0 | 1787 | 0 | 5 | 583 |
+| pi-durable | 1523 | 1651 | 0 | 1787 | 0 | 5 | 624 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -586,7 +586,7 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
-| d1-patch-4 | todo |  |  |
+| d1-patch-4 | running |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
@@ -983,10 +983,6 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 
 ## Last events
 
-- 2026-12-04T08:33:20+01:00 claim task=d1-patch-5, slot=1, attempt=1
-- 2026-12-04T08:33:20+01:00 audit-claim task=fix-durable-env-node-tests-2, attempt=1
-- 2026-12-04T08:41:31+01:00 started task=d1-patch-5, agent=3178
-- 2026-12-04T08:41:31+01:00 started task=audit:fix-durable-env-node-tests-2, agent=3179
 - 2026-12-04T08:41:51+01:00 decision task=fix-durable-env-node-tests-2, text=landed fe8bfae2 (watcher off the runtime thread); fseventsd at 100% CPU stays a machine issue for David. Added env-watch-compare to measure Rust's failure rate against upstream's in alternating runs and fix any Rust-only gap.
 - 2026-12-04T08:42:11+01:00 done task=d1-patch-3, commit=ba52a84f69e44397fcf7bc0109de5a1a9dec54a2
 - 2026-12-04T08:42:11+01:00 finished task=d1-patch-3, state=done, outcome=DONE
@@ -1013,3 +1009,7 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 - 2026-12-05T12:13:27+01:00 started task=d4-pi-images-diff, agent=3293
 - 2026-12-05T12:34:39+01:00 done task=d1-patch-4, commit=b1fcf4373a7b48d273932c5d9f012fb3254a6002
 - 2026-12-05T12:34:39+01:00 finished task=d1-patch-4, state=done, outcome=DONE
+- 2026-12-05T12:34:39+01:00 claim task=d1-patch-5, slot=2, attempt=1
+- 2026-12-05T12:34:39+01:00 audit-claim task=d1-patch-4, attempt=1
+- 2026-12-05T12:40:35+01:00 started task=d1-patch-5, agent=3295
+- 2026-12-05T12:40:35+01:00 started task=audit:d1-patch-4, agent=3296

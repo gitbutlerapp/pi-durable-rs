@@ -2124,3 +2124,5 @@
 {"time": "2026-12-05T12:34:39+01:00", "event": "finished", "task": "d1-patch-4", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T12:34:39+01:00", "event": "claim", "task": "d1-patch-5", "slot": 2, "attempt": 1}
 {"time": "2026-12-05T12:34:39+01:00", "event": "audit-claim", "task": "d1-patch-4", "attempt": 1}
+{"time": "2026-12-05T12:40:35+01:00", "event": "started", "task": "d1-patch-5", "agent": 3295}
+{"time": "2026-12-05T12:40:35+01:00", "event": "started", "task": "audit:d1-patch-4", "agent": 3296}
