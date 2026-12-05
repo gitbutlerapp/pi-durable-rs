@@ -6,7 +6,7 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 281 done, 0 failed, 3 deferred, 0 running, 5 todo, of 289.
+Tasks: 281 done, 0 failed, 3 deferred, 1 running, 4 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 281 done, 0 failed, 3 deferred, 0 running, 5 todo, of 289.
 
 ## Next
 
-Ready: d1-final-check.
+Ready: none.
+Running: d1-final-check (agent 3314, slot 1).
 
 ## For David
 
@@ -586,7 +587,7 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
-| d1-patch-2 | todo |  |  |
+| d1-patch-2 | running |  |  |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-5 | done | 1 findings, fix task fix-d1-patch-5-1 | .port/audits/d1-patch-5.md |
@@ -997,10 +998,6 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 
 ## Last events
 
-- 2026-12-05T13:01:23+01:00 started task=audit:sync-v1-8-0, agent=3302
-- 2026-12-05T13:06:07+01:00 audit-done task=sync-v1-8-0, findings=0, fix=
-- 2026-12-05T13:06:07+01:00 finished task=audit:sync-v1-8-0, state=done, outcome=AUDITED
-- 2026-12-05T13:15:31+01:00 done task=fix-d1-patch-4-1, commit=77a931ebf645def20c0114cad5beef25bc48811a
 - 2026-12-05T13:15:31+01:00 finished task=fix-d1-patch-4-1, state=done, outcome=DONE
 - 2026-12-05T13:15:31+01:00 claim task=d1-patch-6, slot=3, attempt=1
 - 2026-12-05T13:22:42+01:00 started task=d1-patch-6, agent=3305
@@ -1027,3 +1024,7 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 - 2026-12-05T13:55:27+01:00 finished task=audit:d1-patch-6, state=done, outcome=AUDITED
 - 2026-12-05T14:47:26+01:00 done task=d1-patch-2, commit=5924adfdfec40d1f05c1b5672d6f27b3aff32341
 - 2026-12-05T14:47:26+01:00 finished task=d1-patch-2, state=done, outcome=DONE
+- 2026-12-05T14:47:27+01:00 claim task=d1-final-check, slot=1, attempt=1
+- 2026-12-05T14:47:27+01:00 audit-claim task=d1-patch-2, attempt=1
+- 2026-12-05T14:47:27+01:00 started task=d1-final-check, agent=3314
+- 2026-12-05T14:47:27+01:00 started task=audit:d1-patch-2, agent=3315
