@@ -697,7 +697,7 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| sqlite-answer-order | todo |  |  |
+| sqlite-answer-order | running |  |  |
 | sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
@@ -1007,8 +1007,6 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 
 ## Last events
 
-- 2026-12-05T14:53:20+01:00 finished task=audit:d1-patch-2, state=done, outcome=AUDITED
-- 2026-12-05T15:01:19+01:00 done task=d1-final-check, commit=578e6a12df4bbca33f4ab6ada89a20d85b26609b
 - 2026-12-05T15:01:19+01:00 finished task=d1-final-check, state=done, outcome=DONE
 - 2026-12-05T15:01:19+01:00 claim task=fix-fix-durable-env-node-tests-2-1, slot=1, attempt=1
 - 2026-12-05T15:01:19+01:00 claim task=env-watch-compare, slot=2, attempt=1
@@ -1037,3 +1035,5 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 - 2026-12-05T15:40:02+01:00 started task=fix-d9-copy-mappings-1, agent=3322
 - 2026-12-05T15:51:32+01:00 done task=sqlite-answer-order, commit=124121a6618328181392ddfc17785ee1c3ef8e97
 - 2026-12-05T15:51:32+01:00 finished task=sqlite-answer-order, state=done, outcome=DONE
+- 2026-12-05T15:51:32+01:00 audit-claim task=sqlite-answer-order, attempt=1
+- 2026-12-05T15:51:32+01:00 started task=audit:sqlite-answer-order, agent=3323
