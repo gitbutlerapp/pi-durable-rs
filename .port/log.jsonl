@@ -2208,3 +2208,4 @@
 {"time": "2026-12-05T15:40:01+01:00", "event": "audit-done", "task": "d9-copy-mappings", "findings": 3, "fix": "fix-d9-copy-mappings-1"}
 {"time": "2026-12-05T15:40:01+01:00", "event": "finished", "task": "audit:d9-copy-mappings", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T15:40:02+01:00", "event": "claim", "task": "fix-d9-copy-mappings-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-05T15:40:02+01:00", "event": "started", "task": "fix-d9-copy-mappings-1", "agent": 3322}

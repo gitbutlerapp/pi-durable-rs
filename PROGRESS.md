@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:40:01+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:40:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 284 done, 0 failed, 3 deferred, 2 running, 1 todo, of 290.
+Tasks: 284 done, 0 failed, 3 deferred, 3 running, 0 todo, of 290.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 284 done, 0 failed, 3 deferred, 2 running, 1 todo, of 290.
 
 ## Next
 
-Ready: fix-d9-copy-mappings-1.
-Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2).
+Ready: none.
+Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1).
 
 ## For David
 
@@ -1005,8 +1005,6 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 
 ## Last events
 
-- 2026-12-05T14:47:27+01:00 audit-claim task=d1-patch-2, attempt=1
-- 2026-12-05T14:47:27+01:00 started task=d1-final-check, agent=3314
 - 2026-12-05T14:47:27+01:00 started task=audit:d1-patch-2, agent=3315
 - 2026-12-05T14:53:20+01:00 audit-done task=d1-patch-2, findings=0, fix=
 - 2026-12-05T14:53:20+01:00 finished task=audit:d1-patch-2, state=done, outcome=AUDITED
@@ -1035,3 +1033,5 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 - 2026-12-05T15:40:01+01:00 fix-added task=fix-d9-copy-mappings-1, source=d9-copy-mappings, findings=3
 - 2026-12-05T15:40:01+01:00 audit-done task=d9-copy-mappings, findings=3, fix=fix-d9-copy-mappings-1
 - 2026-12-05T15:40:01+01:00 finished task=audit:d9-copy-mappings, state=done, outcome=AUDITED
+- 2026-12-05T15:40:02+01:00 claim task=fix-d9-copy-mappings-1, slot=1, attempt=1
+- 2026-12-05T15:40:02+01:00 started task=fix-d9-copy-mappings-1, agent=3322
