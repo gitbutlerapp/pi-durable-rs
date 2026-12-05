@@ -2223,3 +2223,4 @@
 {"time": "2026-12-05T16:33:09+01:00", "event": "done", "task": "env-watch-compare", "commit": "712153f961b867a8a916e6e404d692e6c6960d0a", "tests": ["packages/durable/test/env-node-conformance.test.ts: the task has no upstream cases of its own (0 of 0). The check (`env_node_conformance::`) passes.", "scenarios: 144/144 checks (main: 144/144); pi-durable: 130 of 130 differential (pi_durable_diff), 82 of 82 (pi_durable_compat)"]}
 {"time": "2026-12-05T16:33:09+01:00", "event": "finished", "task": "env-watch-compare", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T16:33:09+01:00", "event": "audit-claim", "task": "env-watch-compare", "attempt": 1}
+{"time": "2026-12-05T16:33:09+01:00", "event": "started", "task": "audit:env-watch-compare", "agent": 3325}

@@ -647,7 +647,7 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
-| env-watch-compare | todo |  |  |
+| env-watch-compare | running |  |  |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
@@ -1010,8 +1010,6 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 
 ## Last events
 
-- 2026-12-05T15:03:51+01:00 audit-done task=d1-final-check, findings=0, fix=
-- 2026-12-05T15:03:51+01:00 finished task=audit:d1-final-check, state=done, outcome=AUDITED
 - 2026-12-05T15:26:12+01:00 done task=fix-fix-durable-env-node-tests-2-1, commit=cd9eb75e9bc9f14928980f4daebd983548e401bc
 - 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
 - 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
@@ -1040,3 +1038,5 @@ After env-watch-compare at 2026-12-05T16:32:54+01:00:
 - 2026-12-05T15:58:47+01:00 finished task=fix-d9-copy-mappings-1, state=done, outcome=DONE
 - 2026-12-05T16:33:09+01:00 done task=env-watch-compare, commit=712153f961b867a8a916e6e404d692e6c6960d0a
 - 2026-12-05T16:33:09+01:00 finished task=env-watch-compare, state=done, outcome=DONE
+- 2026-12-05T16:33:09+01:00 audit-claim task=env-watch-compare, attempt=1
+- 2026-12-05T16:33:09+01:00 started task=audit:env-watch-compare, agent=3325
