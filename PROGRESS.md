@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:22:42+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:22:55+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 276 done, 0 failed, 3 deferred, 3 running, 6 todo, of 288.
+Tasks: 277 done, 0 failed, 3 deferred, 2 running, 6 todo, of 288.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 50 of 60 done
+- Phase 5: 51 of 60 done
 
 ## Next
 
 Ready: none.
-Running: d1-patch-5 (agent 3295, slot 2), d1-patch-6 (agent 3305, slot 3), fix-d4-pi-images-diff-1 (agent 3301, slot 1).
+Running: d1-patch-6 (agent 3305, slot 3), fix-d4-pi-images-diff-1 (agent 3301, slot 1).
 
 ## For David
 
@@ -589,6 +589,7 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
+| d1-patch-5 | todo |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
@@ -971,6 +972,7 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 | d1-patch-1 | 2026-12-04T08:06 | 1 | d27c71f3a |
 | d1-patch-3 | 2026-12-04T08:42 | 2 | ba52a84f6 |
 | d1-patch-4 | 2026-12-05T12:34 | 1 | b1fcf4373 |
+| d1-patch-5 | 2026-12-05T13:22 | 1 | ffc152c54 |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
@@ -990,8 +992,6 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 
 ## Last events
 
-- 2026-12-05T12:34:39+01:00 audit-claim task=d1-patch-4, attempt=1
-- 2026-12-05T12:40:35+01:00 started task=d1-patch-5, agent=3295
 - 2026-12-05T12:40:35+01:00 started task=audit:d1-patch-4, agent=3296
 - 2026-12-05T12:42:34+01:00 fix-added task=fix-d1-patch-4-1, source=d1-patch-4, findings=1
 - 2026-12-05T12:42:34+01:00 audit-done task=d1-patch-4, findings=1, fix=fix-d1-patch-4-1
@@ -1020,3 +1020,5 @@ After d1-patch-5 at 2026-12-05T13:22:42+01:00:
 - 2026-12-05T13:15:31+01:00 finished task=fix-d1-patch-4-1, state=done, outcome=DONE
 - 2026-12-05T13:15:31+01:00 claim task=d1-patch-6, slot=3, attempt=1
 - 2026-12-05T13:22:42+01:00 started task=d1-patch-6, agent=3305
+- 2026-12-05T13:22:55+01:00 done task=d1-patch-5, commit=ffc152c548cbf18fc8bfd1cf8dee3fb3ed020b0b
+- 2026-12-05T13:22:55+01:00 finished task=d1-patch-5, state=done, outcome=DONE
