@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:43:32+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:50:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 288 done, 0 failed, 3 deferred, 1 running, 0 todo, of 292.
+Tasks: 289 done, 0 failed, 3 deferred, 0 running, 0 todo, of 292.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 61 of 64 done
+- Phase 5: 62 of 64 done
 
 ## Next
 
 Ready: none.
-Running: fix-sqlite-answer-order-1 (agent 3324, slot 3).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -146,7 +146,7 @@ Decided:
 
 ## Score
 
-After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
+After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -158,7 +158,7 @@ After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 16 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 17 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -181,7 +181,7 @@ After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 320 | 5 | 320 | 0 | 0 | 68 |
+| chord | 299 | 321 | 5 | 321 | 0 | 0 | 68 |
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 130 |
@@ -1001,6 +1001,7 @@ After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
 | fix-d4-pi-images-diff-1 | 2026-12-05T13:32 | 1 | f99fcaf4a |
 | fix-d1-patch-5-1 | 2026-12-05T13:48 | 1 | d1148f55f |
 | fix-d9-copy-mappings-1 | 2026-12-05T15:58 | 1 | 49f7f8487 |
+| fix-sqlite-answer-order-1 | 2026-12-05T17:50 | 1 | 5003150e7 |
 | fix-env-watch-compare-1 | 2026-12-05T16:44 | 1 | 3871715a6 |
 
 ## Failed and deferred
@@ -1013,8 +1014,6 @@ After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
 
 ## Last events
 
-- 2026-12-05T15:34:41+01:00 started task=audit:d9-copy-mappings, agent=3321
-- 2026-12-05T15:40:01+01:00 fix-added task=fix-d9-copy-mappings-1, source=d9-copy-mappings, findings=3
 - 2026-12-05T15:40:01+01:00 audit-done task=d9-copy-mappings, findings=3, fix=fix-d9-copy-mappings-1
 - 2026-12-05T15:40:01+01:00 finished task=audit:d9-copy-mappings, state=done, outcome=AUDITED
 - 2026-12-05T15:40:02+01:00 claim task=fix-d9-copy-mappings-1, slot=1, attempt=1
@@ -1043,3 +1042,5 @@ After fix-env-watch-compare-1 at 2026-12-05T16:44:35+01:00:
 - 2026-12-05T16:44:48+01:00 done task=fix-env-watch-compare-1, commit=3871715a6ce76bfdcf3c87eda24c7683debcd7c2
 - 2026-12-05T16:44:48+01:00 for-david task=fix-env-watch-compare-1, item=D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
 - 2026-12-05T16:44:48+01:00 finished task=fix-env-watch-compare-1, state=done, outcome=DONE
+- 2026-12-05T17:50:45+01:00 done task=fix-sqlite-answer-order-1, commit=5003150e7d1fa5afb8befeabc55d77ea3a0881ae
+- 2026-12-05T17:50:45+01:00 finished task=fix-sqlite-answer-order-1, state=done, outcome=DONE
