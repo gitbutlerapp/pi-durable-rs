@@ -6,18 +6,18 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-05T17:51:05+01:00.
 
-Tasks: 289 done, 0 failed, 3 deferred, 1 running, 0 todo, of 293.
+Tasks: 290 done, 0 failed, 3 deferred, 0 running, 0 todo, of 293.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 62 of 65 done
+- Phase 5: 63 of 65 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-sqlite-answer-order-1-1 (agent 3328, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -1005,6 +1005,7 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 | fix-d9-copy-mappings-1 | 2026-12-05T15:58 | 1 | 49f7f8487 |
 | fix-sqlite-answer-order-1 | 2026-12-05T17:50 | 1 | 5003150e7 |
 | fix-env-watch-compare-1 | 2026-12-05T16:44 | 1 | 3871715a6 |
+| fix-fix-sqlite-answer-order-1-1 | 2026-12-05T18:50 | 1 | 09ece3dca |
 
 ## Failed and deferred
 
@@ -1016,8 +1017,6 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 
 ## Last events
 
-- 2026-12-05T15:57:35+01:00 claim task=fix-sqlite-answer-order-1, slot=3, attempt=1
-- 2026-12-05T15:58:35+01:00 started task=fix-sqlite-answer-order-1, agent=3324
 - 2026-12-05T15:58:47+01:00 done task=fix-d9-copy-mappings-1, commit=49f7f848769dda8e44445e55d65c9d066492aec1
 - 2026-12-05T15:58:47+01:00 finished task=fix-d9-copy-mappings-1, state=done, outcome=DONE
 - 2026-12-05T16:33:09+01:00 done task=env-watch-compare, commit=712153f961b867a8a916e6e404d692e6c6960d0a
@@ -1046,3 +1045,5 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 - 2026-12-05T17:57:09+01:00 claim task=fix-fix-sqlite-answer-order-1-1, slot=1, attempt=1
 - 2026-12-05T17:57:09+01:00 started task=fix-fix-sqlite-answer-order-1-1, agent=3328
 - 2026-12-05T18:50:12+01:00 decision task=fix-fix-sqlite-answer-order-1-1, text=Audited although a fix task: it rebuilt the SQLite queue as spawned promise chains and added yields across tool.rs.
+- 2026-12-05T18:50:12+01:00 done task=fix-fix-sqlite-answer-order-1-1, commit=09ece3dcad92f78965b253e289895d58bfb6cd78
+- 2026-12-05T18:50:12+01:00 finished task=fix-fix-sqlite-answer-order-1-1, state=done, outcome=DONE

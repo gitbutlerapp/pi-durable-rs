@@ -2246,3 +2246,5 @@
 {"time": "2026-12-05T17:57:09+01:00", "event": "claim", "task": "fix-fix-sqlite-answer-order-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-05T17:57:09+01:00", "event": "started", "task": "fix-fix-sqlite-answer-order-1-1", "agent": 3328}
 {"time": "2026-12-05T18:50:12+01:00", "event": "decision", "task": "fix-fix-sqlite-answer-order-1-1", "text": "Audited although a fix task: it rebuilt the SQLite queue as spawned promise chains and added yields across tool.rs."}
+{"time": "2026-12-05T18:50:12+01:00", "event": "done", "task": "fix-fix-sqlite-answer-order-1-1", "commit": "09ece3dcad92f78965b253e289895d58bfb6cd78", "tests": ["(no upstream test files in this fix task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. pi_durable_upstream has 1798 passing and 5 ignored, the pi-durable lib has 456 passing, ordering has 59 passing (2 of them new), and chord has all tests passing.", "scenarios: 144/144 checks (main: 144/144); pi_durable_diff: 130 of 130 differential, pi_durable_compat: 82 of 82"]}
+{"time": "2026-12-05T18:50:12+01:00", "event": "finished", "task": "fix-fix-sqlite-answer-order-1-1", "state": "done", "outcome": "DONE"}
