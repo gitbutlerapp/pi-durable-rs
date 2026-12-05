@@ -12309,10 +12309,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py d1-final-check"
 notes = "D1 done means (chat 857220, 2026-12-04): the port at v1.8.0 plus all six changes behaves like the app's patched Node pi-durable 1.8.0. After every d1-patch task and sync-v1-8-0 have landed, check it, and fix what differs: (1) patches/series holds all six patches; `scripts/patches.sh check-orders` passes at the pin; `scripts/patches.sh compare-app` against ~/code/agent/server/patches/pi-durable.patch (read only) shows only the differences patches/README.md lists. Also build the app's own patched durable: apply the app's patch with the app's postinstall command (server/package.json) to a copy of the oracle's built 1.8.0 packages/durable in a temp dir, and check that its dist equals the all-patches oracle build's dist file for file except the listed differences. (2) The whole workspace passes against the all-patches oracle: every differential test, compat test and scenario (recorded with the patched build), and every patched case. (3) scripts/golden-read.sh passes against a fresh read-only copy of the app's database (copy only with sqlite3 \"file:<path>?mode=ro\" \".backup <dest>\"; never write the original), and the golden write leaves no field the app's patch writes out any longer: sync/checklist.md's 'Stored fields the pin's types do not hold' items are done or say why not. (4) Update patches/README.md (every change with its Rust commit on main), PORTING.md and docs/decisions-for-david.md D1 (done). If something differs that you can't fix faithfully, add it to docs/decisions-for-david.md and report it. Keep the machine's load down (David's request; last night's load of 280 slowed everything): at most 5 parallel test or oracle copies, none while land.sh holds $(git rev-parse --git-common-dir)/land.lock. SUPERVISOR: (5) fix-d1-patch-5-1 (d1148f55) added wake steps to harness_idle_scopes' drops_the_context_of_a_conversation_sleeping_on_signals_past_the_retention_and_keeps_others (contexts 1/166 after the woken run, then 2/332 and 3/498) without running them against the patched TypeScript. Run the same steps on the all-patches oracle build (a temp copy of upstream's test with the steps added, or a small node script) and confirm the numbers."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3314
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 minutes = 180
 

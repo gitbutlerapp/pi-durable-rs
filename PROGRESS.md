@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T14:53:21+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:01:19+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 281 done, 0 failed, 3 deferred, 1 running, 4 todo, of 289.
+Tasks: 282 done, 0 failed, 3 deferred, 0 running, 4 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 55 of 61 done
+- Phase 5: 56 of 61 done
 
 ## Next
 
-Ready: none.
-Running: d1-final-check (agent 3314, slot 1).
+Ready: fix-fix-durable-env-node-tests-2-1, env-watch-compare, sqlite-answer-order, d9-copy-mappings.
 
 ## For David
 
@@ -142,7 +141,7 @@ Decided:
 
 ## Score
 
-After d1-patch-2 at 2026-12-05T14:46:57+01:00:
+After d1-final-check at 2026-12-05T15:00:58+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -154,7 +153,7 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 9 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 10 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -586,6 +585,7 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
+| d1-final-check | todo |  |  |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-2 | done | 0 findings | .port/audits/d1-patch-2.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
@@ -984,6 +984,7 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
 | sync-v1-8-0 | 2026-12-05T13:01 | 1 | 0943c0939 |
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
+| d1-final-check | 2026-12-05T15:01 | 1 | 578e6a12d |
 | fix-d1-patch-4-1 | 2026-12-05T13:15 | 1 | 77a931ebf |
 | fix-d4-pi-images-diff-1 | 2026-12-05T13:32 | 1 | f99fcaf4a |
 | fix-d1-patch-5-1 | 2026-12-05T13:48 | 1 | d1148f55f |
@@ -998,8 +999,6 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 
 ## Last events
 
-- 2026-12-05T13:22:42+01:00 started task=d1-patch-6, agent=3305
-- 2026-12-05T13:22:55+01:00 done task=d1-patch-5, commit=ffc152c548cbf18fc8bfd1cf8dee3fb3ed020b0b
 - 2026-12-05T13:22:55+01:00 finished task=d1-patch-5, state=done, outcome=DONE
 - 2026-12-05T13:22:55+01:00 audit-claim task=d1-patch-5, attempt=1
 - 2026-12-05T13:31:51+01:00 started task=audit:d1-patch-5, agent=3307
@@ -1028,3 +1027,5 @@ After d1-patch-2 at 2026-12-05T14:46:57+01:00:
 - 2026-12-05T14:47:27+01:00 started task=audit:d1-patch-2, agent=3315
 - 2026-12-05T14:53:20+01:00 audit-done task=d1-patch-2, findings=0, fix=
 - 2026-12-05T14:53:20+01:00 finished task=audit:d1-patch-2, state=done, outcome=AUDITED
+- 2026-12-05T15:01:19+01:00 done task=d1-final-check, commit=578e6a12df4bbca33f4ab6ada89a20d85b26609b
+- 2026-12-05T15:01:19+01:00 finished task=d1-final-check, state=done, outcome=DONE
