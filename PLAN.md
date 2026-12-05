@@ -424,6 +424,8 @@ Commits touching each package (`evidence/activity.txt`, no merges):
 
 So the sync process follows commits on main, not PRs.
 
+Superseded on 2026-12-04 (docs/decisions-for-david.md, D2): the port follows the upstream release the app runs (v1.8.0 now), not main. Each move to a new release is one sync task; the daily process below applies only if David turns following main back on.
+
 ### Process
 
 - Upstream comes only from `~/code/pi`. The daily job runs `git -C ~/code/pi pull --ff-only` and nothing else that writes to it. Agents read it with `git show <commit>:<path>`, `git diff <from> <to> -- <paths>` and `git log`, never by checking out another commit, editing or deleting files there. The oracle builds from an exported copy (section 5).

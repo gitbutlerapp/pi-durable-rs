@@ -16,7 +16,10 @@ Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He 
   (d7-mcp-scenarios), D9 b (d9-copy-mappings).
 - Waiting for David: D3 a (d3-live-tests-prep only prepares the session), D4 a (a change in the agent app), D13 a
   (he creates the repository and pushes).
-- D2 is decided: the daily upstream sync is off.
+- D2 is decided (2026-12-04): the port follows the release the app runs (v1.8.0 now), not main.
+- Superseded on 2026-12-04 by David's instructions through chat 857220: D3 is skipped (David tested against real
+  services himself), and D4 is now a byte-for-byte check of the port's pi-images against Node's
+  createNodePiImages at 1.8.0 (task d4-pi-images-diff), since the app moves from Photon to pi-images.
 
 ## D1. The app's pi-durable patch is not in the port
 
@@ -49,9 +52,9 @@ Options:
 
 Recommendation: a, because it is the decision as written and porting has already reached the files.
 
-## D2. Start the daily upstream sync (decided)
+## D2. Which upstream the port follows (decided)
 
-David decided on 2026-12-03: the daily upstream sync is disabled for now and stays off until he turns it on.
+David decided on 2026-12-04 (through chat 857220): the port follows the upstream release the agent app runs, not main. The app runs pi 1.8.0, so the pin moves from 0b251093e (main of 2026-12-01) to the tag v1.8.0 (867444aa6), and from then on it moves only when the app moves to a new release. This replaces the earlier decision of 2026-12-03 to keep the daily sync of main off: there is no daily sync of main. Each move to a new release is one sync task, which also carries the app's patch (patches/, D1) to that release.
 
 ## D3. Live checks with real accounts
 
