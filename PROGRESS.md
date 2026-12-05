@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:53:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:00:56+01:00; do not edit.
 
 ## Status
 
@@ -140,9 +140,9 @@ Decided:
 
 ## Score
 
-After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
+After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 
-- Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
+- Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 253 of 253 passing.
 - Scenarios: 48 of 48 match TypeScript end to end; checks 144 of 144, provider 48/48, storage 48/48, harness 48/48.
 
@@ -152,7 +152,7 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3189 | 213 to 253 | 144 to 144 | 2 |
+| 2026-12-05 | 3189 to 3190 | 213 to 253 | 144 to 144 | 3 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -162,7 +162,7 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 12/12 |
-| pi-ai | 670 | 668 | 596 | 2 | 72 | 55/55 |
+| pi-ai | 671 | 669 | 597 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 183 | 80 | 6 | 0/0 |
 | pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 171/171 |
@@ -176,7 +176,7 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 68 |
-| pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
+| pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
 | pi-durable | 1523 | 1651 | 0 | 1787 | 0 | 5 | 624 |
