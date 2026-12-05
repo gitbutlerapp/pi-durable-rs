@@ -25,6 +25,10 @@
 //!   [`SubmissionCreate::with_id`]). `DocumentContent` writes `version` before `kind`, as the Session does.
 //! - Rust only: [`JsMap`] and [`JsSet`], the JavaScript `Map` and `Set` of the Session's and the scheduler's indexes:
 //!   insertion order and O(1) amortized deletes, which `IndexMap::shift_remove` does not have.
+//! - `HookRunner.each(name, invoke, task?)` (the app's patch change 6, patches/README.md) is typed: `invoke` gets the
+//!   handler sets of the runner's type `H`, and a set of another type is skipped. The runner's one required method,
+//!   [`HookRunner::each_erased`], takes sets of any type, and [`cast_hooks`] turns a `HookRunner<H>` into a
+//!   `HookRunner<G>`, as upstream casts a runner to call another task's hooks.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -662,16 +666,73 @@ pub type PhaseHandler<I, S, R, H> = Arc<
 pub type HookInvoke<'a, H> =
     Box<dyn FnMut(&H) -> BoxFuture<'static, Result<(), AbortReason>> + Send + 'a>;
 
+/// One call of a hook handler set of any type: `None` skips a set of another type, else the future of what the
+/// handler did.
+pub type ErasedHookInvoke<'a> = Box<
+    dyn FnMut(
+            &(dyn std::any::Any + Send + Sync),
+        ) -> Option<BoxFuture<'static, Result<(), AbortReason>>>
+        + Send
+        + 'a,
+>;
+
 /// Dispatches one hook of a task to every matching registered handler, in registry order of the phase snapshot.
 pub trait HookRunner<H>: Send + Sync {
+    /// `each` over handler sets of any type: what [`HookRunner::each`] and [`cast_hooks`] call.
+    fn each_erased<'a>(
+        &'a self,
+        name: &'a str,
+        invoke: ErasedHookInvoke<'a>,
+        task: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<(), AbortReason>>;
+
     /// Call `invoke` with each handler set that has a handler named `name`. An ordinary error from `invoke` is
     /// reported and the next handler runs; once the invocation is signalled, the error propagates. Composition happens
-    /// inside `invoke`.
+    /// inside `invoke`. `task` names another task whose hooks run instead, such as the generation's for a request a
+    /// compaction sends.
     fn each<'a>(
         &'a self,
         name: &'a str,
-        invoke: HookInvoke<'a, H>,
-    ) -> BoxFuture<'a, Result<(), AbortReason>>;
+        mut invoke: HookInvoke<'a, H>,
+        task: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<(), AbortReason>>
+    where
+        H: Send + Sync + 'static,
+    {
+        // A handler set of another type has no handler of these hooks; `invoke` skips a set without `name`.
+        self.each_erased(
+            name,
+            Box::new(move |handlers| handlers.downcast_ref::<H>().map(&mut invoke)),
+            task,
+        )
+    }
+}
+
+/// The same runner, dispatching to handler sets of type `G`: upstream's cast of a `HookRunner<H>` to a
+/// `HookRunner<G>`, such as a compaction's runner calling the generation's hooks with `task`.
+pub fn cast_hooks<H, G>(hooks: Arc<dyn HookRunner<H>>) -> Arc<dyn HookRunner<G>>
+where
+    H: 'static,
+    G: 'static,
+{
+    struct Cast<H, G> {
+        hooks: Arc<dyn HookRunner<H>>,
+        _types: PhantomData<fn() -> G>,
+    }
+    impl<H, G> HookRunner<G> for Cast<H, G> {
+        fn each_erased<'a>(
+            &'a self,
+            name: &'a str,
+            invoke: ErasedHookInvoke<'a>,
+            task: Option<&'a str>,
+        ) -> BoxFuture<'a, Result<(), AbortReason>> {
+            self.hooks.each_erased(name, invoke, task)
+        }
+    }
+    Arc::new(Cast {
+        hooks,
+        _types: PhantomData,
+    })
 }
 
 /// The change callback of `TaskRuntime::commit`: what the task commits with the transaction, and its next state.

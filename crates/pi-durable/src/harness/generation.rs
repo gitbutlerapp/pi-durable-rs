@@ -761,6 +761,8 @@ async fn request(task: Running, runtime: Runtime, context: Context) -> Result<()
         let api = hook_api(&runtime);
         let messages = messages.clone();
         let context = context.clone();
+        let model = model.clone();
+        let stream_options = stream_options.clone();
         runtime
             .hooks()
             .each(
@@ -770,18 +772,23 @@ async fn request(task: Running, runtime: Runtime, context: Context) -> Result<()
                     let messages = messages.clone();
                     let api = api.clone();
                     let context = context.clone();
+                    let model = model.clone();
+                    let stream_options = stream_options.clone();
                     async move {
                         let Some(hook) = hook else { return Ok(()) };
-                        let current = messages.lock().clone();
-                        if let Some(replaced) =
-                            hook(BeforeRequest { messages: current }, api, context).await?
-                        {
+                        let request = BeforeRequest {
+                            messages: messages.lock().clone(),
+                            model,
+                            stream_options: Some(stream_options),
+                        };
+                        if let Some(replaced) = hook(request, api, context).await? {
                             *messages.lock() = replaced.messages;
                         }
                         Ok(())
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }
@@ -1023,6 +1030,7 @@ async fn finish(task: Running, runtime: Runtime, context: Context) -> Result<(),
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }
@@ -1787,6 +1795,7 @@ async fn provider_payload(
                 }
                 .boxed()
             }),
+            None,
         )
     };
     chain.await?;
@@ -2039,6 +2048,7 @@ async fn classify(
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }
@@ -2240,6 +2250,7 @@ async fn answer(
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }
@@ -2844,6 +2855,7 @@ async fn finish_tool_round(
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }

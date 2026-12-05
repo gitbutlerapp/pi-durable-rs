@@ -435,6 +435,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }
@@ -2550,6 +2551,7 @@ async fn run_after_tool(
                     }
                     .boxed()
                 }),
+                None,
             )
             .await?;
     }
@@ -3432,7 +3434,7 @@ mod tests {
     use crate::session::transaction::{Transaction, TransactionScope};
     use crate::storage::memory::MemoryStorage;
     use crate::types::{
-        Disarm, HookInvoke, HookRunner, ROOT_CONVERSATION_ID, TaskCommitChange, TimerCallback,
+        Disarm, ErasedHookInvoke, HookRunner, ROOT_CONVERSATION_ID, TaskCommitChange, TimerCallback,
     };
 
     fn text(text: &str) -> TextOrImageContent {
@@ -3830,10 +3832,11 @@ mod tests {
     struct Hooks(Vec<ToolHooks>);
 
     impl HookRunner<ToolHooks> for Hooks {
-        fn each<'a>(
+        fn each_erased<'a>(
             &'a self,
             name: &'a str,
-            mut invoke: HookInvoke<'a, ToolHooks>,
+            mut invoke: ErasedHookInvoke<'a>,
+            _task: Option<&'a str>,
         ) -> BoxFuture<'a, Result<(), AbortReason>> {
             Box::pin(async move {
                 for hooks in &self.0 {
@@ -3842,8 +3845,8 @@ mod tests {
                         "afterTool" => hooks.after_tool.is_some(),
                         _ => false,
                     };
-                    if has {
-                        invoke(hooks).await?;
+                    if has && let Some(ran) = invoke(hooks) {
+                        ran.await?;
                     }
                 }
                 Ok(())

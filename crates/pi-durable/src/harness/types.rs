@@ -13,7 +13,7 @@
 //! - `AnyTask` is the erased task: a [`Task`] behind [`AnyTaskDefinition`]. `HooksOf<K>` is the `H` of a `Task`.
 //! - Hook interfaces (`GenerationHooks`, `ToolHooks`, `CompactionHooks`) are structs with one optional handler per
 //!   hook, which is also `Partial<...>` of them. Inline object types of their parameters and results are named
-//!   structs (`BeforeRequest`, `ProviderRequest`, `BeforeToolDecision`, ...).
+//!   structs (`BeforeRequest`, `RequestMessages`, `ProviderRequest`, `BeforeToolDecision`, ...).
 //! - Methods generic over the commit's result (`commit<T>`) return a [`CommitValue`] (`Box<dyn Any + Send>`) so the
 //!   traits stay object safe; [`downcast_commit`] takes the value back. Overloads (`memo`, `executeTool` with
 //!   `wait: false`, `entry(token, id)`) are separate methods or the erased form, as in `TaskRuntime`.
@@ -2161,9 +2161,18 @@ pub trait HookApi: DocumentReader + Send + Sync {
 /// What a hook returns: `T`, or `None` for no decision, sync or async.
 pub type HookResult<T> = BoxFuture<'static, Result<Option<T>, AbortReason>>;
 
-/// The request of a `beforeRequest` hook, and what it returns.
+/// The request of a `beforeRequest` hook.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BeforeRequest {
+    pub messages: Vec<Message>,
+    /// The model the request goes to, and the stream options it is sent with, such as its cache retention.
+    pub model: Model,
+    pub stream_options: Option<ConversationStreamOptions>,
+}
+
+/// What a `beforeRequest` hook returns: the messages of that request.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestMessages {
     pub messages: Vec<Message>,
 }
 
@@ -2195,7 +2204,7 @@ pub struct HookTasks {
 
 /// `GenerationHooks.beforeRequest`.
 pub type BeforeRequestHook = Arc<
-    dyn Fn(BeforeRequest, Arc<dyn HookApi>, Context) -> HookResult<BeforeRequest> + Send + Sync,
+    dyn Fn(BeforeRequest, Arc<dyn HookApi>, Context) -> HookResult<RequestMessages> + Send + Sync,
 >;
 /// `GenerationHooks.beforeProviderRequest`.
 pub type BeforeProviderRequestHook = Arc<

@@ -113,7 +113,7 @@ use crate::timers::Timers;
 use crate::types::{
     AbortReasonKind, CommitChange, CommitOptions, ConversationId, ConversationRecord, Cursor,
     Detach, Disarm, DocArgs, DocumentObserver, DocumentReader, DocumentWatch, EntryId, EntryQuery,
-    EntryRecord, HookInvoke, HookRunner, HostCallback, JoinPolicy, JsMap, JsSet, JsonObject,
+    EntryRecord, ErasedHookInvoke, HookRunner, HostCallback, JoinPolicy, JsMap, JsSet, JsonObject,
     KeyOrder, Memos, NextTaskState, Page, ReportFrom, ReportInfo, ReportTask, StorageWrite,
     SubmissionQuery, SubmissionStatus, SubmissionType, TableCommitChange, TaskCommitChange,
     TaskFaultedReason, TaskId, TaskInterruptedReason, TaskOutcome, TaskOutcomeError,
@@ -5295,18 +5295,20 @@ impl InvocationRuntime {
         })
     }
 
-    /// Run hook `invoke` on every handler set of the phase's task in the agent's selected extensions, in order. An
-    /// ordinary error is reported and the next handler runs; once the invocation is signalled, the error propagates.
+    /// Run hook `invoke` on every handler set of the phase's task, or of `task` when given, in the agent's selected
+    /// extensions, in order. An ordinary error is reported and the next handler runs; once the invocation is
+    /// signalled, the error propagates.
     pub async fn each_hook(
         &self,
-        mut invoke: impl FnMut(
-            &(dyn std::any::Any + Send + Sync),
-        ) -> Option<BoxFuture<'static, Result<(), AbortReason>>>
-        + Send,
+        mut invoke: ErasedHookInvoke<'_>,
+        task: Option<&str>,
     ) -> Result<(), AbortReason> {
+        let task = match task {
+            Some(task) => task.to_owned(),
+            None => self.task_name(),
+        };
         let agent = self.agent_shared().await?;
-        let name = self.task_name();
-        for hook in agent_hooks(&agent, &name) {
+        for hook in agent_hooks(&agent, &task) {
             let Some(ran) = invoke(hook.handlers.as_ref()) else {
                 continue;
             };
@@ -6157,17 +6159,13 @@ struct TypedHooks<H> {
 }
 
 impl<H: Send + Sync + 'static> HookRunner<H> for TypedHooks<H> {
-    fn each<'a>(
+    fn each_erased<'a>(
         &'a self,
         _name: &'a str,
-        mut invoke: HookInvoke<'a, H>,
+        invoke: ErasedHookInvoke<'a>,
+        task: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), AbortReason>> {
-        start_now(async move {
-            // A handler set of another type has no handler of this task's hooks; `invoke` skips a set without `name`.
-            self.erased
-                .each_hook(|handlers| handlers.downcast_ref::<H>().map(&mut invoke))
-                .await
-        })
+        start_now(self.erased.each_hook(invoke, task))
     }
 }
 

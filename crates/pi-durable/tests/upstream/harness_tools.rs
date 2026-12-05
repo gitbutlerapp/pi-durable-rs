@@ -39,9 +39,9 @@ use pi_durable::harness::types::{
     AgentChange, BeforeRequest, BeforeToolDecision, CommitValue, Conversation,
     ConversationCreateOptions, EnvBuilder, Extension, ExtensionsChange, GenerationHooks, Harness,
     HookApi, ModelRef, OutputChunk, OutputRetain, PartialProgressPolicy, ProviderPayload,
-    SubmissionDraft, ToolControl, ToolExecute, ToolExecutionApi, ToolExecutionMode,
-    ToolExecutionResult, ToolHooks, ToolOutputLimits, ToolRegistration, ToolReturn,
-    ToolTaskOptions, ToolsChange, UserInput, YieldHookResult, downcast_commit,
+    RequestMessages, SubmissionDraft, ToolControl, ToolExecute, ToolExecutionApi,
+    ToolExecutionMode, ToolExecutionResult, ToolHooks, ToolOutputLimits, ToolRegistration,
+    ToolReturn, ToolTaskOptions, ToolsChange, UserInput, YieldHookResult, downcast_commit,
 };
 use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::tasks::define_task;
@@ -1912,7 +1912,7 @@ mod generation_hooks {
                         )
                         .unwrap(),
                     );
-                    async move { Ok(Some(BeforeRequest { messages })) }.boxed()
+                    async move { Ok(Some(RequestMessages { messages })) }.boxed()
                 })),
                 ..GenerationHooks::default()
             },

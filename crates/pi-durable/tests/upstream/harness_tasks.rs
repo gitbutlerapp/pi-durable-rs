@@ -1182,6 +1182,7 @@ mod task_phases {
                         (handlers.ping)();
                         async { Ok(()) }.boxed()
                     }),
+                    None,
                 )
                 .await?;
             Ok(pings.lock().clone())
@@ -4205,5 +4206,180 @@ impl Storage for HookedStorage {
 
     async fn close(&self, close_context: &Context) -> Result<(), AbortReason> {
         self.controlled.close(close_context).await
+    }
+}
+
+/// The app's patch change 6, hooks-each (patches/README.md): `hooks.each(name, invoke, task)` runs the hooks of the
+/// task `task` names instead of the current task's. Not an upstream case, and the app's patch has no test of its own;
+/// change 2 calls it from a compaction for the generation's hooks, through a cast runner ([`cast_hooks`]).
+mod app_hooks_each {
+    use pi_durable::types::cast_hooks;
+
+    use super::*;
+
+    /// `{ ping(): void }`.
+    struct PingHooks {
+        ping: Box<dyn Fn() + Send + Sync>,
+    }
+
+    /// `{ pong(): void }`: the hooks of another task, of another type.
+    struct PongHooks {
+        pong: Box<dyn Fn() + Send + Sync>,
+    }
+
+    /// A one-phase task with hooks `H` that runs `run` and completes with null.
+    fn hooked<H: Send + Sync + 'static>(
+        name: &str,
+        run: impl Fn(Runtime<H>) -> BoxFuture<'static, Result<(), AbortReason>> + Send + Sync + 'static,
+    ) -> JsonTask<H> {
+        let run = Arc::new(run);
+        define::<H>(
+            name,
+            json!({ "phase": "run" }),
+            vec![(
+                "run",
+                handler(move |_task, runtime: Runtime<H>, ctx| {
+                    let run = run.clone();
+                    async move {
+                        run(runtime.clone()).await?;
+                        commit_next(&runtime, &ctx, completed(JsonValue::Null)).await
+                    }
+                }),
+            )],
+            no_abort(),
+        )
+    }
+
+    async fn ping(runtime: &Runtime<PingHooks>, task: Option<&str>) -> Result<(), AbortReason> {
+        runtime
+            .hooks()
+            .each(
+                "ping",
+                Box::new(|handlers: &PingHooks| {
+                    (handlers.ping)();
+                    async { Ok(()) }.boxed()
+                }),
+                task,
+            )
+            .await
+    }
+
+    #[tokio::test]
+    async fn runs_the_hooks_of_the_named_task_instead_of_the_current_task_s() {
+        let pings: Arc<Mutex<Vec<String>>> = Arc::default();
+        let other = hooked::<PingHooks>("test.hooks-other", |_| async { Ok(()) }.boxed());
+        let current = {
+            let pings = pings.clone();
+            hooked::<PingHooks>("test.hooks-current", move |runtime| {
+                let pings = pings.clone();
+                async move {
+                    ping(&runtime, None).await?;
+                    push(&pings, "|");
+                    ping(&runtime, Some("test.hooks-other")).await?;
+                    push(&pings, "|");
+                    ping(&runtime, Some("test.hooks-current")).await?;
+                    push(&pings, "|");
+                    ping(&runtime, Some("test.hooks-none")).await
+                }
+                .boxed()
+            })
+        };
+        let Root {
+            harness,
+            registry,
+            root,
+            ..
+        } = open_root_with(
+            Arc::new(MemoryStorage::new()),
+            vec![AnyTask::new(current.clone()), AnyTask::new(other.clone())],
+            OpenTasksOptions::default(),
+        )
+        .await;
+        for (task, name) in [
+            (&current, "current 1"),
+            (&other, "other 1"),
+            (&current, "current 2"),
+        ] {
+            let pings = pings.clone();
+            add_hooks(
+                &registry,
+                task,
+                PingHooks {
+                    ping: Box::new(move || push(&pings, name)),
+                },
+                None,
+            );
+        }
+        let id = create(root.as_ref(), &current, JsonValue::Null, false)
+            .await
+            .unwrap();
+        harness.resume().unwrap();
+        harness.wait_for_task(id, &context()).await.unwrap();
+        assert_eq!(
+            strings(&pings),
+            [
+                "current 1",
+                "current 2",
+                "|",
+                "other 1",
+                "|",
+                "current 1",
+                "current 2",
+                "|"
+            ]
+        );
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn runs_the_hooks_of_a_task_of_another_hook_type_through_a_cast_runner() {
+        let pongs: Arc<Mutex<Vec<String>>> = Arc::default();
+        let other = hooked::<PongHooks>("test.hooks-pong", |_| async { Ok(()) }.boxed());
+        let current = hooked::<PingHooks>("test.hooks-ping", move |runtime| {
+            async move {
+                // A runner of the task's own type finds no handler set it can call among the other task's.
+                ping(&runtime, Some("test.hooks-pong")).await?;
+                cast_hooks::<PingHooks, PongHooks>(runtime.hooks())
+                    .each(
+                        "pong",
+                        Box::new(|handlers: &PongHooks| {
+                            (handlers.pong)();
+                            async { Ok(()) }.boxed()
+                        }),
+                        Some("test.hooks-pong"),
+                    )
+                    .await
+            }
+            .boxed()
+        });
+        let Root {
+            harness,
+            registry,
+            root,
+            ..
+        } = open_root_with(
+            Arc::new(MemoryStorage::new()),
+            vec![AnyTask::new(current.clone()), AnyTask::new(other.clone())],
+            OpenTasksOptions::default(),
+        )
+        .await;
+        {
+            let pongs = pongs.clone();
+            add_hooks(
+                &registry,
+                &other,
+                PongHooks {
+                    pong: Box::new(move || push(&pongs, "pong")),
+                },
+                None,
+            );
+        }
+        let id = create(root.as_ref(), &current, JsonValue::Null, false)
+            .await
+            .unwrap();
+        harness.resume().unwrap();
+        harness.wait_for_task(id, &context()).await.unwrap();
+        assert_eq!(strings(&pongs), ["pong"]);
+        harness.close(&context()).await.unwrap();
     }
 }

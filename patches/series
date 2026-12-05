@@ -4,3 +4,4 @@
 03-tool-state-changes.patch
 04-cache-retention.patch
 05-context-retention.patch
+06-hooks-each.patch

@@ -2219,4 +2219,72 @@ pub(crate) mod generation {
             harness.close(&context()).await.unwrap();
         }
     }
+
+    /// The app's patch change 6, hooks-each (patches/README.md): a `beforeRequest` hook's request carries the model it
+    /// goes to and the stream options it is sent with. Not an upstream case; the app reads both in
+    /// `server/src/modelImages.ts`, whose tests run the whole app.
+    mod app_hooks_each {
+        use pi_ai::types::CacheRetention;
+        use pi_durable::harness::types::{BeforeRequest, GenerationHooks, RequestMessages};
+
+        use super::*;
+        use crate::harness_support::add_hooks;
+
+        #[tokio::test]
+        async fn a_before_request_hook_gets_the_request_s_model_and_stream_options() {
+            let setup = setup();
+            setup.faux.set_responses(vec![answer("a").into()]);
+            setup.settings.lock().stream =
+                stream(json!({ "timeoutMs": 1234, "cacheRetention": "short" }));
+            let seen: Arc<Mutex<Vec<BeforeRequest>>> = Arc::default();
+            {
+                let seen = seen.clone();
+                add_hooks(
+                    &setup.registry,
+                    &GENERATION_TASK,
+                    GenerationHooks {
+                        before_request: Some(Arc::new(move |request: BeforeRequest, _, _| {
+                            seen.lock().push(request.clone());
+                            let messages = request.messages;
+                            async move { Ok(Some(RequestMessages { messages })) }.boxed()
+                        })),
+                        ..GenerationHooks::default()
+                    },
+                    None,
+                );
+            }
+            let (harness, root) = open(&setup).await;
+            harness.resume().unwrap();
+            root.configure(
+                AgentChange {
+                    cache_retention: Some(Some(CacheRetention::Long)),
+                    ..Default::default()
+                },
+                &context(),
+            )
+            .await
+            .unwrap();
+            submit(root.as_ref(), "one").await;
+            let seen = seen.lock().clone();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(
+                (seen[0].model.provider.as_str(), seen[0].model.id.as_str()),
+                ("faux", "faux-1")
+            );
+            // The conversation's cache retention over the harness's, in the harness's key order.
+            assert_eq!(
+                pi_js::stringify(&serde_json::to_value(&seen[0].stream_options).unwrap()),
+                r#"{"timeoutMs":1234,"cacheRetention":"long"}"#
+            );
+            assert_eq!(
+                seen[0]
+                    .messages
+                    .iter()
+                    .map(|message| text_of(Some(message)).unwrap_or_default())
+                    .collect::<Vec<_>>(),
+                ["one"]
+            );
+            harness.close(&context()).await.unwrap();
+        }
+    }
 }
