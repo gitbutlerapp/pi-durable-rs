@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:53:37+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:53:38+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 280 done, 0 failed, 3 deferred, 0 running, 6 todo, of 289.
+Tasks: 280 done, 0 failed, 3 deferred, 1 running, 5 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 280 done, 0 failed, 3 deferred, 0 running, 6 todo, of 289.
 
 ## Next
 
-Ready: d1-patch-2.
+Ready: none.
+Running: d1-patch-2 (agent 3310, slot 1).
 
 ## For David
 
@@ -589,7 +590,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-5 | done | 1 findings, fix task fix-d1-patch-5-1 | .port/audits/d1-patch-5.md |
-| d1-patch-6 | todo |  |  |
+| d1-patch-6 | running |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
@@ -995,10 +996,6 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 
 ## Last events
 
-- 2026-12-05T13:01:18+01:00 decision task=sync-v1-8-0, text=sync-v1-8-0 landed 0943c093; tasks.toml pin set to 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0).
-- 2026-12-05T13:01:22+01:00 done task=sync-v1-8-0, commit=0943c093955bb2f4d86784a7ce5296e6a37a799d
-- 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml.
-- 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed.
 - 2026-12-05T13:01:22+01:00 finished task=sync-v1-8-0, state=done, outcome=DONE
 - 2026-12-05T13:01:22+01:00 claim task=fix-d4-pi-images-diff-1, slot=1, attempt=1
 - 2026-12-05T13:01:22+01:00 audit-claim task=sync-v1-8-0, attempt=1
@@ -1025,3 +1022,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 - 2026-12-05T13:48:28+01:00 finished task=fix-d1-patch-5-1, state=done, outcome=DONE
 - 2026-12-05T13:53:37+01:00 done task=d1-patch-6, commit=d17adb4518314d10352830b2b2f32eff87777621
 - 2026-12-05T13:53:37+01:00 finished task=d1-patch-6, state=done, outcome=DONE
+- 2026-12-05T13:53:37+01:00 claim task=d1-patch-2, slot=1, attempt=1
+- 2026-12-05T13:53:37+01:00 audit-claim task=d1-patch-6, attempt=1
+- 2026-12-05T13:53:38+01:00 started task=d1-patch-2, agent=3310
+- 2026-12-05T13:53:38+01:00 started task=audit:d1-patch-6, agent=3311
