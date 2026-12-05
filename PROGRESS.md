@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T18:50:12+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T18:50:13+01:00; do not edit.
 
 ## Status
 
@@ -682,7 +682,7 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
-| fix-fix-sqlite-answer-order-1-1 | todo |  |  |
+| fix-fix-sqlite-answer-order-1-1 | running |  |  |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
 | fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -1017,8 +1017,6 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 
 ## Last events
 
-- 2026-12-05T15:58:47+01:00 done task=fix-d9-copy-mappings-1, commit=49f7f848769dda8e44445e55d65c9d066492aec1
-- 2026-12-05T15:58:47+01:00 finished task=fix-d9-copy-mappings-1, state=done, outcome=DONE
 - 2026-12-05T16:33:09+01:00 done task=env-watch-compare, commit=712153f961b867a8a916e6e404d692e6c6960d0a
 - 2026-12-05T16:33:09+01:00 finished task=env-watch-compare, state=done, outcome=DONE
 - 2026-12-05T16:33:09+01:00 audit-claim task=env-watch-compare, attempt=1
@@ -1047,3 +1045,5 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 - 2026-12-05T18:50:12+01:00 decision task=fix-fix-sqlite-answer-order-1-1, text=Audited although a fix task: it rebuilt the SQLite queue as spawned promise chains and added yields across tool.rs.
 - 2026-12-05T18:50:12+01:00 done task=fix-fix-sqlite-answer-order-1-1, commit=09ece3dcad92f78965b253e289895d58bfb6cd78
 - 2026-12-05T18:50:12+01:00 finished task=fix-fix-sqlite-answer-order-1-1, state=done, outcome=DONE
+- 2026-12-05T18:50:13+01:00 audit-claim task=fix-fix-sqlite-answer-order-1-1, attempt=1
+- 2026-12-05T18:50:13+01:00 started task=audit:fix-fix-sqlite-answer-order-1-1, agent=3329
