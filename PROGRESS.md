@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:13:35+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:26:12+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 282 done, 0 failed, 3 deferred, 3 running, 1 todo, of 289.
+Tasks: 283 done, 0 failed, 3 deferred, 2 running, 1 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 97 of 98 done
+- Phase 4: 98 of 98 done
 - Phase 5: 56 of 61 done
 
 ## Next
 
 Ready: d9-copy-mappings.
-Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2), fix-fix-durable-env-node-tests-2-1 (agent 3316, slot 1).
+Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2).
 
 ## For David
 
@@ -116,6 +116,8 @@ Found during the port:
 - 2026-12-04 fix-durable-env-node-tests-2: audit finding [other] crates/pi-durable/src/env/node_watch.rs:860-872 (code from before this commit): per my memory of libuv's fsevents.c, Node drops UserDropped and KernelDropped events (its kFSEventsSystem mask) and events outside a handle's path. Rust rescans on every rescan notice and also adds the notice's path to the reported paths. A notice at an ancestor such as "/" passes `in_scope` and reports the first target path even when nothing changed, which Node never does. Matching Node exactly would mean losing changes, so David has to choose.
 - 2026-12-05 sync-v1-8-0: tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml.
 - 2026-12-05 sync-v1-8-0: Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed.
+- 2026-12-05 fix-fix-durable-env-node-tests-2-1: D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
+- 2026-12-05 fix-fix-durable-env-node-tests-2-1: D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
 
 Decided:
 
@@ -142,7 +144,7 @@ Decided:
 
 ## Score
 
-After d1-final-check at 2026-12-05T15:00:58+01:00:
+After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -154,7 +156,7 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 10 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 11 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -181,7 +183,7 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 666 |
+| pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 668 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -983,6 +985,7 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
+| fix-fix-durable-env-node-tests-2-1 | 2026-12-05T15:26 | 1 | cd9eb75e9 |
 | sync-v1-8-0 | 2026-12-05T13:01 | 1 | 0943c0939 |
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
 | d1-final-check | 2026-12-05T15:01 | 1 | 578e6a12d |
@@ -1000,10 +1003,6 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 
 ## Last events
 
-- 2026-12-05T13:48:28+01:00 done task=fix-d1-patch-5-1, commit=d1148f55f881b11353381e6658721a5859ea10ef
-- 2026-12-05T13:48:28+01:00 finished task=fix-d1-patch-5-1, state=done, outcome=DONE
-- 2026-12-05T13:53:37+01:00 done task=d1-patch-6, commit=d17adb4518314d10352830b2b2f32eff87777621
-- 2026-12-05T13:53:37+01:00 finished task=d1-patch-6, state=done, outcome=DONE
 - 2026-12-05T13:53:37+01:00 claim task=d1-patch-2, slot=1, attempt=1
 - 2026-12-05T13:53:37+01:00 audit-claim task=d1-patch-6, attempt=1
 - 2026-12-05T13:53:38+01:00 started task=d1-patch-2, agent=3310
@@ -1030,3 +1029,7 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 - 2026-12-05T15:01:19+01:00 started task=audit:d1-final-check, agent=3319
 - 2026-12-05T15:03:51+01:00 audit-done task=d1-final-check, findings=0, fix=
 - 2026-12-05T15:03:51+01:00 finished task=audit:d1-final-check, state=done, outcome=AUDITED
+- 2026-12-05T15:26:12+01:00 done task=fix-fix-durable-env-node-tests-2-1, commit=cd9eb75e9bc9f14928980f4daebd983548e401bc
+- 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
+- 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
+- 2026-12-05T15:26:12+01:00 finished task=fix-fix-durable-env-node-tests-2-1, state=done, outcome=DONE
