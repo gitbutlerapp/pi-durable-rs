@@ -4,7 +4,7 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 ## Status
 
-The port is running since 2026-12-05T17:51:05+01:00.
+The port is nothing left to start since 2026-12-05T19:50:39+01:00.
 
 Tasks: 291 done, 0 failed, 3 deferred, 0 running, 0 todo, of 294.
 - Phase 0: 11 of 11 done
@@ -1020,7 +1020,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T17:50:45+01:00 done task=fix-sqlite-answer-order-1, commit=5003150e7d1fa5afb8befeabc55d77ea3a0881ae
 - 2026-12-05T17:50:45+01:00 finished task=fix-sqlite-answer-order-1, state=done, outcome=DONE
 - 2026-12-05T17:50:46+01:00 all-done 
 - 2026-12-05T17:50:58+01:00 decision task=fix-sqlite-answer-order-1, text=Audited although a fix task: it rebuilt SessionImpl::enqueue and changed the resume points across the session, scheduler and tool paths.
@@ -1050,3 +1049,4 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-05T19:50:39+01:00 for-david task=fix-fix-fix-sqlite-answer-order-1-1-1, item=audit finding [other] crates/pi-durable/src/storage/sqlite/storage.rs:946: upstream's `commit` hands its `batches` array to the transaction callback by reference, with no copy; Rust's `commit` now clones every batch (`batches.to_vec()`) on each call so the `'static` callback can own them, which is one deep copy of every `StorageWrite` per storage call. The batches can't be moved without changing `Storage::commit`'s signature. The writer (`crates/pi-durable/src/session/writer.rs:351-383`) already wraps the batches in an `Arc` after the commit for `publish`. It could build `Arc<[Vec<StorageWrite>]>` before the call and pass it to `commit`. `SqliteStorage` would then clone only the `Arc`. Every `Storage` implementation and wrapper would change to match (memory, cached_storage, keys, the session wrappers, test doubles). The cost is not measured.
 - 2026-12-05T19:50:39+01:00 audit-done task=fix-fix-fix-sqlite-answer-order-1-1-1, findings=1, fix=
 - 2026-12-05T19:50:39+01:00 finished task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=AUDITED
+- 2026-12-05T19:50:39+01:00 all-done 
