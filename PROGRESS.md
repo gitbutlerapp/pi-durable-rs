@@ -4,7 +4,7 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 ## Status
 
-The port is running since 2026-12-05T12:13:27+01:00.
+The port is nothing left to start since 2026-12-05T17:50:46+01:00.
 
 Tasks: 289 done, 0 failed, 3 deferred, 0 running, 0 todo, of 292.
 - Phase 0: 11 of 11 done
@@ -1014,7 +1014,6 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 
 ## Last events
 
-- 2026-12-05T15:40:01+01:00 audit-done task=d9-copy-mappings, findings=3, fix=fix-d9-copy-mappings-1
 - 2026-12-05T15:40:01+01:00 finished task=audit:d9-copy-mappings, state=done, outcome=AUDITED
 - 2026-12-05T15:40:02+01:00 claim task=fix-d9-copy-mappings-1, slot=1, attempt=1
 - 2026-12-05T15:40:02+01:00 started task=fix-d9-copy-mappings-1, agent=3322
@@ -1044,3 +1043,4 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 - 2026-12-05T16:44:48+01:00 finished task=fix-env-watch-compare-1, state=done, outcome=DONE
 - 2026-12-05T17:50:45+01:00 done task=fix-sqlite-answer-order-1, commit=5003150e7d1fa5afb8befeabc55d77ea3a0881ae
 - 2026-12-05T17:50:45+01:00 finished task=fix-sqlite-answer-order-1, state=done, outcome=DONE
+- 2026-12-05T17:50:46+01:00 all-done 
