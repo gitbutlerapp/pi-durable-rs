@@ -2202,3 +2202,4 @@
 {"time": "2026-12-05T15:26:14+01:00", "event": "started", "task": "d9-copy-mappings", "agent": 3320}
 {"time": "2026-12-05T15:34:39+01:00", "event": "done", "task": "d9-copy-mappings", "commit": "369c2046b3f242b1001295600d829c0b041c4ea6", "tests": ["(no upstream test files in this task): 0 of 0 cases ported", "scenarios: 144/144 checks (main: 144/144); land score: upstream cases 3190 of 3410 passing, differential 294 of 294"]}
 {"time": "2026-12-05T15:34:39+01:00", "event": "finished", "task": "d9-copy-mappings", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T15:34:40+01:00", "event": "audit-claim", "task": "d9-copy-mappings", "attempt": 1}
