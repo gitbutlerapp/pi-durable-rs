@@ -6,7 +6,7 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-05T17:51:05+01:00.
 
-Tasks: 289 done, 0 failed, 3 deferred, 0 running, 1 todo, of 293.
+Tasks: 289 done, 0 failed, 3 deferred, 1 running, 0 todo, of 293.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 289 done, 0 failed, 3 deferred, 0 running, 1 todo, of 293.
 
 ## Next
 
-Ready: fix-fix-sqlite-answer-order-1-1.
+Ready: none.
+Running: fix-fix-sqlite-answer-order-1-1 (agent 3328, slot 1).
 
 ## For David
 
@@ -1014,8 +1015,6 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 
 ## Last events
 
-- 2026-12-05T15:57:35+01:00 fix-added task=fix-sqlite-answer-order-1, source=sqlite-answer-order, findings=4
-- 2026-12-05T15:57:35+01:00 audit-done task=sqlite-answer-order, findings=4, fix=fix-sqlite-answer-order-1
 - 2026-12-05T15:57:35+01:00 finished task=audit:sqlite-answer-order, state=done, outcome=AUDITED
 - 2026-12-05T15:57:35+01:00 claim task=fix-sqlite-answer-order-1, slot=3, attempt=1
 - 2026-12-05T15:58:35+01:00 started task=fix-sqlite-answer-order-1, agent=3324
@@ -1044,3 +1043,5 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 - 2026-12-05T17:57:08+01:00 fix-added task=fix-fix-sqlite-answer-order-1-1, source=fix-sqlite-answer-order-1, findings=2
 - 2026-12-05T17:57:08+01:00 audit-done task=fix-sqlite-answer-order-1, findings=2, fix=fix-fix-sqlite-answer-order-1-1
 - 2026-12-05T17:57:08+01:00 finished task=audit:fix-sqlite-answer-order-1, state=done, outcome=AUDITED
+- 2026-12-05T17:57:09+01:00 claim task=fix-fix-sqlite-answer-order-1-1, slot=1, attempt=1
+- 2026-12-05T17:57:09+01:00 started task=fix-fix-sqlite-answer-order-1-1, agent=3328
