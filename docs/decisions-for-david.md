@@ -19,6 +19,7 @@ Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He 
 - Open: D14 and D15 (2026-12-05, from the audit of fix-durable-env-node-tests-2). Rust keeps a for both until David
   answers.
 - Open: D16 (2026-12-05, from the audit of env-watch-compare). land.sh and check-task.py keep a until David answers.
+- Open: D17 (2026-12-05, from the audit of fix-fix-fix-sqlite-answer-order-1-1-1). SQLite commit keeps the copy (a) until David answers.
 - D1 is done (2026-12-05): all six changes are ported and in `patches/series`, checked by d1-final-check.
 - D2 is decided (2026-12-05): the port follows the release the app runs (v1.8.0 now), not main.
 - Superseded on 2026-12-05 by David's instructions through chat 857220: D3 is skipped (David tested against real
@@ -428,6 +429,29 @@ Recommendation: a, because the slow-FSEvents condition cannot be reproduced on d
 a machine state nobody controls, and nothing has needed a rerun since 08:41 on 2026-12-04. When the delays come back,
 `python3 scripts/env-watch-compare.py --pairs 40 --min-delay-ms 1000` measures whether Rust fails more often than
 upstream then.
+
+## D17. SQLite commit copies its batches once per call (open)
+
+From: audit of fix-fix-fix-sqlite-answer-order-1-1-1 (`crates/pi-durable/src/storage/sqlite/storage.rs:946`).
+
+To match upstream, a SQLite transaction now runs whether or not anyone awaits it, so its callback must own what it
+uses (a `'static` closure). Upstream's `commit` hands its `batches` array to the transaction callback by reference.
+Rust's `commit` now clones every batch (`batches.to_vec()`) on each call so the callback can own them: one deep copy of
+every `StorageWrite` per storage call. Behaviour and stored bytes are the same; only time and memory differ. The cost
+is not measured.
+
+Example: a turn's commit with a 40 KB tool result copies the 40 KB once more before it is written.
+
+Options:
+- a. Keep the copy (current). Work: none. Cost: one copy of each commit's writes.
+- b. Pass the batches as `Arc<[Vec<StorageWrite>]>`. The writer (`session/writer.rs`) already wraps them in an `Arc`
+  after the commit for `publish`; it would build it before the call, and SQLite storage would clone only the `Arc`.
+  Work: medium, since every `Storage` implementation and wrapper changes its `commit` signature (memory, cached
+  storage, keys, the session wrappers, test doubles). No behaviour change.
+
+Recommendation: a for now, then b if a benchmark of the app's commit sizes shows the copy matters. Commit latency is
+dominated by SQLite's write, and the earlier measurement of the answer-order change put median commit latency at
+163 to 180 microseconds in a debug build.
 
 ## Already resolved
 
