@@ -896,10 +896,10 @@
   "result": "3 findings, fix task fix-d9-copy-mappings-1"
  },
  "sqlite-answer-order": {
-  "status": "todo",
+  "status": "running",
   "commit": "124121a6618328181392ddfc17785ee1c3ef8e97",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
