@@ -6,7 +6,7 @@ Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 282 done, 0 failed, 3 deferred, 0 running, 4 todo, of 289.
+Tasks: 282 done, 0 failed, 3 deferred, 3 running, 1 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 282 done, 0 failed, 3 deferred, 0 running, 4 todo, of 289.
 
 ## Next
 
-Ready: fix-fix-durable-env-node-tests-2-1, env-watch-compare, sqlite-answer-order, d9-copy-mappings.
+Ready: d9-copy-mappings.
+Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2), fix-fix-durable-env-node-tests-2-1 (agent 3316, slot 1).
 
 ## For David
 
@@ -585,7 +586,7 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
-| d1-final-check | todo |  |  |
+| d1-final-check | running |  |  |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-2 | done | 0 findings | .port/audits/d1-patch-2.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
@@ -999,14 +1000,6 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 
 ## Last events
 
-- 2026-12-05T13:22:55+01:00 finished task=d1-patch-5, state=done, outcome=DONE
-- 2026-12-05T13:22:55+01:00 audit-claim task=d1-patch-5, attempt=1
-- 2026-12-05T13:31:51+01:00 started task=audit:d1-patch-5, agent=3307
-- 2026-12-05T13:32:03+01:00 done task=fix-d4-pi-images-diff-1, commit=f99fcaf4a82d267fddb2b8e66ca46d6cbfeff1b4
-- 2026-12-05T13:32:03+01:00 finished task=fix-d4-pi-images-diff-1, state=done, outcome=DONE
-- 2026-12-05T13:37:11+01:00 fix-added task=fix-d1-patch-5-1, source=d1-patch-5, findings=1
-- 2026-12-05T13:37:11+01:00 audit-done task=d1-patch-5, findings=1, fix=fix-d1-patch-5-1
-- 2026-12-05T13:37:11+01:00 finished task=audit:d1-patch-5, state=done, outcome=AUDITED
 - 2026-12-05T13:37:12+01:00 claim task=fix-d1-patch-5-1, slot=1, attempt=1
 - 2026-12-05T13:37:13+01:00 started task=fix-d1-patch-5-1, agent=3309
 - 2026-12-05T13:48:28+01:00 done task=fix-d1-patch-5-1, commit=d1148f55f881b11353381e6658721a5859ea10ef
@@ -1029,3 +1022,11 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 - 2026-12-05T14:53:20+01:00 finished task=audit:d1-patch-2, state=done, outcome=AUDITED
 - 2026-12-05T15:01:19+01:00 done task=d1-final-check, commit=578e6a12df4bbca33f4ab6ada89a20d85b26609b
 - 2026-12-05T15:01:19+01:00 finished task=d1-final-check, state=done, outcome=DONE
+- 2026-12-05T15:01:19+01:00 claim task=fix-fix-durable-env-node-tests-2-1, slot=1, attempt=1
+- 2026-12-05T15:01:19+01:00 claim task=env-watch-compare, slot=2, attempt=1
+- 2026-12-05T15:01:19+01:00 claim task=sqlite-answer-order, slot=3, attempt=1
+- 2026-12-05T15:01:19+01:00 audit-claim task=d1-final-check, attempt=1
+- 2026-12-05T15:01:19+01:00 started task=fix-fix-durable-env-node-tests-2-1, agent=3316
+- 2026-12-05T15:01:19+01:00 started task=env-watch-compare, agent=3317
+- 2026-12-05T15:01:19+01:00 started task=sqlite-answer-order, agent=3318
+- 2026-12-05T15:01:19+01:00 started task=audit:d1-final-check, agent=3319

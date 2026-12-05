@@ -2188,3 +2188,7 @@
 {"time": "2026-12-05T15:01:19+01:00", "event": "claim", "task": "env-watch-compare", "slot": 2, "attempt": 1}
 {"time": "2026-12-05T15:01:19+01:00", "event": "claim", "task": "sqlite-answer-order", "slot": 3, "attempt": 1}
 {"time": "2026-12-05T15:01:19+01:00", "event": "audit-claim", "task": "d1-final-check", "attempt": 1}
+{"time": "2026-12-05T15:01:19+01:00", "event": "started", "task": "fix-fix-durable-env-node-tests-2-1", "agent": 3316}
+{"time": "2026-12-05T15:01:19+01:00", "event": "started", "task": "env-watch-compare", "agent": 3317}
+{"time": "2026-12-05T15:01:19+01:00", "event": "started", "task": "sqlite-answer-order", "agent": 3318}
+{"time": "2026-12-05T15:01:19+01:00", "event": "started", "task": "audit:d1-final-check", "agent": 3319}
