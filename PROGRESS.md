@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:53:33+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:53:37+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 279 done, 0 failed, 3 deferred, 1 running, 6 todo, of 289.
+Tasks: 280 done, 0 failed, 3 deferred, 0 running, 6 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 53 of 61 done
+- Phase 5: 54 of 61 done
 
 ## Next
 
-Ready: none.
-Running: d1-patch-6 (agent 3305, slot 3).
+Ready: d1-patch-2.
 
 ## For David
 
@@ -590,6 +589,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-5 | done | 1 findings, fix task fix-d1-patch-5-1 | .port/audits/d1-patch-5.md |
+| d1-patch-6 | todo |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
@@ -973,6 +973,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | d1-patch-3 | 2026-12-04T08:42 | 2 | ba52a84f6 |
 | d1-patch-4 | 2026-12-05T12:34 | 1 | b1fcf4373 |
 | d1-patch-5 | 2026-12-05T13:22 | 1 | ffc152c54 |
+| d1-patch-6 | 2026-12-05T13:53 | 1 | d17adb451 |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
@@ -994,8 +995,6 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 
 ## Last events
 
-- 2026-12-05T12:53:23+01:00 audit-done task=d4-pi-images-diff, findings=3, fix=fix-d4-pi-images-diff-1
-- 2026-12-05T12:53:23+01:00 finished task=audit:d4-pi-images-diff, state=done, outcome=AUDITED
 - 2026-12-05T13:01:18+01:00 decision task=sync-v1-8-0, text=sync-v1-8-0 landed 0943c093; tasks.toml pin set to 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0).
 - 2026-12-05T13:01:22+01:00 done task=sync-v1-8-0, commit=0943c093955bb2f4d86784a7ce5296e6a37a799d
 - 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml.
@@ -1024,3 +1023,5 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 - 2026-12-05T13:37:13+01:00 started task=fix-d1-patch-5-1, agent=3309
 - 2026-12-05T13:48:28+01:00 done task=fix-d1-patch-5-1, commit=d1148f55f881b11353381e6658721a5859ea10ef
 - 2026-12-05T13:48:28+01:00 finished task=fix-d1-patch-5-1, state=done, outcome=DONE
+- 2026-12-05T13:53:37+01:00 done task=d1-patch-6, commit=d17adb4518314d10352830b2b2f32eff87777621
+- 2026-12-05T13:53:37+01:00 finished task=d1-patch-6, state=done, outcome=DONE
