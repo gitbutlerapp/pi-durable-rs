@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T19:45:35+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T19:50:39+01:00; do not edit.
 
 ## Status
 
@@ -120,6 +120,7 @@ Found during the port:
 - 2026-12-05 fix-fix-durable-env-node-tests-2-1: D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
 - 2026-12-05 env-watch-compare: audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition.
 - 2026-12-05 fix-env-watch-compare-1: D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
+- 2026-12-05 fix-fix-fix-sqlite-answer-order-1-1-1: audit finding [other] crates/pi-durable/src/storage/sqlite/storage.rs:946: upstream's `commit` hands its `batches` array to the transaction callback by reference, with no copy; Rust's `commit` now clones every batch (`batches.to_vec()`) on each call so the `'static` callback can own them, which is one deep copy of every `StorageWrite` per storage call. The batches can't be moved without changing `Storage::commit`'s signature. The writer (`crates/pi-durable/src/session/writer.rs:351-383`) already wraps the batches in an `Arc` after the commit for `publish`. It could build `Arc<[Vec<StorageWrite>]>` before the call and pass it to `commit`. `SqliteStorage` would then clone only the `Arc`. Every `Storage` implementation and wrapper would change to match (memory, cached_storage, keys, the session wrappers, test doubles). The cost is not measured.
 
 Decided:
 
@@ -681,7 +682,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | done | 2 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.md |
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
-| fix-fix-fix-sqlite-answer-order-1-1-1 | running |  |  |
+| fix-fix-fix-sqlite-answer-order-1-1-1 | done | 1 findings | .port/audits/fix-fix-fix-sqlite-answer-order-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-fix-sqlite-answer-order-1-1 | done | 3 findings, fix task fix-fix-fix-sqlite-answer-order-1-1-1 | .port/audits/fix-fix-sqlite-answer-order-1-1.md |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
@@ -1019,9 +1020,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T16:44:48+01:00 done task=fix-env-watch-compare-1, commit=3871715a6ce76bfdcf3c87eda24c7683debcd7c2
-- 2026-12-05T16:44:48+01:00 for-david task=fix-env-watch-compare-1, item=D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
-- 2026-12-05T16:44:48+01:00 finished task=fix-env-watch-compare-1, state=done, outcome=DONE
 - 2026-12-05T17:50:45+01:00 done task=fix-sqlite-answer-order-1, commit=5003150e7d1fa5afb8befeabc55d77ea3a0881ae
 - 2026-12-05T17:50:45+01:00 finished task=fix-sqlite-answer-order-1, state=done, outcome=DONE
 - 2026-12-05T17:50:46+01:00 all-done 
@@ -1049,3 +1047,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-05T19:45:24+01:00 finished task=fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=DONE
 - 2026-12-05T19:45:24+01:00 audit-claim task=fix-fix-fix-sqlite-answer-order-1-1-1, attempt=1
 - 2026-12-05T19:45:24+01:00 started task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, agent=3332
+- 2026-12-05T19:50:39+01:00 for-david task=fix-fix-fix-sqlite-answer-order-1-1-1, item=audit finding [other] crates/pi-durable/src/storage/sqlite/storage.rs:946: upstream's `commit` hands its `batches` array to the transaction callback by reference, with no copy; Rust's `commit` now clones every batch (`batches.to_vec()`) on each call so the `'static` callback can own them, which is one deep copy of every `StorageWrite` per storage call. The batches can't be moved without changing `Storage::commit`'s signature. The writer (`crates/pi-durable/src/session/writer.rs:351-383`) already wraps the batches in an `Arc` after the commit for `publish`. It could build `Arc<[Vec<StorageWrite>]>` before the call and pass it to `commit`. `SqliteStorage` would then clone only the `Arc`. Every `Storage` implementation and wrapper would change to match (memory, cached_storage, keys, the session wrappers, test doubles). The cost is not measured.
+- 2026-12-05T19:50:39+01:00 audit-done task=fix-fix-fix-sqlite-answer-order-1-1-1, findings=1, fix=
+- 2026-12-05T19:50:39+01:00 finished task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=AUDITED

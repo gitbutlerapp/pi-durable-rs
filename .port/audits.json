@@ -924,10 +924,10 @@
   "result": "3 findings, fix task fix-fix-fix-sqlite-answer-order-1-1-1"
  },
  "fix-fix-fix-sqlite-answer-order-1-1-1": {
-  "status": "running",
+  "status": "done",
   "commit": "1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288",
-  "agent": 3332,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings"
  }
 }
