@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:58:35+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:58:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 285 done, 0 failed, 3 deferred, 3 running, 0 todo, of 291.
+Tasks: 286 done, 0 failed, 3 deferred, 2 running, 0 todo, of 291.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 58 of 63 done
+- Phase 5: 59 of 63 done
 
 ## Next
 
 Ready: none.
-Running: env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1), fix-sqlite-answer-order-1 (agent 3324, slot 3).
+Running: env-watch-compare (agent 3317, slot 2), fix-sqlite-answer-order-1 (agent 3324, slot 3).
 
 ## For David
 
@@ -996,6 +996,7 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 | fix-d1-patch-4-1 | 2026-12-05T13:15 | 1 | 77a931ebf |
 | fix-d4-pi-images-diff-1 | 2026-12-05T13:32 | 1 | f99fcaf4a |
 | fix-d1-patch-5-1 | 2026-12-05T13:48 | 1 | d1148f55f |
+| fix-d9-copy-mappings-1 | 2026-12-05T15:58 | 1 | 49f7f8487 |
 
 ## Failed and deferred
 
@@ -1007,8 +1008,6 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 
 ## Last events
 
-- 2026-12-05T15:01:19+01:00 started task=fix-fix-durable-env-node-tests-2-1, agent=3316
-- 2026-12-05T15:01:19+01:00 started task=env-watch-compare, agent=3317
 - 2026-12-05T15:01:19+01:00 started task=sqlite-answer-order, agent=3318
 - 2026-12-05T15:01:19+01:00 started task=audit:d1-final-check, agent=3319
 - 2026-12-05T15:03:51+01:00 audit-done task=d1-final-check, findings=0, fix=
@@ -1037,3 +1036,5 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 - 2026-12-05T15:57:35+01:00 finished task=audit:sqlite-answer-order, state=done, outcome=AUDITED
 - 2026-12-05T15:57:35+01:00 claim task=fix-sqlite-answer-order-1, slot=3, attempt=1
 - 2026-12-05T15:58:35+01:00 started task=fix-sqlite-answer-order-1, agent=3324
+- 2026-12-05T15:58:47+01:00 done task=fix-d9-copy-mappings-1, commit=49f7f848769dda8e44445e55d65c9d066492aec1
+- 2026-12-05T15:58:47+01:00 finished task=fix-d9-copy-mappings-1, state=done, outcome=DONE

@@ -2218,3 +2218,5 @@
 {"time": "2026-12-05T15:57:35+01:00", "event": "finished", "task": "audit:sqlite-answer-order", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T15:57:35+01:00", "event": "claim", "task": "fix-sqlite-answer-order-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-05T15:58:35+01:00", "event": "started", "task": "fix-sqlite-answer-order-1", "agent": 3324}
+{"time": "2026-12-05T15:58:47+01:00", "event": "done", "task": "fix-d9-copy-mappings-1", "commit": "49f7f848769dda8e44445e55d65c9d066492aec1", "tests": ["(fix task, no upstream test file of its own): workspace score after landing is 3190 of 3410 upstream cases passing (3275 ported, 135 skipped, 85 ignored, 71 patched)", "scenarios: 144/144 checks (main: 144/144); differential: 294 of 294"]}
+{"time": "2026-12-05T15:58:47+01:00", "event": "finished", "task": "fix-d9-copy-mappings-1", "state": "done", "outcome": "DONE"}
