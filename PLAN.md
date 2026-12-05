@@ -424,7 +424,7 @@ Commits touching each package (`evidence/activity.txt`, no merges):
 
 So the sync process follows commits on main, not PRs.
 
-Superseded on 2026-12-04 (docs/decisions-for-david.md, D2): the port follows the upstream release the app runs (v1.8.0 now), not main. Each move to a new release is one sync task; the daily process below applies only if David turns following main back on.
+Superseded on 2026-12-05 (docs/decisions-for-david.md, D2): the port follows the upstream release the app runs (v1.8.0 now), not main. Each move to a new release is one sync task; the daily process below applies only if David turns following main back on.
 
 ### Process
 
