@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:01:22+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:01:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 275 done, 0 failed, 3 deferred, 2 running, 8 todo, of 288.
+Tasks: 275 done, 0 failed, 3 deferred, 3 running, 7 todo, of 288.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 275 done, 0 failed, 3 deferred, 2 running, 8 todo, of 288.
 
 ## Next
 
-Ready: fix-d4-pi-images-diff-1, d1-patch-6.
-Running: d1-patch-5 (agent 3295, slot 2), fix-d1-patch-4-1 (agent 3297, slot 3).
+Ready: d1-patch-6.
+Running: d1-patch-5 (agent 3295, slot 2), fix-d1-patch-4-1 (agent 3297, slot 3), fix-d4-pi-images-diff-1 (agent 3301, slot 1).
 
 ## For David
 
@@ -690,7 +690,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| sync-v1-8-0 | todo |  |  |
+| sync-v1-8-0 | running |  |  |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
@@ -989,10 +989,6 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 
 ## Last events
 
-- 2026-12-05T12:13:27+01:00 go project=pi-durable-rust
-- 2026-12-05T12:13:27+01:00 claim task=sync-v1-8-0, slot=1, attempt=1
-- 2026-12-05T12:13:27+01:00 claim task=d1-patch-4, slot=2, attempt=1
-- 2026-12-05T12:13:27+01:00 claim task=d4-pi-images-diff, slot=3, attempt=1
 - 2026-12-05T12:13:27+01:00 started task=sync-v1-8-0, agent=3291
 - 2026-12-05T12:13:27+01:00 started task=d1-patch-4, agent=3292
 - 2026-12-05T12:13:27+01:00 started task=d4-pi-images-diff, agent=3293
@@ -1019,3 +1015,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 - 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml.
 - 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed.
 - 2026-12-05T13:01:22+01:00 finished task=sync-v1-8-0, state=done, outcome=DONE
+- 2026-12-05T13:01:22+01:00 claim task=fix-d4-pi-images-diff-1, slot=1, attempt=1
+- 2026-12-05T13:01:22+01:00 audit-claim task=sync-v1-8-0, attempt=1
+- 2026-12-05T13:01:23+01:00 started task=fix-d4-pi-images-diff-1, agent=3301
+- 2026-12-05T13:01:23+01:00 started task=audit:sync-v1-8-0, agent=3302
