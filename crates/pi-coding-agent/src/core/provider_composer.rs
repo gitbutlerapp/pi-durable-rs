@@ -1,11 +1,13 @@
 //! Port of packages/coding-agent/src/core/provider-composer.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - `getApiProvider` comes from packages/ai/src/compat.ts, which sync/paths.toml leaves out of the port. A minimal
-//!   registry of API stream implementations is below ([`register_api_provider`], [`get_api_provider`]).
+//! - `getApiProvider` comes from packages/ai/src/compat.ts, which sync/paths.toml leaves out of the port. Its API
+//!   provider registry is below ([`register_api_provider`], [`get_api_provider`], [`unregister_api_providers`]), and
+//!   sync/paths.toml maps those declarations of compat.ts to this file.
 //! - `OAuthLoginCallbacks` and its prompt types come from packages/ai/src/compat/extension-oauth-types.ts, which
-//!   phase 7 ports. They are defined below until then. `OAuthPrompt.allowEmpty` has no field in pi-ai's text prompt,
-//!   so it is dropped when a prompt is passed on, and an `OAuthSelectOption` becomes an option without description.
+//!   phase 7 ports. They are defined below until then, and sync/paths.toml maps them to this file.
+//!   `OAuthPrompt.allowEmpty` has no field in pi-ai's text prompt, so it is dropped when a prompt is passed on, and an
+//!   `OAuthSelectOption` becomes an option without description.
 //! - A function that throws is one that returns `Err(ProviderComposeError)` with the same message.
 //! - A composed provider's `getModels()` and `getAllModels()` cannot fail in Rust: they return no models where
 //!   upstream throws, which `Models` treats as having no models.
@@ -15,7 +17,6 @@
 //! - `streamSimple` of an extension receives the `StreamOptions` part of the options `stream()` gets; the
 //!   API-specific extra options have no place in `SimpleStreamOptions`.
 
-use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 use futures::FutureExt;
@@ -32,9 +33,9 @@ use pi_ai::types::{
     AnyModel, Api, AssistantMessageEventStream, BaseModel, ChatModelType, ClassifierModelType,
     ImageModelOutput, ImageModelType, JsonObject, Model, ModelCost, ModelInputLimits,
     ModelInputModality, ModelPromptCache, ModelType, ProviderClassifier, ProviderEnv,
-    ProviderError, ProviderHeaders, ProviderImages, ProviderStreamOptions, ProviderStreams,
-    SamplingParams, SamplingParamsByThinkingLevel, SimpleStreamOptions, StreamFunction,
-    ThinkingLevelMap, TranscriptContext,
+    ProviderError, ProviderHeaders, ProviderImages, ProviderStreamOptions, SamplingParams,
+    SamplingParamsByThinkingLevel, SimpleStreamOptions, StreamFunction, ThinkingLevelMap,
+    TranscriptContext,
 };
 use pi_ai::utils::event_stream::{LazySource, lazy_stream};
 use pi_ai::utils::model_operations::{classifier_error_result, image_error_result, is_model_type};
@@ -59,23 +60,106 @@ fn compose_error(message: impl Into<String>) -> ProviderComposeError {
     ProviderComposeError(message.into())
 }
 
-// Local version of packages/ai/src/compat.ts `getApiProvider` (phase 7).
-static API_PROVIDERS: LazyLock<RwLock<HashMap<String, ProviderStreams>>> =
-    LazyLock::new(|| RwLock::new(HashMap::new()));
+// From packages/ai/src/compat.ts (out of the port, the legacy global API): its API provider registry, which
+// `getApiProvider` reads. sync/paths.toml maps these declarations to this file, so the sync follows upstream's changes
+// to them.
 
-/// Register the stream implementation of an API, for providers that do not implement it themselves.
-pub fn register_api_provider(api: &str, streams: ProviderStreams) {
-    API_PROVIDERS.write().insert(api.to_owned(), streams);
+/// `ApiStreamFunction` and `ApiStreamSimpleFunction` of compat.ts: a stream function that throws
+/// (`Err`) on a model of another API.
+pub type ApiStreamFunction<TOptions> = Arc<
+    dyn Fn(
+            &Model,
+            &TranscriptContext,
+            Option<TOptions>,
+        ) -> Result<AssistantMessageEventStream, ProviderComposeError>
+        + Send
+        + Sync,
+>;
+
+/// `ApiProvider` of compat.ts: the stream implementation of an API.
+#[derive(Clone)]
+pub struct ApiProvider {
+    pub api: Api,
+    pub stream: StreamFunction<ProviderStreamOptions>,
+    pub stream_simple: StreamFunction<SimpleStreamOptions>,
 }
 
-/// Remove the stream implementation of an API.
-pub fn unregister_api_provider(api: &str) {
-    API_PROVIDERS.write().remove(api);
+/// `ApiProviderInternal` of compat.ts: a registered API provider, whose functions check the model's API.
+#[derive(Clone)]
+pub struct ApiProviderInternal {
+    pub api: Api,
+    pub stream: ApiStreamFunction<ProviderStreamOptions>,
+    pub stream_simple: ApiStreamFunction<SimpleStreamOptions>,
 }
 
-/// The stream implementation registered for an API.
-pub fn get_api_provider(api: &str) -> Option<ProviderStreams> {
-    API_PROVIDERS.read().get(api).cloned()
+struct RegisteredApiProvider {
+    provider: ApiProviderInternal,
+    source_id: Option<String>,
+}
+
+/// `apiProviderRegistry`: a `Map`, so an `IndexMap` that keeps the order of first registration.
+static API_PROVIDER_REGISTRY: LazyLock<RwLock<IndexMap<String, RegisteredApiProvider>>> =
+    LazyLock::new(|| RwLock::new(IndexMap::new()));
+
+fn wrap_stream<TOptions: 'static>(
+    api: Api,
+    stream: StreamFunction<TOptions>,
+) -> ApiStreamFunction<TOptions> {
+    Arc::new(move |model, context, options| {
+        if model.api != api {
+            return Err(compose_error(format!(
+                "Mismatched api: {} expected {api}",
+                model.api
+            )));
+        }
+        Ok(stream(model, context, options))
+    })
+}
+
+fn wrap_stream_simple(
+    api: Api,
+    stream_simple: StreamFunction<SimpleStreamOptions>,
+) -> ApiStreamFunction<SimpleStreamOptions> {
+    wrap_stream(api, stream_simple)
+}
+
+/// `registerApiProvider` of compat.ts.
+pub fn register_api_provider(provider: ApiProvider, source_id: Option<&str>) {
+    let registered = RegisteredApiProvider {
+        provider: ApiProviderInternal {
+            api: provider.api.clone(),
+            stream: wrap_stream(provider.api.clone(), provider.stream),
+            stream_simple: wrap_stream_simple(provider.api.clone(), provider.stream_simple),
+        },
+        source_id: source_id.map(str::to_owned),
+    };
+    API_PROVIDER_REGISTRY
+        .write()
+        .insert(provider.api, registered);
+}
+
+/// `getApiProvider` of compat.ts.
+pub fn get_api_provider(api: &str) -> Option<ApiProviderInternal> {
+    API_PROVIDER_REGISTRY
+        .read()
+        .get(api)
+        .map(|entry| entry.provider.clone())
+}
+
+/// `getApiProviders` of compat.ts.
+pub fn get_api_providers() -> Vec<ApiProviderInternal> {
+    API_PROVIDER_REGISTRY
+        .read()
+        .values()
+        .map(|entry| entry.provider.clone())
+        .collect()
+}
+
+/// `unregisterApiProviders` of compat.ts: remove every API provider registered with `source_id`.
+pub fn unregister_api_providers(source_id: &str) {
+    API_PROVIDER_REGISTRY
+        .write()
+        .retain(|_, entry| entry.source_id.as_deref() != Some(source_id));
 }
 
 /// Legacy extension OAuth prompt.
@@ -1564,9 +1648,9 @@ fn stream_with(
             };
             Ok(LazySource::from(match request {
                 StreamRequest::Simple(options) => {
-                    (api.stream_simple)(&requested, &context, options)
+                    (api.stream_simple)(&requested, &context, options)?
                 }
-                StreamRequest::Full(options) => (api.stream)(&requested, &context, options),
+                StreamRequest::Full(options) => (api.stream)(&requested, &context, options)?,
             }))
         },
         None,
@@ -2225,5 +2309,97 @@ mod tests {
             message.error_message.as_deref(),
             Some("No API provider registered for api: no-such-api")
         );
+    }
+
+    /// An API provider's stream that ends at once with a message from `model`, whose `responseId` says which of the
+    /// provider's functions ran.
+    fn finished_stream<TOptions: 'static>(response_id: &'static str) -> StreamFunction<TOptions> {
+        Arc::new(
+            move |model: &Model, _context: &TranscriptContext, _options| {
+                let message = pi_ai::types::AssistantMessage {
+                    api: model.api.clone(),
+                    provider: model.provider.clone(),
+                    model: model.id.clone(),
+                    response_id: Some(response_id.to_owned()),
+                    stop_reason: pi_ai::types::StopReason::Stop,
+                    ..pi_ai::types::AssistantMessage::default()
+                };
+                let stream = AssistantMessageEventStream::new();
+                stream.end(Some(message));
+                stream
+            },
+        )
+    }
+
+    fn api_provider(api: &str) -> ApiProvider {
+        ApiProvider {
+            api: api.to_owned(),
+            stream: finished_stream("stream"),
+            stream_simple: finished_stream("streamSimple"),
+        }
+    }
+
+    fn registered_apis() -> Vec<Api> {
+        get_api_providers()
+            .into_iter()
+            .map(|provider| provider.api)
+            .filter(|api| api.starts_with("registry-test-"))
+            .collect()
+    }
+
+    // compat.ts's registry (`registerApiProvider`, `getApiProvider`, `unregisterApiProviders`). The registry is
+    // global, so this one test holds every API name starting with `registry-test-`.
+    #[tokio::test]
+    async fn the_api_provider_registry_follows_compat_ts() {
+        let context =
+            pi_ai::utils::transcript::normalize_context(&pi_ai::types::Context::default());
+
+        register_api_provider(api_provider("registry-test-a"), Some("ext-1"));
+        register_api_provider(api_provider("registry-test-b"), None);
+        register_api_provider(api_provider("registry-test-c"), Some("ext-2"));
+        // Registering an API again replaces its provider and keeps its place, as `Map.set` does.
+        register_api_provider(api_provider("registry-test-a"), Some("ext-1"));
+        assert_eq!(
+            registered_apis(),
+            ["registry-test-a", "registry-test-b", "registry-test-c"]
+        );
+
+        // `wrapStream` and `wrapStreamSimple` throw on a model of another API.
+        let provider = get_api_provider("registry-test-a").unwrap();
+        let other = chat("m", "registry-test-b");
+        let error = (provider.stream)(&other, &context, None).err().unwrap();
+        assert_eq!(
+            error.0,
+            "Mismatched api: registry-test-b expected registry-test-a"
+        );
+        let error = (provider.stream_simple)(&other, &context, None)
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.0,
+            "Mismatched api: registry-test-b expected registry-test-a"
+        );
+        let own = chat("m", "registry-test-a");
+        let message = (provider.stream_simple)(&own, &context, None)
+            .unwrap()
+            .result()
+            .await;
+        assert_eq!(message.response_id.as_deref(), Some("streamSimple"));
+
+        // A composed provider without a base streams a model of a registered API through it.
+        let composed = compose_model_provider("q", None, &ModelConfig::default(), None).unwrap();
+        let message = (composed.stream_simple)(&own, &context, None)
+            .result()
+            .await;
+        assert_eq!(message.response_id.as_deref(), Some("streamSimple"));
+        let message = (composed.stream)(&own, &context, None).result().await;
+        assert_eq!(message.response_id.as_deref(), Some("stream"));
+
+        // `unregisterApiProviders` removes the providers of one source only.
+        unregister_api_providers("ext-1");
+        assert_eq!(registered_apis(), ["registry-test-b", "registry-test-c"]);
+        assert!(get_api_provider("registry-test-a").is_none());
+        unregister_api_providers("ext-2");
+        assert_eq!(registered_apis(), ["registry-test-b"]);
     }
 }

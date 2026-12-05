@@ -2,7 +2,8 @@
 //!
 //! Deviations:
 //! - `getPiUserAgent` comes from packages/coding-agent/src/utils/pi-user-agent.ts, which sync/paths.toml leaves out of
-//!   the port; [`get_pi_user_agent`] below is that function.
+//!   the port; [`get_pi_user_agent`] below is that function. sync/paths.toml maps that function to this file, so the
+//!   sync follows upstream's changes to it.
 //! - A catalog entry is cast to `AnyModel` upstream without a check. Here an entry that is no valid model of its
 //!   type cannot be held in memory and is left out of the models the provider lists. `withRemoteCatalog` still saves
 //!   it, as upstream does.

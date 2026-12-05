@@ -20,3 +20,7 @@ tempfile = { workspace = true }
 [[test]]
 name = "case_map"
 path = "tests/case_map.rs"
+
+[[test]]
+name = "sync_status"
+path = "tests/sync_status.rs"

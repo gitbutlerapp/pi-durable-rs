@@ -207,18 +207,19 @@ pub fn find_latest_response(messages: &[Message]) -> Option<&AssistantMessage> {
     })
 }
 
-/// The session entries this file reads (`SessionEntry` of session-manager.ts).
+/// The session entries this file reads (`SessionEntry` of session-manager.ts, which sync/paths.toml maps to this
+/// file).
 #[derive(Clone, Debug, PartialEq)]
 #[allow(
     clippy::large_enum_variant,
     reason = "entries hold their message by value as upstream does"
 )]
 pub enum SessionEntry {
-    /// `{ type: "model_change", provider, modelId }`.
+    /// `ModelChangeEntry`: `{ type: "model_change", provider, modelId }`.
     ModelChange { provider: String, model_id: String },
-    /// `{ type: "message", message }`.
+    /// `SessionMessageEntry`: `{ type: "message", message }`.
     Message { message: Message },
-    /// `{ type: "custom", customType, data }`.
+    /// `CustomEntry`: `{ type: "custom", customType, data }`.
     Custom {
         custom_type: String,
         data: Option<Value>,

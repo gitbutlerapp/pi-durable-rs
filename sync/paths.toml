@@ -2826,6 +2826,115 @@ upstream = "packages/mcp/test/loopback.test.ts"
 rust = "crates/pi-mcp/tests/upstream/loopback.rs"
 task = "mcp-oauth-2"
 
+# Copies of upstream code in files of other tasks (docs/decisions-for-david.md, D9). Each row covers only the
+# declarations in `functions`; the file's [[rule]] below (out or later) still classifies the rest of it. When a later
+# task ports the whole file, its row replaces this one and the copy goes.
+
+[[file]]
+upstream = "packages/ai/src/api/github-copilot-headers.ts"
+rust = "crates/pi-ai/src/api/anthropic_messages.rs"
+task = "d9-copy-mappings"
+functions = ["inferCopilotInitiator", "hasCopilotVisionInput", "buildCopilotDynamicHeaders"]
+part = "the Copilot headers Anthropic Messages sends, at the end of anthropic_messages.rs; the file is phase 7"
+
+[[file]]
+upstream = "packages/ai/src/compat/extension-oauth-types.ts"
+rust = "crates/pi-coding-agent/src/core/provider_composer.rs"
+task = "d9-copy-mappings"
+functions = ["OAuthPrompt", "OAuthAuthInfo", "OAuthDeviceCodeInfo", "OAuthSelectOption", "OAuthSelectPrompt", "OAuthLoginCallbacks"]
+part = "the legacy extension OAuth types provider-composer.ts uses; the file is phase 7"
+
+[[file]]
+upstream = "packages/ai/src/compat.ts"
+rust = "crates/pi-coding-agent/src/core/provider_composer.rs"
+task = "d9-copy-mappings"
+functions = ["ApiStreamFunction", "ApiStreamSimpleFunction", "ApiProvider", "ApiProviderInternal", "RegisteredApiProvider", "apiProviderRegistry", "wrapStream", "wrapStreamSimple", "registerApiProvider", "getApiProvider", "getApiProviders", "unregisterApiProviders"]
+part = "the API provider registry provider-composer.ts reads with getApiProvider; the rest of the file is out (legacy global API)"
+
+[[file]]
+upstream = "packages/ai/src/providers/openrouter-api.ts"
+rust = "crates/pi-ai/tests/upstream/model_cost_tiers.rs"
+task = "d9-copy-mappings"
+functions = ["perMillion", "openRouterCost"]
+part = "the OpenRouter cost conversion model-cost-tiers.test.ts checks; the file is phase 7"
+
+[[file]]
+upstream = "packages/ai/catalog/sources/openrouter.ts"
+rust = "crates/pi-ai/tests/upstream/model_cost_tiers.rs"
+task = "d9-copy-mappings"
+functions = ["buildOpenRouterCatalog"]
+part = "the tool-capable chat models and their cost, which model-cost-tiers.test.ts reads; the rest is out (catalog generator)"
+
+[[file]]
+upstream = "packages/ai/catalog/sources/vercel-ai-gateway.ts"
+rust = "crates/pi-ai/tests/upstream/model_cost_tiers.rs"
+task = "d9-copy-mappings"
+functions = ["RATE_FIELDS", "perMillion", "getAiGatewayCost"]
+part = "the AI Gateway cost conversion model-cost-tiers.test.ts checks; the rest is out (catalog generator)"
+
+[[file]]
+upstream = "packages/coding-agent/src/utils/json.ts"
+rust = "crates/pi-coding-agent/src/core/model_config.rs"
+task = "d9-copy-mappings"
+functions = ["stripJsonComments"]
+part = "stripJsonComments, which model-config.ts calls; the rest is out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/coding-agent/src/utils/pi-user-agent.ts"
+rust = "crates/pi-coding-agent/src/core/remote_catalog_provider.rs"
+task = "d9-copy-mappings"
+functions = ["getPiUserAgent"]
+part = "getPiUserAgent, which remote-catalog-provider.ts calls; the rest is out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/coding-agent/src/core/session-manager.ts"
+rust = "crates/pi-coding-agent/src/core/virtual_models.rs"
+task = "d9-copy-mappings"
+functions = ["SessionEntry", "SessionMessageEntry", "ModelChangeEntry", "CustomEntry"]
+part = "the session entries virtual-models.ts reads; the rest is out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/coding-agent/src/core/session-manager.ts"
+rust = "crates/pi-coding-agent/tests/upstream/virtual_models.rs"
+task = "d9-copy-mappings"
+functions = ["SessionManager.inMemory", "SessionManager.appendMessage", "SessionManager.appendThinkingLevelChange", "SessionManager.appendModelChange", "SessionManager.appendCustomEntry", "SessionManager.getLeafId", "SessionManager.getBranch", "SessionManager.buildSessionContext"]
+part = "the session manager the virtual-models.test.ts stand-in models; the rest is out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/coding-agent/src/core/sdk.ts"
+rust = "crates/pi-coding-agent/tests/upstream/virtual_models.rs"
+task = "d9-copy-mappings"
+functions = ["createAgentSession"]
+part = "the model and thinking level restore the virtual-models.test.ts stand-in models; the rest is out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/coding-agent/src/core/agent-session.ts"
+rust = "crates/pi-coding-agent/tests/upstream/virtual_models.rs"
+task = "d9-copy-mappings"
+functions = ["AgentSession._recordModelSelection", "AgentSession._installAgentRequestProjection", "AgentSession.model", "AgentSession.routedModel", "AgentSession.messages", "AgentSession.prompt", "AgentSession.setModel"]
+part = "the model selection the virtual-models.test.ts stand-in models; navigateTree (the stand-in only moves the leaf) and the rest are out (rest of the coding agent)"
+
+[[file]]
+upstream = "packages/chord/src/registries/registry.ts"
+rust = "crates/pi-durable/src/harness/registry_reader.rs"
+task = "d9-copy-mappings"
+functions = ["RegistryValue"]
+part = "the part of a Chord registry value registry-reader.ts uses; the rest is out (Chord module durable doesn't use)"
+
+[[file]]
+upstream = "packages/chord/src/state/native-source.ts"
+rust = "crates/pi-durable/src/harness/registry_reader.rs"
+task = "d9-copy-mappings"
+functions = ["NativeObserver", "NativeObservation"]
+part = "the observer shape registry-reader.ts uses; the rest is out (Chord module durable doesn't use)"
+
+[[file]]
+upstream = "packages/chord/src/host/ctx.ts"
+rust = "crates/chord/tests/upstream/context/abort_origin.rs"
+task = "d9-copy-mappings"
+functions = ["withLinkedAbortSignal"]
+part = "withLinkedAbortSignal, which abort-origin.test.ts calls; the rest is out (Chord's host)"
+
 [[rule]]
 match = "^(apps/|packages/(tui|agent|env|evals)/)"
 class = "out"

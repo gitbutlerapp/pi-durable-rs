@@ -199,49 +199,62 @@ Options:
 Recommendation: a, because the app's pi always writes complete entries and upstream's behaviour here never refreshes
 the token.
 
-## D9. Copies of upstream code that no task owns
+## D9. Copies of upstream code that no task owns (done: b)
 
 From: chord-context-json, durable-harness-skeleton, ai-anthropic-src, ca-model-runtime-src, ai-models-tests,
 ca-model-runtime-tests-2.
 
+Done on 2026-12-04 by d9-copy-mappings, with the default answer b. `sync/paths.toml` has a partial row for each copy
+(15 rows, after the other [[file]] rows): a [[file]] row whose `functions` names the copied declarations, such as
+`stripJsonComments` of coding-agent utils/json.ts in pi-coding-agent `model_config.rs`. The file's [[rule]] still
+classifies the rest of it. `scripts/upstream.sh status` (scripts/sync-status.py) lists the upstream commits after the
+pin with their changed paths and marks a commit to port when its diff touches a copied declaration, and skips it when
+it changes only the rest of an "out" file. `scripts/upstream.sh copies` checks that every listed declaration exists
+upstream at the commit its crate follows and that its Rust file names it; `cargo test -p port-check` runs both the
+check and a self-test of the classification.
+
 Where a task needed an upstream file that no task ports, it wrote the minimum into its own files with a comment naming
-the source. The source file's class in `sync/paths.toml` decides what happens to each copy.
+the source. The copies on main, with the class of their source file:
 
 Class "later" (phase 7 ports the file, and the copy goes then):
-- source: `isOpenRouterModel` and `applyOpenRouterReportedCost` (ai utils/openrouter-cost.ts), `hasCopilotVisionInput`
-  and `buildCopilotDynamicHeaders` (ai api/github-copilot-headers.ts) in pi-ai `api/anthropic_messages.rs`; the
-  extension OAuth types (ai compat/extension-oauth-types.ts) in pi-coding-agent `provider_composer.rs`.
-- tests: `openRouterCost` (ai providers/openrouter-api.ts) in pi-ai `model_cost_tiers.rs`.
+- source: `inferCopilotInitiator`, `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` (ai
+  api/github-copilot-headers.ts) in pi-ai `api/anthropic_messages.rs`; the extension OAuth types (ai
+  compat/extension-oauth-types.ts) in pi-coding-agent `provider_composer.rs`. `isOpenRouterModel` and
+  `applyOpenRouterReportedCost` are no copy any more: fix-verify-skips-providers-1 ported utils/openrouter-cost.ts.
+- tests: `perMillion` and `openRouterCost` (ai providers/openrouter-api.ts) in pi-ai `model_cost_tiers.rs`.
 - not ported: `radiusProvider` (ai providers/radius.ts) and `personalizeOpenRouterCatalog` (ai providers/openrouter.ts),
   so a models.json provider with `oauth: "radius"` keeps the provider models.json defines, and every builtin provider
-  gets the pi.dev catalog overlay.
+  gets the pi.dev catalog overlay. These are gaps, not copies, so they have no row.
 
 Class "out" (never ported, PLAN.md section 11 decision 9, so the copy stays for good unless David widens the scope):
 - source: `stripJsonComments` (coding-agent utils/json.ts) in `model_config.rs`; `getPiUserAgent` (coding-agent
-  utils/pi-user-agent.ts) in `remote_catalog_provider.rs`; `getApiProvider` (ai compat.ts) in `provider_composer.rs`;
-  `SessionEntry` (coding-agent session-manager.ts) in `virtual_models.rs`; Chord's `RegistryValue` and native source
-  observer (chord registries/registry.ts, state/native-source.ts) in pi-durable `harness/registry_reader.rs`.
+  utils/pi-user-agent.ts) in `remote_catalog_provider.rs`; the API provider registry of ai compat.ts
+  (`registerApiProvider`, `getApiProvider`, `unregisterApiProviders` and what they use) in `provider_composer.rs`;
+  `SessionEntry` and the three entry types it reads (coding-agent session-manager.ts) in `virtual_models.rs`; Chord's
+  `RegistryValue` and native source observer (chord registries/registry.ts, state/native-source.ts) in pi-durable
+  `harness/registry_reader.rs`.
 - tests: `withLinkedAbortSignal` (chord host/ctx.ts) in chord `context/abort_origin.rs`; `buildOpenRouterCatalog` and
-  `getAiGatewayCost` (ai catalog/sources/, the catalog generator) in pi-ai `model_cost_tiers.rs`; `SessionManager`,
+  `getAiGatewayCost` (ai catalog/sources/, the catalog generator) in pi-ai `model_cost_tiers.rs`; the `SessionManager`,
   `createAgentSession` and `AgentSession` stand-ins (coding-agent session-manager.ts, sdk.ts, agent-session.ts) in
-  pi-coding-agent `virtual_models.rs`.
+  pi-coding-agent `virtual_models.rs`, mapped by the methods they model. `AgentSession.navigateTree` (194 lines) is
+  left out: the stand-in only moves the leaf.
 - tests without a copy: `ModelRegistry` (coding-agent model-registry.ts). `model_runtime_modify_models_compat.rs` and
   `model_runtime_test_utils.rs` call the `ModelRuntime` methods that `ModelRegistry` forwards to. The app calls
   `ModelRuntime`, not `ModelRegistry` (PLAN.md section 2).
 
-Example: upstream changes `stripJsonComments` in `utils/json.ts`. `sync/paths.toml` maps that file to no Rust path, so
-the sync skips the commit and the copy in `model_config.rs` keeps the old code for good.
+Each copy was checked against upstream at the pin. One differed: provider_composer.rs had a minimal registry
+(`register_api_provider(api, streams)`, no source id, no check of the model's API). It is now compat.ts's registry,
+with `wrapStream`'s "Mismatched api" error, `getApiProviders` and `unregisterApiProviders(sourceId)`, and a test.
 
-Options:
-- a. Keep the copies as they are. Work: none. Phase 7 replaces the "later" copies. Risk: the sync skips upstream
-  changes to the "out" copies for good, and to the "later" copies until phase 7.
+Example: upstream changes `stripJsonComments` in `utils/json.ts`. `scripts/upstream.sh status` marks the commit
+"port" with "copied: stripJsonComments -> crates/pi-coding-agent/src/core/model_config.rs", so the sync ports the
+change to the copy. A commit that only adds another function to `utils/json.ts` is skipped.
+
+Options (for the record):
+- a. Keep the copies as they are. The sync would skip upstream changes to the "out" copies for good, and to the
+  "later" copies until phase 7.
 - b. List each copy in `sync/paths.toml` as a partial mapping to its Rust file, so the sync ports upstream changes to
-  the copied functions. Work: small. For an "out" file the mapping covers only the copied functions, and the rest of
-  the file stays out.
-
-Porting the "out" files whole would widen the scope that decision 9 sets, so it is not an option here.
-
-Recommendation: b, because for the "out" copies it is the only way they follow upstream, at little cost.
+  the copied functions. Chosen.
 
 ## D10. Anthropic features that need the SDK
 

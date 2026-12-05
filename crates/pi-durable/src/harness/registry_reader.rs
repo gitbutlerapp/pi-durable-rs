@@ -5,7 +5,8 @@
 //!
 //! Deviations from upstream: Chord registries (packages/chord/src/registries/registry.ts) and native sources
 //! (packages/chord/src/state/native-source.ts) are not ported, and no task ports them. [`RegistryValue`],
-//! [`NativeObserver`] and [`NativeObservation`] declare the part of them this reader uses.
+//! [`NativeObserver`] and [`NativeObservation`] declare the part of them this reader uses. sync/paths.toml maps those
+//! three declarations to this file, so the sync follows upstream's changes to them.
 
 use std::sync::Arc;
 

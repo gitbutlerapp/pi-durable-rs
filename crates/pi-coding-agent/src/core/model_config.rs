@@ -8,7 +8,8 @@
 //!   (`pi_schema::typebox_errors`) instead of `typebox/compile`, so the errors and their messages are TypeBox's. The
 //!   static types (`Static<typeof ...>`) are serde structs.
 //! - `stripJsonComments` comes from packages/coding-agent/src/utils/json.ts, which sync/paths.toml leaves out of the
-//!   port; [`strip_json_comments`] below is that function.
+//!   port; [`strip_json_comments`] below is that function. sync/paths.toml maps that function to this file, so the
+//!   sync follows upstream's changes to it.
 //! - `deepFreeze(structuredClone(provider))` is an `Arc` of an owned value: nothing can change it.
 //! - A path `normalizePath` cannot convert (a malformed `file:` URL) makes upstream's `load` reject; here it is a
 //!   load error (`Failed to load models.json: ...`).

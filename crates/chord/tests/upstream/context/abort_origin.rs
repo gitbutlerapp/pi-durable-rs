@@ -4,7 +4,8 @@
 //! sources remembers the one that aborted it first, through links of links; it keeps nothing once dropped.
 //!
 //! `withLinkedAbortSignal` comes from packages/chord/src/host/ctx.ts, which is out of scope (Chord's host, PLAN.md
-//! section 2): [`with_linked_abort_signal`] below is the minimum these tests need, ported from it.
+//! section 2): [`with_linked_abort_signal`] below is the minimum these tests need, ported from it. sync/paths.toml
+//! maps that function to this file, so the sync follows upstream's changes to it.
 
 use std::sync::{Arc, Mutex};
 

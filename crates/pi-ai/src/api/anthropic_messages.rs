@@ -2997,7 +2997,8 @@ fn map_stop_reason(
     }
 }
 
-// From packages/ai/src/api/github-copilot-headers.ts (phase 7): the parts this file needs.
+// From packages/ai/src/api/github-copilot-headers.ts (phase 7): the parts this file needs. sync/paths.toml maps
+// `inferCopilotInitiator`, `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` to this file.
 
 // Copilot expects X-Initiator to indicate whether the request is user-initiated
 // or agent-initiated (e.g. follow-up after assistant/tool messages).

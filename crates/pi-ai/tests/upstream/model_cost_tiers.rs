@@ -4,7 +4,8 @@
 //! (packages/ai/catalog/sources/vercel-ai-gateway.ts). sync/paths.toml leaves the catalog generator out, and
 //! `openRouterCost` (packages/ai/src/providers/openrouter-api.ts) comes in phase 7, so the `catalog` module below has
 //! the part of them these tests read: the cost of a chat model in OpenRouter's catalog and the AI Gateway cost. Both
-//! read pricing as the parsed JSON the catalogs send.
+//! read pricing as the parsed JSON the catalogs send. sync/paths.toml maps the declarations they copy to this file, so
+//! the sync follows upstream's changes to them.
 
 use pi_ai::{ModelCost, ModelCostTier};
 use serde_json::{Value, json};
