@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:00:56+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:01:18+01:00; do not edit.
 
 ## Status
 
@@ -985,7 +985,6 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 
 ## Last events
 
-- 2026-12-04T08:56:51+01:00 audit-done task=fix-durable-env-node-tests-2, findings=5, fix=fix-fix-durable-env-node-tests-2-1
 - 2026-12-04T08:56:51+01:00 finished task=audit:fix-durable-env-node-tests-2, state=done, outcome=AUDITED
 - 2026-12-04T09:16:22+01:00 stop agents=7
 - 2026-12-04T09:18:56+01:00 paused text=David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept.
@@ -1015,3 +1014,4 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 - 2026-12-05T12:53:23+01:00 fix-added task=fix-d4-pi-images-diff-1, source=d4-pi-images-diff, findings=3
 - 2026-12-05T12:53:23+01:00 audit-done task=d4-pi-images-diff, findings=3, fix=fix-d4-pi-images-diff-1
 - 2026-12-05T12:53:23+01:00 finished task=audit:d4-pi-images-diff, state=done, outcome=AUDITED
+- 2026-12-05T13:01:18+01:00 decision task=sync-v1-8-0, text=sync-v1-8-0 landed 0943c093; tasks.toml pin set to 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0).

@@ -2138,3 +2138,4 @@
 {"time": "2026-12-05T12:53:23+01:00", "event": "fix-added", "task": "fix-d4-pi-images-diff-1", "source": "d4-pi-images-diff", "findings": 3}
 {"time": "2026-12-05T12:53:23+01:00", "event": "audit-done", "task": "d4-pi-images-diff", "findings": 3, "fix": "fix-d4-pi-images-diff-1"}
 {"time": "2026-12-05T12:53:23+01:00", "event": "finished", "task": "audit:d4-pi-images-diff", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-05T13:01:18+01:00", "event": "decision", "task": "sync-v1-8-0", "text": "sync-v1-8-0 landed 0943c093; tasks.toml pin set to 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0)."}

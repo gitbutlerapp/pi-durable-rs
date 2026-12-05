@@ -2,7 +2,7 @@
 # do not edit by hand except the status fields, which only the supervisor changes, through scripts/tasks.py.
 # Status: todo, running, done, failed, deferred. RUNBOOK.md explains every field.
 
-pin = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pin = "867444aa64f64a5dd69efe74a620530fa5fd37ea"
 slots = 3
 
 [[task]]
