@@ -2172,3 +2172,5 @@
 {"time": "2026-12-05T13:53:37+01:00", "event": "audit-claim", "task": "d1-patch-6", "attempt": 1}
 {"time": "2026-12-05T13:53:38+01:00", "event": "started", "task": "d1-patch-2", "agent": 3310}
 {"time": "2026-12-05T13:53:38+01:00", "event": "started", "task": "audit:d1-patch-6", "agent": 3311}
+{"time": "2026-12-05T13:55:27+01:00", "event": "audit-done", "task": "d1-patch-6", "findings": 0, "fix": ""}
+{"time": "2026-12-05T13:55:27+01:00", "event": "finished", "task": "audit:d1-patch-6", "state": "done", "outcome": "AUDITED"}

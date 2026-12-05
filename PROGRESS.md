@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:53:52+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:55:27+01:00; do not edit.
 
 ## Status
 
@@ -590,7 +590,7 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-5 | done | 1 findings, fix task fix-d1-patch-5-1 | .port/audits/d1-patch-5.md |
-| d1-patch-6 | running |  |  |
+| d1-patch-6 | done | 0 findings | .port/audits/d1-patch-6.md |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
@@ -996,8 +996,6 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 
 ## Last events
 
-- 2026-12-05T13:01:22+01:00 finished task=sync-v1-8-0, state=done, outcome=DONE
-- 2026-12-05T13:01:22+01:00 claim task=fix-d4-pi-images-diff-1, slot=1, attempt=1
 - 2026-12-05T13:01:22+01:00 audit-claim task=sync-v1-8-0, attempt=1
 - 2026-12-05T13:01:23+01:00 started task=fix-d4-pi-images-diff-1, agent=3301
 - 2026-12-05T13:01:23+01:00 started task=audit:sync-v1-8-0, agent=3302
@@ -1026,3 +1024,5 @@ After d1-patch-6 at 2026-12-05T13:53:25+01:00:
 - 2026-12-05T13:53:37+01:00 audit-claim task=d1-patch-6, attempt=1
 - 2026-12-05T13:53:38+01:00 started task=d1-patch-2, agent=3310
 - 2026-12-05T13:53:38+01:00 started task=audit:d1-patch-6, agent=3311
+- 2026-12-05T13:55:27+01:00 audit-done task=d1-patch-6, findings=0, fix=
+- 2026-12-05T13:55:27+01:00 finished task=audit:d1-patch-6, state=done, outcome=AUDITED
