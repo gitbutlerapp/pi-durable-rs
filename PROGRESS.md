@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T18:56:51+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T18:56:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T17:51:05+01:00.
 
-Tasks: 290 done, 0 failed, 3 deferred, 0 running, 1 todo, of 294.
+Tasks: 290 done, 0 failed, 3 deferred, 1 running, 0 todo, of 294.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 290 done, 0 failed, 3 deferred, 0 running, 1 todo, of 294.
 
 ## Next
 
-Ready: fix-fix-fix-sqlite-answer-order-1-1-1.
+Ready: none.
+Running: fix-fix-fix-sqlite-answer-order-1-1-1 (agent 3330, slot 1).
 
 ## For David
 
@@ -1016,8 +1017,6 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 
 ## Last events
 
-- 2026-12-05T16:33:09+01:00 started task=audit:env-watch-compare, agent=3325
-- 2026-12-05T16:34:46+01:00 for-david task=env-watch-compare, item=audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition.
 - 2026-12-05T16:34:46+01:00 fix-added task=fix-env-watch-compare-1, source=env-watch-compare, findings=5
 - 2026-12-05T16:34:46+01:00 audit-done task=env-watch-compare, findings=6, fix=fix-env-watch-compare-1
 - 2026-12-05T16:34:46+01:00 finished task=audit:env-watch-compare, state=done, outcome=AUDITED
@@ -1046,3 +1045,5 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 - 2026-12-05T18:56:51+01:00 fix-added task=fix-fix-fix-sqlite-answer-order-1-1-1, source=fix-fix-sqlite-answer-order-1-1, findings=3
 - 2026-12-05T18:56:51+01:00 audit-done task=fix-fix-sqlite-answer-order-1-1, findings=3, fix=fix-fix-fix-sqlite-answer-order-1-1-1
 - 2026-12-05T18:56:51+01:00 finished task=audit:fix-fix-sqlite-answer-order-1-1, state=done, outcome=AUDITED
+- 2026-12-05T18:56:51+01:00 claim task=fix-fix-fix-sqlite-answer-order-1-1-1, slot=1, attempt=1
+- 2026-12-05T18:56:52+01:00 started task=fix-fix-fix-sqlite-answer-order-1-1-1, agent=3330
