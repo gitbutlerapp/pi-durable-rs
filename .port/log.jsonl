@@ -2236,3 +2236,4 @@
 {"time": "2026-12-05T17:50:45+01:00", "event": "done", "task": "fix-sqlite-answer-order-1", "commit": "5003150e7d1fa5afb8befeabc55d77ea3a0881ae", "tests": ["(fix task has none)", "scenarios: 144/144 checks (main: 144/144); pi_durable_diff: 130 of 130 differential, pi_durable_compat: 82 of 82 differential"]}
 {"time": "2026-12-05T17:50:45+01:00", "event": "finished", "task": "fix-sqlite-answer-order-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T17:50:46+01:00", "event": "all-done"}
+{"time": "2026-12-05T17:50:58+01:00", "event": "decision", "task": "fix-sqlite-answer-order-1", "text": "Audited although a fix task: it rebuilt SessionImpl::enqueue and changed the resume points across the session, scheduler and tool paths."}
