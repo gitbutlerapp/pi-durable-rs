@@ -13,3 +13,6 @@ traps.
 
 `crates/pi-durable/src/images/pi_images/processor.rs` embeds it and runs it under wasmtime, one instance per job. A
 `@earendil-works/pi-images` bump upstream replaces this file and this note together.
+
+`crates/pi-durable/tests/diff/pi_images.rs` checks that this file equals the oracle build's installed copy, and that
+the port prepares the images of `fixtures/images/` to the bytes Node's `createNodePiImages()` gives.

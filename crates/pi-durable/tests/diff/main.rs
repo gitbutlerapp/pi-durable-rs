@@ -12,3 +12,4 @@ pub use scenarios::{
 
 mod codemode_journal;
 mod crash;
+mod pi_images;

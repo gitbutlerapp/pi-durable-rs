@@ -781,6 +781,9 @@ async fn a_session_whose_opener_keeps_its_current_thread_runtime_idle_goes_on() 
     entered.wait().await;
     let second = tagged(&session, ids[1], "second".to_owned(), &line, None);
     let third = tagged(&session, ids[2], "third".to_owned(), &line, None);
+    // Both callbacks ran, so both commits wait for the held call: released earlier, the core may send the second
+    // before the third's callback ran, in a call of its own, as it did on a loaded machine.
+    eventually(|| line.lock().len() == 3).await;
     release.open();
     settles("the held commit", first).await.unwrap();
     settles("the first part", second).await.unwrap();

@@ -7,6 +7,9 @@
 //! - `INLINE_IMAGE_TYPES` is a slice; `toBase64` and `fromBase64` use the `base64` crate. `fromBase64` decodes like
 //!   `atob` (ASCII whitespace ignored, padding optional, trailing bits ignored) and returns [`InvalidCharacterError`]
 //!   where `atob` throws.
+//! - `PreparedImage` declares `converted_from` before `resized`, where the type declares them the other way round: the
+//!   object `encodeToFit` builds (`{ ...encoded, ...converted, ...resized }`) has them in this order, so
+//!   `JSON.stringify` of a prepared image, which the agent app writes, gives the same text.
 
 use async_trait::async_trait;
 use base64::Engine;
@@ -73,12 +76,12 @@ pub struct Resized {
 pub struct PreparedImage {
     pub data: String,
     pub mime_type: String,
-    /// Set when the image was resized: its size before and after, for the model to map coordinates back.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resized: Option<Resized>,
     /// The original format, set when it differs from `mimeType`: BMP becomes PNG, a large PNG may become JPEG.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converted_from: Option<String>,
+    /// Set when the image was resized: its size before and after, for the model to map coordinates back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resized: Option<Resized>,
 }
 
 /// Decodes, orients, resizes, and re-encodes images so the model can take them. `read` uses one when given; without
@@ -164,6 +167,29 @@ pub fn base64_length(byte_length: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prepared_image_serializes_its_keys_in_the_order_encode_to_fit_builds_them() {
+        let image = PreparedImage {
+            data: "AA==".to_owned(),
+            mime_type: "image/png".to_owned(),
+            converted_from: Some("image/bmp".to_owned()),
+            resized: Some(Resized {
+                from: ImageSize {
+                    width: 4,
+                    height: 2,
+                },
+                to: ImageSize {
+                    width: 2,
+                    height: 1,
+                },
+            }),
+        };
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&image).unwrap()),
+            r#"{"data":"AA==","mimeType":"image/png","convertedFrom":"image/bmp","resized":{"from":{"width":4,"height":2},"to":{"width":2,"height":1}}}"#
+        );
+    }
 
     #[test]
     fn base64_round_trips_and_decodes_like_atob() {
