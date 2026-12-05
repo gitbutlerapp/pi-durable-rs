@@ -2164,3 +2164,5 @@
 {"time": "2026-12-05T13:37:11+01:00", "event": "finished", "task": "audit:d1-patch-5", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T13:37:12+01:00", "event": "claim", "task": "fix-d1-patch-5-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-05T13:37:13+01:00", "event": "started", "task": "fix-d1-patch-5-1", "agent": 3309}
+{"time": "2026-12-05T13:48:28+01:00", "event": "done", "task": "fix-d1-patch-5-1", "commit": "d1148f55f881b11353381e6658721a5859ea10ef", "tests": ["fix task with no upstream test files of its own; workspace: upstream cases 3190 of 3410 passing (3275 ported, 135 skipped, 85 ignored, 8 patched)", "scenarios: 144/144 checks (main: 144/144); differential 294 of 294"]}
+{"time": "2026-12-05T13:48:28+01:00", "event": "finished", "task": "fix-d1-patch-5-1", "state": "done", "outcome": "DONE"}

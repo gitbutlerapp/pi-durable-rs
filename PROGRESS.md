@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:37:24+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:48:28+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 278 done, 0 failed, 3 deferred, 2 running, 6 todo, of 289.
+Tasks: 279 done, 0 failed, 3 deferred, 1 running, 6 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 52 of 61 done
+- Phase 5: 53 of 61 done
 
 ## Next
 
 Ready: none.
-Running: d1-patch-6 (agent 3305, slot 3), fix-d1-patch-5-1 (agent 3309, slot 1).
+Running: d1-patch-6 (agent 3305, slot 3).
 
 ## For David
 
@@ -142,7 +142,7 @@ Decided:
 
 ## Score
 
-After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
+After fix-d1-patch-5-1 at 2026-12-05T13:48:14+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -154,7 +154,7 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 6 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 7 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -982,6 +982,7 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
 | fix-d1-patch-4-1 | 2026-12-05T13:15 | 1 | 77a931ebf |
 | fix-d4-pi-images-diff-1 | 2026-12-05T13:32 | 1 | f99fcaf4a |
+| fix-d1-patch-5-1 | 2026-12-05T13:48 | 1 | d1148f55f |
 
 ## Failed and deferred
 
@@ -993,8 +994,6 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 
 ## Last events
 
-- 2026-12-05T12:51:08+01:00 started task=audit:d4-pi-images-diff, agent=3298
-- 2026-12-05T12:53:23+01:00 fix-added task=fix-d4-pi-images-diff-1, source=d4-pi-images-diff, findings=3
 - 2026-12-05T12:53:23+01:00 audit-done task=d4-pi-images-diff, findings=3, fix=fix-d4-pi-images-diff-1
 - 2026-12-05T12:53:23+01:00 finished task=audit:d4-pi-images-diff, state=done, outcome=AUDITED
 - 2026-12-05T13:01:18+01:00 decision task=sync-v1-8-0, text=sync-v1-8-0 landed 0943c093; tasks.toml pin set to 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0).
@@ -1023,3 +1022,5 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 - 2026-12-05T13:37:11+01:00 finished task=audit:d1-patch-5, state=done, outcome=AUDITED
 - 2026-12-05T13:37:12+01:00 claim task=fix-d1-patch-5-1, slot=1, attempt=1
 - 2026-12-05T13:37:13+01:00 started task=fix-d1-patch-5-1, agent=3309
+- 2026-12-05T13:48:28+01:00 done task=fix-d1-patch-5-1, commit=d1148f55f881b11353381e6658721a5859ea10ef
+- 2026-12-05T13:48:28+01:00 finished task=fix-d1-patch-5-1, state=done, outcome=DONE
