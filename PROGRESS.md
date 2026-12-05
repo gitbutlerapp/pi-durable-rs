@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:01:18+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:01:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 274 done, 0 failed, 3 deferred, 3 running, 8 todo, of 288.
+Tasks: 275 done, 0 failed, 3 deferred, 2 running, 8 todo, of 288.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 48 of 60 done
+- Phase 5: 49 of 60 done
 
 ## Next
 
 Ready: fix-d4-pi-images-diff-1, d1-patch-6.
-Running: d1-patch-5 (agent 3295, slot 2), sync-v1-8-0 (agent 3291, slot 1), fix-d1-patch-4-1 (agent 3297, slot 3).
+Running: d1-patch-5 (agent 3295, slot 2), fix-d1-patch-4-1 (agent 3297, slot 3).
 
 ## For David
 
@@ -114,6 +114,8 @@ Found during the port:
 - 2026-12-04 fix-durable-env-node-tests-2: fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
 - 2026-12-04 fix-durable-env-node-tests-2: audit finding [other] crates/pi-durable/src/env/node_watch.rs:817: upstream switches to polling inside the reconcile (node-watch.ts lines 462-463), so a watch-limit failure during `open` gives mode "polling" and an OVERFLOW before `open` resolves, and in a flush the OVERFLOW comes before that flush's paths. Rust switches later from the native thread's outcome: `open` returns in native mode, and the paths come before the OVERFLOW. Matching upstream means waiting for the native watcher again, which this fix removed, so David has to choose.
 - 2026-12-04 fix-durable-env-node-tests-2: audit finding [other] crates/pi-durable/src/env/node_watch.rs:860-872 (code from before this commit): per my memory of libuv's fsevents.c, Node drops UserDropped and KernelDropped events (its kFSEventsSystem mask) and events outside a handle's path. Rust rescans on every rescan notice and also adds the notice's path to the reported paths. A notice at an ancestor such as "/" passes `in_scope` and reports the first target path even when nothing changed, which Node never does. Matching Node exactly would mean losing changes, so David has to choose.
+- 2026-12-05 sync-v1-8-0: tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml.
+- 2026-12-05 sync-v1-8-0: Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed.
 
 Decided:
 
@@ -688,6 +690,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
+| sync-v1-8-0 | todo |  |  |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
@@ -973,6 +976,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
+| sync-v1-8-0 | 2026-12-05T13:01 | 1 | 0943c0939 |
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
 
 ## Failed and deferred
@@ -985,10 +989,6 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 
 ## Last events
 
-- 2026-12-04T08:56:51+01:00 finished task=audit:fix-durable-env-node-tests-2, state=done, outcome=AUDITED
-- 2026-12-04T09:16:22+01:00 stop agents=7
-- 2026-12-04T09:18:56+01:00 paused text=David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept.
-- 2026-12-05T12:13:22+01:00 decision text=Chat 857220 (David AFK, 2026-12-04 12:30): only three items now. Sync to v1.8.0 (sync-v1-8-0), D1 (d1-patch-4/5/6, d1-patch-2 after the sync, d1-final-check), D4 as a pi-images byte check (d4-pi-images-diff). D3 skipped (d3-live-tests-prep deferred). env-watch-compare, sqlite-answer-order, fix-fix-durable-env-node-tests-2-1 and d9-copy-mappings wait for the three. Slots 3 to keep load down. D2 now: follow the release the app runs.
 - 2026-12-05T12:13:27+01:00 go project=pi-durable-rust
 - 2026-12-05T12:13:27+01:00 claim task=sync-v1-8-0, slot=1, attempt=1
 - 2026-12-05T12:13:27+01:00 claim task=d1-patch-4, slot=2, attempt=1
@@ -1015,3 +1015,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 - 2026-12-05T12:53:23+01:00 audit-done task=d4-pi-images-diff, findings=3, fix=fix-d4-pi-images-diff-1
 - 2026-12-05T12:53:23+01:00 finished task=audit:d4-pi-images-diff, state=done, outcome=AUDITED
 - 2026-12-05T13:01:18+01:00 decision task=sync-v1-8-0, text=sync-v1-8-0 landed 0943c093; tasks.toml pin set to 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0).
+- 2026-12-05T13:01:22+01:00 done task=sync-v1-8-0, commit=0943c093955bb2f4d86784a7ce5296e6a37a799d
+- 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=tasks.toml's `pin` line still says 0b251093e. The supervisor must set it to 867444aa64f64a5dd69efe74a620530fa5fd37ea, because tasks.py preflight compares it with sync/state.toml.
+- 2026-12-05T13:01:22+01:00 for-david task=sync-v1-8-0, item=Tag v1.8.0 on 0943c093 if wanted. Nothing was tagged or pushed.
+- 2026-12-05T13:01:22+01:00 finished task=sync-v1-8-0, state=done, outcome=DONE

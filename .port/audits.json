@@ -852,5 +852,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "3 findings, fix task fix-d4-pi-images-diff-1"
+ },
+ "sync-v1-8-0": {
+  "status": "todo",
+  "commit": "0943c093955bb2f4d86784a7ce5296e6a37a799d",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
