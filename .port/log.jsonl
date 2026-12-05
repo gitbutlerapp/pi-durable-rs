@@ -2114,3 +2114,6 @@
 {"time": "2026-12-04T09:18:56+01:00", "event": "paused", "text": "David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept."}
 {"time": "2026-12-05T12:13:22+01:00", "event": "decision", "text": "Chat 857220 (David AFK, 2026-12-04 12:30): only three items now. Sync to v1.8.0 (sync-v1-8-0), D1 (d1-patch-4/5/6, d1-patch-2 after the sync, d1-final-check), D4 as a pi-images byte check (d4-pi-images-diff). D3 skipped (d3-live-tests-prep deferred). env-watch-compare, sqlite-answer-order, fix-fix-durable-env-node-tests-2-1 and d9-copy-mappings wait for the three. Slots 3 to keep load down. D2 now: follow the release the app runs."}
 {"time": "2026-12-05T12:13:27+01:00", "event": "go", "project": "pi-durable-rust"}
+{"time": "2026-12-05T12:13:27+01:00", "event": "claim", "task": "sync-v1-8-0", "slot": 1, "attempt": 1}
+{"time": "2026-12-05T12:13:27+01:00", "event": "claim", "task": "d1-patch-4", "slot": 2, "attempt": 1}
+{"time": "2026-12-05T12:13:27+01:00", "event": "claim", "task": "d4-pi-images-diff", "slot": 3, "attempt": 1}
