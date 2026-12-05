@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:26:12+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:26:14+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 283 done, 0 failed, 3 deferred, 2 running, 1 todo, of 289.
+Tasks: 283 done, 0 failed, 3 deferred, 3 running, 0 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 283 done, 0 failed, 3 deferred, 2 running, 1 todo, of 289.
 
 ## Next
 
-Ready: d9-copy-mappings.
-Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2).
+Ready: none.
+Running: d9-copy-mappings (agent 3320, slot 1), sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2).
 
 ## For David
 
@@ -1003,8 +1003,6 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 
 ## Last events
 
-- 2026-12-05T13:53:37+01:00 claim task=d1-patch-2, slot=1, attempt=1
-- 2026-12-05T13:53:37+01:00 audit-claim task=d1-patch-6, attempt=1
 - 2026-12-05T13:53:38+01:00 started task=d1-patch-2, agent=3310
 - 2026-12-05T13:53:38+01:00 started task=audit:d1-patch-6, agent=3311
 - 2026-12-05T13:55:27+01:00 audit-done task=d1-patch-6, findings=0, fix=
@@ -1033,3 +1031,5 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 - 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D14 in docs/decisions-for-david.md: whether a failed native watch should switch to polling before `open` returns, as upstream does (needs waiting for fseventsd again). Listed as open, recommendation a (keep).
 - 2026-12-05T15:26:12+01:00 for-david task=fix-fix-durable-env-node-tests-2-1, item=D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep).
 - 2026-12-05T15:26:12+01:00 finished task=fix-fix-durable-env-node-tests-2-1, state=done, outcome=DONE
+- 2026-12-05T15:26:13+01:00 claim task=d9-copy-mappings, slot=1, attempt=2
+- 2026-12-05T15:26:14+01:00 started task=d9-copy-mappings, agent=3320

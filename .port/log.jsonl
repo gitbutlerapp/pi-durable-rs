@@ -2199,3 +2199,4 @@
 {"time": "2026-12-05T15:26:12+01:00", "event": "for-david", "task": "fix-fix-durable-env-node-tests-2-1", "item": "D15 in docs/decisions-for-david.md: whether FSEvents rescan notices should report a target path, which Node's libuv drops. Listed as open, recommendation a (keep)."}
 {"time": "2026-12-05T15:26:12+01:00", "event": "finished", "task": "fix-fix-durable-env-node-tests-2-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T15:26:13+01:00", "event": "claim", "task": "d9-copy-mappings", "slot": 1, "attempt": 2}
+{"time": "2026-12-05T15:26:14+01:00", "event": "started", "task": "d9-copy-mappings", "agent": 3320}
