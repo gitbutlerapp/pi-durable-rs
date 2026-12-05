@@ -7,7 +7,8 @@ the pin and with the port's `create_node_pi_images` and compares the results byt
 same tool versions. All pixels are synthetic (gradients, a dark block, a diagonal line, and for the photo Gaussian
 noise), nothing comes from a camera or a person. The script writes PNG, BMP and the EXIF segments itself with
 Python's standard library and uses these tools for the rest; the checked-in files were made with ImageMagick 7.1.2-36,
-libjpeg-turbo 3.2.1 (`cjpeg`) and libwebp 1.6.0 (`cwebp`, `webpmux`). The tests need none of them.
+libjpeg-turbo 3.2.1 (`cjpeg`) and libwebp 1.6.0 (`cwebp`, `webpmux`), the versions `flake.nix` puts in the dev shell:
+run the script after `. scripts/dev-env.sh`. The tests need none of them.
 
 Sizes are 96x64 unless the name says otherwise.
 

@@ -35,6 +35,11 @@
           # scripts/golden-read.sh takes the read-only backup of the app database.
           pkgs.sqlite
           pkgs.git
+          # fixtures/images/generate.py: ImageMagick 7.1.2-36 (`magick`), libjpeg-turbo 3.2.1 (`cjpeg`) and libwebp 1.6.0
+          # (`cwebp`, `webpmux`), the versions that made the checked-in fixtures.
+          pkgs.imagemagick
+          pkgs.libjpeg_turbo
+          pkgs.libwebp
         ];
         RUST_SRC_PATH = "${toolchain}/lib/rustlib/src/rust/library";
       };

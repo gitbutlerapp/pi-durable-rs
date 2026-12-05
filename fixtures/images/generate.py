@@ -6,7 +6,7 @@ EXIF segments are written here with the standard library. JPEG comes from libjpe
 `cwebp`, GIF, the interlaced PNG and the large photo from ImageMagick's `magick`; README.md names the versions that
 made the checked-in files. The files are checked in, so the tests need none of these tools.
 
-Usage: python3 fixtures/images/generate.py
+Usage: . scripts/dev-env.sh && python3 fixtures/images/generate.py (flake.nix puts the three tools in the dev shell)
 """
 
 import os

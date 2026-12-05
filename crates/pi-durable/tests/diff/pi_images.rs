@@ -1,11 +1,12 @@
 //! The port's pi-images processor against Node's `createNodePiImages()` at the pin, byte for byte.
 //!
-//! Both sides run with their default options, the worker: Node's worker thread, Rust's `spawn_blocking`. Each test
-//! takes one fixture of `fixtures/images/` (README.md there says what each is and how `generate.py` made it) and
-//! prepares it as the agent app's read tool does, `prepare(bytes, detected type, limits)` written with
-//! `JSON.stringify` (`server/src/imageShrinkingChild.ts` in the app), under every set of limits in [`limit_sets`]. A
-//! second call declares the type wrongly, as a caller may. The `fit` tests run `images/fit`'s `fitImages` on the same
-//! fixtures. TypeScript runs through `oracle/adapters/pi-images.mjs`; Rust builds the same JSON text from its results,
+//! Every test runs once per [`Host`]: the default options, the worker (Node's worker thread, Rust's `spawn_blocking`),
+//! and `{ worker: false }`, the agent app's own call (`server/src/imageShrinkingChild.ts`), on the calling thread.
+//! Each test takes one fixture of `fixtures/images/` (README.md there says what each is and how `generate.py` made it)
+//! and prepares it as the app's read tool does, `prepare(bytes, detected type, limits)` written with `JSON.stringify`,
+//! under every set of limits in [`limit_sets`]. A second call declares the type wrongly, as a caller may, and a last
+//! one prepares [`NEXT_IMAGE`] on the same processor, as the app's next image would be after this one, after a trap
+//! too. The `fit` tests run `images/fit`'s `fitImages` on the same fixtures. TypeScript runs through `oracle/adapters/pi-images.mjs`; Rust builds the same JSON text from its results,
 //! so the image bytes, the type, the sizes in `resized`, `convertedFrom`, the notes, the key order and the error text
 //! all compare.
 
@@ -25,6 +26,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const ADAPTER: &str = "./adapters/pi-images.mjs";
+
+/// The image each prepare test prepares last on the same processor, under 48x40 so that it is resized.
+const NEXT_IMAGE: &str = "png-rgb.png";
 
 /// The fixtures run one at a time, Rust's and Node's work alike, to keep the machine's load down.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -221,8 +225,40 @@ fn report(fixture: &str, compared: &[Compared]) {
     );
 }
 
-async fn rust_images() -> Arc<dyn ImageProcessor> {
-    create_node_pi_images(NodePiImagesOptions::default()).await
+/// Where each side prepares images.
+#[derive(Clone, Copy, Debug)]
+enum Host {
+    /// The default options: Node's worker thread, Rust's `spawn_blocking`.
+    Worker,
+    /// `{ worker: false }`, the agent app's call: the calling thread on both sides, with the default idle time.
+    CallingThread,
+}
+
+impl Host {
+    /// The options the adapter passes to `createNodePiImages`.
+    fn node_options(self) -> Value {
+        match self {
+            Host::Worker => json!({}),
+            Host::CallingThread => json!({ "worker": false }),
+        }
+    }
+
+    /// The same options in Rust.
+    fn rust_options(self) -> NodePiImagesOptions {
+        match self {
+            Host::Worker => NodePiImagesOptions::default(),
+            Host::CallingThread => NodePiImagesOptions::CallingThread {
+                idle_ms: None,
+                on_dropped: None,
+            },
+        }
+    }
+}
+
+/// A new Rust processor per test. The adapter keeps one Node processor per set of options for the oracle process, and
+/// the tests run one at a time, so Node's processor has prepared this test's images just before too.
+async fn rust_images(host: Host) -> Arc<dyn ImageProcessor> {
+    create_node_pi_images(host.rust_options()).await
 }
 
 /// The `pi-images.wasm` the port embeds is the file the oracle build installed with `@earendil-works/pi-images`
@@ -244,52 +280,70 @@ fn the_embedded_wasm_is_the_installed_package_s_file() {
     assert_eq!(PI_IMAGES_WASM, &installed[..]);
 }
 
-/// Prepares `name` under every limit set with its detected type, and with a wrong type under the default limits, in
-/// both implementations.
-async fn check_prepare(name: &str) {
+/// Prepares `name` under every limit set with its detected type, and with a wrong type under the default limits, then
+/// [`NEXT_IMAGE`] on the same processor, in both implementations.
+async fn check_prepare(host: Host, name: &str) {
     let _one = ONE_AT_A_TIME.lock().await;
     let path = fixtures().join(name);
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    let images = rust_images().await;
-    // The declared type, or `None` for the type each side detects.
+    let next_path = fixtures().join(NEXT_IMAGE);
+    let next_bytes = std::fs::read(&next_path).unwrap();
+    let images = rust_images(host).await;
+    // The file, its bytes, the declared type or `None` for the type each side detects, and the limits.
     let mut cases = Vec::new();
     for (label, limits) in limit_sets(&bytes) {
-        cases.push((label.to_owned(), None, limits));
+        cases.push((label.to_owned(), &path, &bytes, None, limits));
     }
     let wrong = wrong_type(&bytes);
     cases.push((
         format!("default, declared {wrong}"),
+        &path,
+        &bytes,
         Some(wrong),
         DEFAULT_IMAGE_LIMITS,
     ));
+    cases.push((
+        format!("then {NEXT_IMAGE}, 48x40"),
+        &next_path,
+        &next_bytes,
+        None,
+        limits(48.0, 40.0, DEFAULT_IMAGE_LIMITS.max_bytes),
+    ));
     let mut compared = Vec::new();
-    for (case, declared, limits) in cases {
+    for (case, path, bytes, declared, limits) in cases {
         let typescript = node(
             "prepare",
             &[
                 json!(path.to_str().unwrap()),
                 json!(declared),
                 limits_json(&limits),
+                host.node_options(),
             ],
         );
-        let mime_type = declared.unwrap_or_else(|| detected(&bytes));
-        let rust = rust_prepare(&*images, &bytes, mime_type, limits).await;
+        let mime_type = declared.unwrap_or_else(|| detected(bytes));
+        let rust = rust_prepare(&*images, bytes, mime_type, limits).await;
         compared.push(Compared {
             case,
             typescript,
             rust,
         });
     }
-    report(name, &compared);
+    report(&format!("{name} ({host:?})"), &compared);
 }
 
 macro_rules! prepare_tests {
     ($($test:ident => $file:literal,)*) => {
         mod prepare {
+            prepare_tests!(@host worker, Worker; $($test => $file,)*);
+            prepare_tests!(@host calling_thread, CallingThread; $($test => $file,)*);
+        }
+    };
+    (@host $module:ident, $host:ident; $($test:ident => $file:literal,)*) => {
+        mod $module {
             $(
                 #[tokio::test]
                 async fn $test() {
-                    super::check_prepare($file).await;
+                    crate::pi_images::check_prepare(crate::pi_images::Host::$host, $file).await;
                 }
             )*
         }
@@ -334,15 +388,22 @@ prepare_tests! {
 }
 
 /// `fitImages` on `items` under the default limits and under 48x40 with 2000 bytes, in both implementations.
-async fn check_fit(name: &str, items: &[FitItem]) {
+async fn check_fit(host: Host, name: &str, items: &[FitItem]) {
     let _one = ONE_AT_A_TIME.lock().await;
-    let images = rust_images().await;
+    let images = rust_images(host).await;
     let mut compared = Vec::new();
     for (label, limits) in [
         ("default", DEFAULT_IMAGE_LIMITS),
         ("48x40, 2000 bytes", limits(48.0, 40.0, 2000.0)),
     ] {
-        let typescript = node("fit", &[fit_items_json(items), limits_json(&limits)]);
+        let typescript = node(
+            "fit",
+            &[
+                fit_items_json(items),
+                limits_json(&limits),
+                host.node_options(),
+            ],
+        );
         let rust = rust_fit(&*images, items, limits).await;
         compared.push(Compared {
             case: label.to_owned(),
@@ -350,67 +411,81 @@ async fn check_fit(name: &str, items: &[FitItem]) {
             rust,
         });
     }
-    report(name, &compared);
+    report(&format!("{name} ({host:?})"), &compared);
+}
+
+/// The fit tests, once per [`Host`].
+macro_rules! fit_tests {
+    ($module:ident, $host:ident) => {
+        mod $module {
+            use crate::pi_images::FitItem::{Data, File};
+            use crate::pi_images::Host;
+
+            async fn check_fit(name: &str, items: &[crate::pi_images::FitItem]) {
+                crate::pi_images::check_fit(Host::$host, name, items).await;
+            }
+
+            #[tokio::test]
+            async fn images_already_within_the_limits() {
+                check_fit(
+                    "fit within",
+                    &[
+                        File("png-rgb.png", "image/png"),
+                        File("jpeg-baseline.jpg", "image/jpeg"),
+                    ],
+                )
+                .await;
+            }
+
+            #[tokio::test]
+            async fn a_rotated_jpeg_a_bmp_and_a_webp() {
+                check_fit(
+                    "fit converted",
+                    &[
+                        File("jpeg-exif-6.jpg", "image/jpeg"),
+                        File("bmp-rgb.bmp", "image/bmp"),
+                        File("webp-exif-6.webp", "image/webp"),
+                    ],
+                )
+                .await;
+            }
+
+            #[tokio::test]
+            async fn a_declared_type_that_differs_from_the_bytes() {
+                check_fit(
+                    "fit declared",
+                    &[
+                        File("png-rgba.png", "image/jpeg"),
+                        File("gif.gif", "image/png"),
+                    ],
+                )
+                .await;
+            }
+
+            #[tokio::test]
+            async fn the_oversized_photo() {
+                check_fit("fit photo", &[File("photo-6000x4000.jpg", "image/jpeg")]).await;
+            }
+
+            #[tokio::test]
+            async fn damaged_files_and_malformed_base64() {
+                check_fit(
+                    "fit damaged",
+                    &[
+                        File("png-truncated.png", "image/png"),
+                        File("jpeg-truncated.jpg", "image/jpeg"),
+                        File("text.txt", "image/png"),
+                        Data("not base64!", "image/png"),
+                        Data("", "image/gif"),
+                    ],
+                )
+                .await;
+            }
+        }
+    };
 }
 
 mod fit {
-    use super::FitItem::{Data, File};
-    use super::check_fit;
-
-    #[tokio::test]
-    async fn images_already_within_the_limits() {
-        check_fit(
-            "fit within",
-            &[
-                File("png-rgb.png", "image/png"),
-                File("jpeg-baseline.jpg", "image/jpeg"),
-            ],
-        )
-        .await;
-    }
-
-    #[tokio::test]
-    async fn a_rotated_jpeg_a_bmp_and_a_webp() {
-        check_fit(
-            "fit converted",
-            &[
-                File("jpeg-exif-6.jpg", "image/jpeg"),
-                File("bmp-rgb.bmp", "image/bmp"),
-                File("webp-exif-6.webp", "image/webp"),
-            ],
-        )
-        .await;
-    }
-
-    #[tokio::test]
-    async fn a_declared_type_that_differs_from_the_bytes() {
-        check_fit(
-            "fit declared",
-            &[
-                File("png-rgba.png", "image/jpeg"),
-                File("gif.gif", "image/png"),
-            ],
-        )
-        .await;
-    }
-
-    #[tokio::test]
-    async fn the_oversized_photo() {
-        check_fit("fit photo", &[File("photo-6000x4000.jpg", "image/jpeg")]).await;
-    }
-
-    #[tokio::test]
-    async fn damaged_files_and_malformed_base64() {
-        check_fit(
-            "fit damaged",
-            &[
-                File("png-truncated.png", "image/png"),
-                File("jpeg-truncated.jpg", "image/jpeg"),
-                File("text.txt", "image/png"),
-                Data("not base64!", "image/png"),
-                Data("", "image/gif"),
-            ],
-        )
-        .await;
-    }
+    fit_tests!(worker, Worker);
+    fit_tests!(calling_thread, CallingThread);
 }
