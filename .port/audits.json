@@ -861,10 +861,10 @@
   "result": "0 findings"
  },
  "d1-patch-5": {
-  "status": "running",
+  "status": "done",
   "commit": "ffc152c548cbf18fc8bfd1cf8dee3fb3ed020b0b",
-  "agent": 3307,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-d1-patch-5-1"
  }
 }

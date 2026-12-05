@@ -2159,3 +2159,6 @@
 {"time": "2026-12-05T13:31:51+01:00", "event": "started", "task": "audit:d1-patch-5", "agent": 3307}
 {"time": "2026-12-05T13:32:03+01:00", "event": "done", "task": "fix-d4-pi-images-diff-1", "commit": "f99fcaf4a82d267fddb2b8e66ca46d6cbfeff1b4", "tests": ["(no upstream test files in this fix task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 144/144 checks (main: 144/144); pi-durable pi_images: 79 of 79 differential (it was 40), workspace differential 294 of 294"]}
 {"time": "2026-12-05T13:32:03+01:00", "event": "finished", "task": "fix-d4-pi-images-diff-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T13:37:11+01:00", "event": "fix-added", "task": "fix-d1-patch-5-1", "source": "d1-patch-5", "findings": 1}
+{"time": "2026-12-05T13:37:11+01:00", "event": "audit-done", "task": "d1-patch-5", "findings": 1, "fix": "fix-d1-patch-5-1"}
+{"time": "2026-12-05T13:37:11+01:00", "event": "finished", "task": "audit:d1-patch-5", "state": "done", "outcome": "AUDITED"}
