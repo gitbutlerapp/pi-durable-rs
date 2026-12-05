@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:40:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:42:42+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 273 done, 0 failed, 3 deferred, 3 running, 7 todo, of 286.
+Tasks: 273 done, 0 failed, 3 deferred, 3 running, 8 todo, of 287.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 47 of 58 done
+- Phase 5: 47 of 59 done
 
 ## Next
 
-Ready: d1-patch-6.
+Ready: fix-d1-patch-4-1, d1-patch-6.
 Running: d1-patch-5 (agent 3295, slot 2), sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
 
 ## For David
@@ -586,7 +586,7 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
-| d1-patch-4 | running |  |  |
+| d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
@@ -983,9 +983,6 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 
 ## Last events
 
-- 2026-12-04T08:41:51+01:00 decision task=fix-durable-env-node-tests-2, text=landed fe8bfae2 (watcher off the runtime thread); fseventsd at 100% CPU stays a machine issue for David. Added env-watch-compare to measure Rust's failure rate against upstream's in alternating runs and fix any Rust-only gap.
-- 2026-12-04T08:42:11+01:00 done task=d1-patch-3, commit=ba52a84f69e44397fcf7bc0109de5a1a9dec54a2
-- 2026-12-04T08:42:11+01:00 finished task=d1-patch-3, state=done, outcome=DONE
 - 2026-12-04T08:42:11+01:00 claim task=env-watch-compare, slot=3, attempt=1
 - 2026-12-04T08:42:11+01:00 audit-claim task=d1-patch-3, attempt=1
 - 2026-12-04T08:42:12+01:00 started task=env-watch-compare, agent=3180
@@ -1013,3 +1010,6 @@ After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 - 2026-12-05T12:34:39+01:00 audit-claim task=d1-patch-4, attempt=1
 - 2026-12-05T12:40:35+01:00 started task=d1-patch-5, agent=3295
 - 2026-12-05T12:40:35+01:00 started task=audit:d1-patch-4, agent=3296
+- 2026-12-05T12:42:34+01:00 fix-added task=fix-d1-patch-4-1, source=d1-patch-4, findings=1
+- 2026-12-05T12:42:34+01:00 audit-done task=d1-patch-4, findings=1, fix=fix-d1-patch-4-1
+- 2026-12-05T12:42:34+01:00 finished task=audit:d1-patch-4, state=done, outcome=AUDITED

@@ -2126,3 +2126,6 @@
 {"time": "2026-12-05T12:34:39+01:00", "event": "audit-claim", "task": "d1-patch-4", "attempt": 1}
 {"time": "2026-12-05T12:40:35+01:00", "event": "started", "task": "d1-patch-5", "agent": 3295}
 {"time": "2026-12-05T12:40:35+01:00", "event": "started", "task": "audit:d1-patch-4", "agent": 3296}
+{"time": "2026-12-05T12:42:34+01:00", "event": "fix-added", "task": "fix-d1-patch-4-1", "source": "d1-patch-4", "findings": 1}
+{"time": "2026-12-05T12:42:34+01:00", "event": "audit-done", "task": "d1-patch-4", "findings": 1, "fix": "fix-d1-patch-4-1"}
+{"time": "2026-12-05T12:42:34+01:00", "event": "finished", "task": "audit:d1-patch-4", "state": "done", "outcome": "AUDITED"}
