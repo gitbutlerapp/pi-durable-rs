@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:34:39+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:34:41+01:00; do not edit.
 
 ## Status
 
@@ -598,7 +598,7 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
-| d9-copy-mappings | todo |  |  |
+| d9-copy-mappings | running |  |  |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-codemode-journal | done | 0 findings | .port/audits/diff-codemode-journal.md |
@@ -1005,8 +1005,6 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 
 ## Last events
 
-- 2026-12-05T13:55:27+01:00 audit-done task=d1-patch-6, findings=0, fix=
-- 2026-12-05T13:55:27+01:00 finished task=audit:d1-patch-6, state=done, outcome=AUDITED
 - 2026-12-05T14:47:26+01:00 done task=d1-patch-2, commit=5924adfdfec40d1f05c1b5672d6f27b3aff32341
 - 2026-12-05T14:47:26+01:00 finished task=d1-patch-2, state=done, outcome=DONE
 - 2026-12-05T14:47:27+01:00 claim task=d1-final-check, slot=1, attempt=1
@@ -1035,3 +1033,5 @@ After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 - 2026-12-05T15:26:14+01:00 started task=d9-copy-mappings, agent=3320
 - 2026-12-05T15:34:39+01:00 done task=d9-copy-mappings, commit=369c2046b3f242b1001295600d829c0b041c4ea6
 - 2026-12-05T15:34:39+01:00 finished task=d9-copy-mappings, state=done, outcome=DONE
+- 2026-12-05T15:34:40+01:00 audit-claim task=d9-copy-mappings, attempt=1
+- 2026-12-05T15:34:41+01:00 started task=audit:d9-copy-mappings, agent=3321
