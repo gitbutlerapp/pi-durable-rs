@@ -2255,3 +2255,4 @@
 {"time": "2026-12-05T18:56:51+01:00", "event": "finished", "task": "audit:fix-fix-sqlite-answer-order-1-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T18:56:51+01:00", "event": "claim", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-05T18:56:52+01:00", "event": "started", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "agent": 3330}
+{"time": "2026-12-05T19:45:24+01:00", "event": "decision", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "text": "Audited although a fix task: chord's transaction API became 'static and transactions run unpolled."}

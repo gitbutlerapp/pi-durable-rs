@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T19:21:13+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T19:45:24+01:00; do not edit.
 
 ## Status
 
@@ -146,7 +146,7 @@ Decided:
 
 ## Score
 
-After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
+After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -158,7 +158,7 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 18 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 19 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -181,7 +181,7 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 321 | 5 | 321 | 0 | 0 | 68 |
+| chord | 299 | 322 | 5 | 322 | 0 | 0 | 68 |
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 130 |
@@ -681,6 +681,7 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | done | 2 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.md |
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
+| fix-fix-fix-sqlite-answer-order-1-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-fix-sqlite-answer-order-1-1 | done | 3 findings, fix task fix-fix-fix-sqlite-answer-order-1-1-1 | .port/audits/fix-fix-sqlite-answer-order-1-1.md |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
@@ -1017,7 +1018,6 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 
 ## Last events
 
-- 2026-12-05T16:34:46+01:00 fix-added task=fix-env-watch-compare-1, source=env-watch-compare, findings=5
 - 2026-12-05T16:34:46+01:00 audit-done task=env-watch-compare, findings=6, fix=fix-env-watch-compare-1
 - 2026-12-05T16:34:46+01:00 finished task=audit:env-watch-compare, state=done, outcome=AUDITED
 - 2026-12-05T16:34:47+01:00 claim task=fix-env-watch-compare-1, slot=1, attempt=1
@@ -1047,3 +1047,4 @@ After fix-fix-sqlite-answer-order-1-1 at 2026-12-05T18:49:51+01:00:
 - 2026-12-05T18:56:51+01:00 finished task=audit:fix-fix-sqlite-answer-order-1-1, state=done, outcome=AUDITED
 - 2026-12-05T18:56:51+01:00 claim task=fix-fix-fix-sqlite-answer-order-1-1-1, slot=1, attempt=1
 - 2026-12-05T18:56:52+01:00 started task=fix-fix-fix-sqlite-answer-order-1-1-1, agent=3330
+- 2026-12-05T19:45:24+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=Audited although a fix task: chord's transaction API became 'static and transactions run unpolled.
