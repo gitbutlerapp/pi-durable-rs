@@ -9,13 +9,15 @@ use std::task::{Context as TaskContext, Poll, Wake, Waker};
 use std::time::Duration;
 
 use chord::context::Context;
-use chord::sqlite::node::wait_for_answers;
+use chord::sqlite::node::{
+    DatabaseSync, DatabaseSyncOptions, NodeSqliteDatabase, NodeSqliteMode, exec_sql,
+};
 use chord::watch::WatchEnd;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use pi_durable::session::core_thread::{microtask, running_cores};
+use pi_durable::session::core_thread::{microtask, running_cores, spawn_on_core};
 use pi_durable::session::session::{SessionClock, SessionImpl, SessionOptions};
-use pi_durable::storage::sqlite::node::open_node_sqlite_storage;
+use pi_durable::storage::sqlite::storage::SqliteStorage;
 use pi_durable::types::{
     CommitObserver, CommitPublication, Disarm, ObserverAdvance, Session, SetTimer, TimerCallback,
 };
@@ -455,47 +457,79 @@ async fn a_plain_caller_is_resumed_before_the_cores_next_step() {
     }
 }
 
-/// core_thread.rs, "SQLite's answers enter through the inbox", and chord's `route_replies` (sqlite/node.rs): an answer of
-/// a SQLite connection thread reaches the core only from its inbox, once the core ran the work it can run without it.
-/// The connection thread answers every request before the core goes on after sending it (`wait_for_answers`), as a
-/// loaded machine sometimes lets it. A commit on SQLite made on the core is still published only after the microtasks
-/// that follow it there, not after however many of them ran before the answers came. Before, a future polled after its
-/// answer came went on at once, so a commit could be stored and published within a few microtasks:
-/// crash::nested_tools_park then reserved tasks 14 and 16 in one commit where upstream, whose node:sqlite answers
-/// within the same microtasks every time, reserves task 14 first.
+/// core_thread.rs, "SQLite runs at the call", and chord's sqlite/node.rs: a commit on SQLite made on the core is stored
+/// and published after the same number of microtasks every time, whatever the speed of the connection thread, and the
+/// same number as upstream's: published in the 44th microtask after the call, as `session.commit` of this change on
+/// `openNodeSqliteStorage` and `followCommits` count them in Node. The connection thread sleeps up to 2 ms before each
+/// `BEGIN` and `COMMIT`. The caller resumes 2 microtasks after the publication, where Node's resumes 5 after it; on
+/// `MemoryStorage` too (10 and 12, Node 10 and 15), so that gap is not SQLite's. Before, a future polled after its answer came went on at
+/// once, so how far the core got depended on that thread: crash::nested_tools_park then sometimes reserved tasks 14
+/// and 16 in one commit, where upstream reserves task 14 first.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_sqlite_answer_reaches_the_core_after_the_work_it_can_run_without_it() {
-    const MICROTASKS: usize = 1_000;
-    for iteration in 0..10 {
+async fn a_commit_on_sqlite_is_published_after_upstream_s_microtasks_whatever_the_connection_thread_s_speed()
+ {
+    let mut settled_at = None;
+    for iteration in 0..10u64 {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        let storage =
-            open_node_sqlite_storage(directory.path().join("durable.sqlite"), Default::default())
-                .await
-                .expect("the storage opens");
+        let mut database = DatabaseSync::open(
+            directory.path().join("durable.sqlite"),
+            DatabaseSyncOptions {
+                timeout: 5_000,
+                read_only: false,
+            },
+        )
+        .expect("the database opens");
+        let mut delay = iteration;
+        database.set_exec(Box::new(move |connection, sql| {
+            if sql.starts_with("BEGIN") || sql == "COMMIT" {
+                delay = (delay * 7 + 3) % 5;
+                std::thread::sleep(Duration::from_micros(delay * 500));
+            }
+            exec_sql(connection, sql)
+        }));
+        let database = NodeSqliteDatabase::new(database, NodeSqliteMode::ReadWrite);
+        let storage = SqliteStorage::open(database, Default::default())
+            .await
+            .expect("the storage opens");
         let session = new_session(Arc::new(storage));
         let ids = conversations(&session, 1).await;
-        let published = follow(&session);
+        let laps = Arc::new(AtomicUsize::new(0));
+        let published = Arc::new(Mutex::new(None));
+        let (counted, first) = (laps.clone(), published.clone());
+        session
+            .follow_commits(Arc::new(move |_, _| {
+                first.lock().get_or_insert(counted.load(Ordering::SeqCst));
+                Ok(())
+            }))
+            .unwrap();
         let line = Log::default();
         let on_core = session.clone();
-        let (before, after) = session
+        let settled = session
             .run_on_core(move || async move {
-                wait_for_answers(true);
                 let committed = tagged(&on_core, ids[0], "after".to_owned(), &line, None);
-                for _ in 0..MICROTASKS {
-                    microtask().await;
-                }
-                wait_for_answers(false);
-                let before = tags_of(&published);
+                let ticking = Arc::new(AtomicBool::new(true));
+                let (ticked, ticks) = (laps.clone(), ticking.clone());
+                drop(spawn_on_core(async move {
+                    while ticks.load(Ordering::SeqCst) {
+                        ticked.fetch_add(1, Ordering::SeqCst);
+                        microtask().await;
+                    }
+                }));
                 committed.await.expect("the commit resolves");
-                (before, tags_of(&published))
+                ticking.store(false, Ordering::SeqCst);
+                laps.load(Ordering::SeqCst)
             })
             .await;
         assert_eq!(
-            before,
-            Vec::<String>::new(),
-            "iteration {iteration}: published within {MICROTASKS} microtasks of the commit"
+            *published.lock(),
+            Some(44),
+            "iteration {iteration}: the microtasks until published"
         );
-        assert_eq!(after, vec!["after".to_owned()], "iteration {iteration}");
+        assert_eq!(
+            *settled_at.get_or_insert(settled),
+            settled,
+            "iteration {iteration}: the microtasks until settled"
+        );
         session.close(&ctx()).await.unwrap();
     }
 }

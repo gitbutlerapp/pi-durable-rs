@@ -11,7 +11,8 @@
 //! - "is resumed by a continue, with a fresh budget, on the round's results" runs its body after the open through
 //!   `Harness::run_on_core`, as upstream's runs on the Harness's event loop: a caller off the core is only resumed
 //!   before the core's next step (PORTING.md, "Runtime"), so under load the continue's run could end, and clear
-//!   `pi.live`'s `run`, before the test read it.
+//!   `pi.live`'s `run`, before the test read it. "keeps the stored count across a restart" resumes the reopened Harness
+//!   and reads `pi.live` through it too.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1077,13 +1078,17 @@ mod turn_limit {
         )
         .await
         .unwrap();
-        second.harness.resume().unwrap();
-        assert_eq!(
-            live(second.harness.as_ref(), second.root.id())
-                .await
-                .unwrap()["run"]["turns"],
-            json!(2)
-        );
+        // The resume and the read run on the Harness's core, as upstream's run on its event loop: `pi.live` is read
+        // before the resumed run ends.
+        let (harness, root_id) = (second.harness.clone(), second.root.id());
+        let turns = second
+            .harness
+            .run_on_core(move || async move {
+                harness.resume().unwrap();
+                live(harness.as_ref(), root_id).await.unwrap()["run"]["turns"].clone()
+            })
+            .await;
+        assert_eq!(turns, json!(2));
         let submission = second
             .harness
             .submission(id, &context())

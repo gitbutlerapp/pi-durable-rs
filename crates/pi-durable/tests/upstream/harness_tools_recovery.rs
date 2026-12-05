@@ -8,6 +8,9 @@
 //!   hold a function: the result commit then throws `copyJson()`'s RangeError, where upstream's throws its non-JSON
 //!   function error, and the scheduler faults the task the same way.
 //! - `{ ...registration, replay }` is a clone of the registration with `replay` set.
+//! - "answers an unsafe tool interrupted after intent with its durable partial output" resumes the reopened Harness and
+//!   reads the task through `Harness::run_on_core`, as upstream's run on the Harness's event loop: a caller off the core
+//!   is only resumed before the core's next step (PORTING.md, "Runtime").
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -283,9 +286,21 @@ mod tool_recovery {
         let task_id = tool_task_id(opened.harness.as_ref()).await;
         opened.harness.close(&context()).await.unwrap();
 
-        let opened = open(&path, &setup, None).await;
+        // The reopen's resume and the read run on the Harness's core, as upstream's run on its event loop: the task is
+        // read before the scheduler's recovery goes on.
+        let opened = open_chat(storage(&path).await, &setup, OpenChatOptions { env: None })
+            .await
+            .unwrap();
+        let on_core = opened.harness.clone();
+        let state = opened
+            .harness
+            .run_on_core(move || async move {
+                on_core.resume().unwrap();
+                task_state(on_core.as_ref(), task_id).await
+            })
+            .await;
         assert_match_object(
-            &task_state(opened.harness.as_ref(), task_id).await,
+            &state,
             &json!({ "checkpoint": { "phase": "execute", "arguments": {}, "replay": "unsafe" } }),
         );
         assert_eq!(settle(opened.harness.as_ref(), id).await["status"], "done");

@@ -13,6 +13,11 @@
 //!   does not keep is its `settles`; both flush with `core_thread::flush`, which waits until the Harness core is idle.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
+//! - "holds an owner for work its own terminal commit creates below a forgotten chain" runs its two commits, and
+//!   "aborts work created in a forgotten conversation below an abort-marked owner before it runs" its body from the
+//!   cancel on, through `Harness::run_on_core`, as upstream's run on the Harness's event loop: a caller off the core is
+//!   only resumed before the core's next step (PORTING.md, "Runtime"). There `eventually()` takes a macrotask of the
+//!   core (`core_thread::macrotask`) between checks.
 
 use std::collections::HashMap;
 use std::pin::pin;
@@ -28,6 +33,7 @@ use pi_durable::harness::harness::harness_impl;
 use pi_durable::harness::live::LIVE_DOC;
 use pi_durable::harness::scheduler::IndexSizes;
 use pi_durable::harness::types::{AnyTask, Conversation, Harness};
+use pi_durable::session::core_thread::macrotask;
 use pi_durable::tasks::define_task;
 use pi_durable::types::{
     ConversationId, ConversationOwnership, DocArgs, NextTaskState, Storage, SubmissionId,
@@ -560,25 +566,33 @@ mod scheduler_retention {
 
     #[tokio::test]
     async fn holds_an_owner_for_work_its_own_terminal_commit_creates_below_a_forgotten_chain() {
-        let t = tasks();
+        let t = Arc::new(tasks());
         let (_directory, Opened { harness, root }) = open_new(&t).await;
-        // Live P (a spawner) -> ended B -> ended A -> conversation C, empty: forgotten. P's terminal commit creates D
-        // in C.
-        let tree = tree(
-            &t,
-            root.as_ref(),
-            t.spawner.clone(),
-            json!({ "name": "p", "into": 0 }),
-            true,
-            false,
-        )
-        .await;
-        // Point the spawner at C, now that its ID is known.
-        let into = tree.c;
-        set_task(harness.as_ref(), tree.p, move |record| {
-            record.input = json!({ "name": "p", "into": into });
-        })
-        .await;
+        // The two commits run on the Harness's core, as upstream's run on its event loop: the edit is on the Session
+        // line before the scheduler starts P's phase, which reads P's input.
+        let (on_core, tasks_on_core) = (harness.clone(), t.clone());
+        let tree = harness
+            .run_on_core(move || async move {
+                // Live P (a spawner) -> ended B -> ended A -> conversation C, empty: forgotten. P's terminal commit
+                // creates D in C.
+                let made = tree(
+                    &tasks_on_core,
+                    root.as_ref(),
+                    tasks_on_core.spawner.clone(),
+                    json!({ "name": "p", "into": 0 }),
+                    true,
+                    false,
+                )
+                .await;
+                // Point the spawner at C, now that its ID is known.
+                let into = made.c;
+                set_task(on_core.as_ref(), made.p, move |record| {
+                    record.input = json!({ "name": "p", "into": into });
+                })
+                .await;
+                made
+            })
+            .await;
         t.gates.open("a");
         t.gates.open("b");
         harness.wait_for_task(tree.b, &context()).await.unwrap();
@@ -628,7 +642,7 @@ mod scheduler_retention {
     #[tokio::test]
     async fn aborts_work_created_in_a_forgotten_conversation_below_an_abort_marked_owner_before_it_runs()
      {
-        let t = tasks();
+        let t = Arc::new(tasks());
         let (_directory, Opened { harness, root }) = open_new(&t).await;
         let tree = tree(
             &t,
@@ -641,26 +655,34 @@ mod scheduler_retention {
         .await;
         t.gates.open("b");
         harness.wait_for_task(tree.b, &context()).await.unwrap();
-        // P cancels; its live child keeps it holding.
-        set_task(harness.as_ref(), tree.p, |record| {
-            record.abort_requested = true
-        })
-        .await;
-        let (polled, keep) = (harness.clone(), tree.keep.unwrap());
-        wait_until(move || {
-            let harness = polled.clone();
-            async move {
-                harness
-                    .get_task(keep, &context())
-                    .await
-                    .unwrap()
-                    .expect("keep")
-                    .abort_requested
-            }
-        })
-        .await;
-        let c = conversation(harness.as_ref(), tree.c).await;
-        let late = create(&t, c.as_ref(), "late").await;
+        // From the cancel on, the body runs on the Harness's core, as upstream's runs on its event loop: `late` is
+        // created while P's live child `keep` still holds P, before `keep`'s abort handler ends it.
+        let (on_core, tasks_on_core, keep) = (harness.clone(), t.clone(), tree.keep.unwrap());
+        let late = harness
+            .run_on_core(move || async move {
+                // P cancels; its live child keeps it holding.
+                set_task(on_core.as_ref(), tree.p, |record| {
+                    record.abort_requested = true
+                })
+                .await;
+                // `eventually()`: a macrotask of the core between checks, upstream's `flush()`.
+                for attempt in 0.. {
+                    let marked = on_core
+                        .get_task(keep, &context())
+                        .await
+                        .unwrap()
+                        .expect("keep")
+                        .abort_requested;
+                    if marked {
+                        break;
+                    }
+                    assert!(attempt < 200, "Condition was not reached");
+                    macrotask().await;
+                }
+                let c = conversation(on_core.as_ref(), tree.c).await;
+                create(&tasks_on_core, c.as_ref(), "late").await
+            })
+            .await;
         assert_eq!(outcome_status(harness.as_ref(), late).await, "aborted");
         assert_eq!(t.gates.runs("late"), 0);
         harness.close(&context()).await.unwrap();

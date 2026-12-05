@@ -5,31 +5,43 @@
 //!   a connection with node:sqlite's defaults (foreign keys on, double-quoted string literals off) and runs `exec` as
 //!   `sqlite3_exec` does. Its `exec` and `prepare` can be replaced or watched, as tests replace or spy on node:sqlite's
 //!   methods.
-//! - Each `NodeSqliteDatabase` owns a thread that owns the connection (PLAN section 4). Its request channel is
-//!   upstream's `SerialOperationQueue`: operations run in the order they were called, and a transaction holds the
-//!   queue from its call until it commits or rolls back, while its own handle's operations go to the thread on a
-//!   channel of the transaction.
+//! - Each `NodeSqliteDatabase` owns a thread that owns the connection (PLAN section 4), and the caller's thread waits
+//!   for it: an operation that runs runs at once, as node:sqlite's synchronous calls block Node's thread, and its
+//!   future has settled when the call returns. `SerialOperationQueue` keeps upstream's `pending` count and `tail`, so
+//!   an operation runs at the call exactly when upstream's would, and otherwise waits behind the operations before it.
+//! - The futures settle in the promise jobs upstream's promises do (`job`, `await_settled`, `finally`): awaiting an
+//!   operation that ran resumes a job later, and a transaction settles after its callback in the jobs of the
+//!   `await callback(...)`, `started.finally(...)` and the caller's `await`. The scheduler of a Session's core counts
+//!   on it: how many jobs a commit takes decides which later commits join the next storage call.
+//! - A future runs only when polled, so a transaction's callback starts at its first poll, where upstream's starts in
+//!   the call or in the job that takes the queue. Its `BEGIN` runs where upstream's would: at the call when nothing is
+//!   pending, else when the transaction before it ended. An operation queued behind a transaction runs on the
+//!   connection right after that transaction ended, whether its future was polled or not, and its caller resumes in
+//!   the jobs upstream's does.
 //! - Integers read as `SqliteValue::Integer` without loss, where node:sqlite reads a JavaScript number.
-//! - Rust only: [`track_requests`] counts a thread's requests in flight, for tests that wait until the work a thread
+//! - Rust only: [`track_requests`] counts a thread's queued operations, for tests that wait until the work a thread
 //!   started has settled, as node:sqlite's synchronous calls have settled when they return.
-//! - Rust only: [`route_replies`] hands the answers to a thread's requests to that thread's event loop, so each one
-//!   arrives there as an event of its own, never in the middle of the work the thread runs. Without it a request's
-//!   future sees its answer whenever it is next polled, which depends on how fast the connection thread was.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::future::Future;
 use std::path::Path;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures::future::BoxFuture;
+use futures::FutureExt;
+use futures::channel::oneshot;
+use futures::future::{BoxFuture, Shared};
 use indexmap::IndexMap;
+use parking_lot::ReentrantMutex;
 use rusqlite::config::DbConfig;
 use rusqlite::fallible_iterator::FallibleIterator;
 use rusqlite::types::{ToSqlOutput, ValueRef};
 use rusqlite::{Batch, Connection, OpenFlags, Statement, ToSql};
-use tokio::sync::oneshot;
 
 use super::database::{
     CallbackSettled, SqliteDatabase, SqliteError, SqliteExecutor, SqliteFuture, SqliteRow,
@@ -170,154 +182,23 @@ pub fn exec_sql(connection: &Connection, sql: &str) -> Result<(), SqliteError> {
     Ok(())
 }
 
-/// Where the answer to one request goes: sent on the connection thread, or handed to the route the requesting thread
-/// set ([`route_replies`]), which sends it on that thread.
-struct Routed<V> {
-    sender: Option<oneshot::Sender<V>>,
-    route: Option<ReplyRoute>,
-    /// Set once the reply is sent or dropped, for [`wait_for_answers`].
-    #[cfg(feature = "test-hooks")]
-    answered: Option<Arc<Answered>>,
-}
-
-impl<V: Send + 'static> Routed<V> {
-    /// A reply to the request the calling thread is about to send, its receiver, and what the thread waits on once it
-    /// sent the request.
-    fn channel() -> (Self, oneshot::Receiver<V>, AnswerWait) {
-        let (sender, receiver) = oneshot::channel();
-        let route = ROUTE.with(|route| route.borrow().clone());
-        #[cfg(feature = "test-hooks")]
-        let answered = WAIT
-            .with(std::cell::Cell::get)
-            .then(|| Arc::new(Answered::default()));
-        let wait = AnswerWait {
-            #[cfg(feature = "test-hooks")]
-            answered: answered.clone(),
-        };
-        let reply = Self {
-            sender: Some(sender),
-            route,
-            #[cfg(feature = "test-hooks")]
-            answered,
-        };
-        (reply, receiver, wait)
-    }
-
-    fn send(mut self, value: V) {
-        let Some(sender) = self.sender.take() else {
-            return;
-        };
-        match self.route.take() {
-            Some(route) => route(Box::new(move || drop(sender.send(value)))),
-            None => drop(sender.send(value)),
-        }
-    }
-}
-
-#[cfg(feature = "test-hooks")]
-impl<V> Drop for Routed<V> {
-    fn drop(&mut self) {
-        if let Some(answered) = self.answered.take() {
-            answered.set();
-        }
-    }
-}
-
-/// What a thread waits on once it sent a request, while [`wait_for_answers`] is on; nothing otherwise.
-struct AnswerWait {
-    #[cfg(feature = "test-hooks")]
-    answered: Option<Arc<Answered>>,
-}
-
-impl AnswerWait {
-    fn wait(self) {
-        #[cfg(feature = "test-hooks")]
-        if let Some(answered) = self.answered {
-            answered.wait();
-        }
-    }
-}
-
-/// Whether a reply was sent or dropped.
-#[cfg(feature = "test-hooks")]
-#[derive(Default)]
-struct Answered {
-    done: std::sync::Mutex<bool>,
-    changed: std::sync::Condvar,
-}
-
-#[cfg(feature = "test-hooks")]
-impl Answered {
-    fn set(&self) {
-        *self
-            .done
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner()) = true;
-        self.changed.notify_all();
-    }
-
-    /// Wait until the reply is sent, for at most [`ANSWER_WAIT`]: the connection thread may be held by a transaction
-    /// that waits for this thread, which then goes on.
-    fn wait(&self) {
-        let done = self
-            .done
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        drop(
-            self.changed
-                .wait_timeout_while(done, ANSWER_WAIT, |done| !*done)
-                .unwrap_or_else(|poison| poison.into_inner()),
-        );
-    }
-}
-
-/// How long a thread waits for an answer under [`wait_for_answers`] before it goes on.
-#[cfg(feature = "test-hooks")]
-const ANSWER_WAIT: Duration = Duration::from_millis(50);
-
-type Reply<T> = Routed<Result<T, SqliteError>>;
-
-/// Runs a reply's delivery, a closure that sends the answer, on the thread that made the request.
-pub type ReplyRoute = Arc<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
+/// Where the connection thread sends the answer to one request: the thread that made it waits for it.
+type Reply<T> = mpsc::SyncSender<Result<T, SqliteError>>;
 
 thread_local! {
     /// The counter [`track_requests`] set for this thread.
     static TRACKER: RefCell<Option<Arc<AtomicUsize>>> = const { RefCell::new(None) };
-    /// The route [`route_replies`] set for this thread.
-    static ROUTE: RefCell<Option<ReplyRoute>> = const { RefCell::new(None) };
-    /// Whether [`wait_for_answers`] is on for this thread.
-    #[cfg(feature = "test-hooks")]
-    static WAIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// For tests: while `wait` is on, a request this thread sends blocks the thread until the connection thread answered
-/// it (at most 50 ms, as the connection thread may be held by a transaction that waits for this thread). The answer is
-/// then there before the request's future is first polled, as when the connection thread runs right after the send,
-/// before the requesting thread goes on, which a loaded machine does at random.
-#[cfg(feature = "test-hooks")]
-pub fn wait_for_answers(wait: bool) {
-    WAIT.with(|current| current.set(wait));
-}
-
-/// Deliver the answers to the requests this thread sends to SQLite connection threads through `route`: the connection
-/// thread hands it each answer as a closure that sends it, and `route` runs the closure on this thread, as an event of
-/// its own on its event loop. A Session's core thread sets it, so an answer reaches the core only from its inbox, after
-/// the work the core can run without it, as node:sqlite's answer comes before any of that work in upstream and
-/// never in the middle of it. Without a route, a request's future sees its answer whenever it is next polled, such as
-/// by a task that was spawned after the request and polled before the answer came: how far the core got then depends
-/// on how fast the connection thread was. `None` sends answers on the connection thread.
-pub fn route_replies(route: Option<ReplyRoute>) {
-    ROUTE.with(|current| *current.borrow_mut() = route);
-}
-
-/// Count the requests this thread sends to SQLite connection threads in `counter` while they are in flight: from the
-/// call until the caller took the answer or dropped the future. `None` stops counting. A test that waits until a
+/// Count the operations this thread queues behind a transaction or another queued operation in `counter` while they
+/// wait: from the call until the operation settled or its future was dropped. `None` stops counting. An operation that
+/// runs at once has settled when its call returns, as node:sqlite's synchronous call has. A test that waits until a
 /// Session's core thread has nothing left to do waits for these too.
 pub fn track_requests(counter: Option<Arc<AtomicUsize>>) {
     TRACKER.with(|tracker| *tracker.borrow_mut() = counter);
 }
 
-/// One request in flight, counted for [`track_requests`] from its creation until it is dropped.
+/// One queued operation, counted for [`track_requests`] from its creation until it is dropped.
 struct InFlight(Option<Arc<AtomicUsize>>);
 
 impl InFlight {
@@ -338,6 +219,42 @@ impl Drop for InFlight {
     }
 }
 
+/// One promise job: the task wakes itself once, which puts it at the end of its runtime's local queue, behind the
+/// tasks woken before it, as a promise reaction job joins the end of JavaScript's microtask queue.
+async fn job() {
+    struct Job(bool);
+    impl Future for Job {
+        type Output = ();
+        fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+            if self.0 {
+                return Poll::Ready(());
+            }
+            self.0 = true;
+            context.waker().wake_by_ref();
+            Poll::Pending
+        }
+    }
+    Job(false).await;
+}
+
+/// `await promise` for a promise that settled already: the continuation is a reaction job of its own.
+async fn await_settled<T>(value: T) -> T {
+    job().await;
+    value
+}
+
+/// `promise.finally(onFinally)` for a promise that just settled with `value`, as V8 runs it: the reaction job calls
+/// `onFinally` (`thenFinally`), which resolves the result with `PromiseResolve(onFinally()).then(() => value)`; that
+/// `then` runs a job, and resolving the result with its promise, a thenable, runs `NewPromiseResolveThenableJob` and
+/// then the reaction that settles it.
+async fn finally<T>(value: T, on_finally: impl FnOnce()) -> T {
+    job().await;
+    on_finally();
+    job().await;
+    job().await;
+    value
+}
+
 /// One operation for the connection thread, with where its result goes.
 enum Operation {
     Exec(String, Reply<()>),
@@ -348,61 +265,281 @@ enum Operation {
 }
 
 impl Operation {
-    /// Answers without running: the connection is closed or the transaction ended.
+    /// Answers without running: the connection is closed.
     fn refuse(self, error: fn() -> SqliteError) {
         match self {
-            Self::Exec(_, reply) | Self::Run(_, _, reply) => reply.send(Err(error())),
-            Self::RunCounted(_, _, reply) => reply.send(Err(error())),
-            Self::Get(_, _, reply) => reply.send(Err(error())),
-            Self::All(_, _, reply) => reply.send(Err(error())),
+            Self::Exec(_, reply) | Self::Run(_, _, reply) => drop(reply.send(Err(error()))),
+            Self::RunCounted(_, _, reply) => drop(reply.send(Err(error()))),
+            Self::Get(_, _, reply) => drop(reply.send(Err(error()))),
+            Self::All(_, _, reply) => drop(reply.send(Err(error()))),
         }
     }
 }
 
-/// A request on the database's queue.
+/// A request for the connection thread, which runs them one at a time in the order they come. The queue
+/// ([`SerialOperationQueue`]) sends one only when it may run, and its sender waits for the answer.
 enum Request {
     Operation(Operation),
-    Transaction {
-        begin: &'static str,
-        started: Reply<()>,
-        requests: mpsc::Receiver<TransactionRequest>,
+    /// End the open transaction: `COMMIT` (`commit`), or `ROLLBACK`.
+    End {
+        commit: bool,
+        reply: mpsc::SyncSender<Result<(), TransactionFailure>>,
     },
     Close(Reply<()>),
 }
 
-/// A request on a transaction's own channel.
-enum TransactionRequest {
-    Operation(Operation),
-    /// Commit (`commit`) or roll back; `reply` is `None` when the transaction's future was dropped.
-    End {
-        commit: bool,
-        reply: Option<Routed<Result<(), TransactionFailure>>>,
+/// Builds the request of one operation once it may run.
+type Start<T> = Box<dyn FnOnce(Reply<T>) -> Operation + Send>;
+
+/// One operation or `close`, run on the connection once it may run; it sends its result to its caller's future.
+type Run = Box<dyn FnOnce(&SerialOperationQueue) + Send>;
+
+/// An entry that waits for the transaction that holds the connection.
+enum Waiting {
+    Operation(Run),
+    /// A transaction's `BEGIN`: once it ran, the transaction holds the connection, and its future gets the open
+    /// transaction.
+    Transaction {
+        begin: &'static str,
+        begun: oneshot::Sender<Result<Open, SqliteError>>,
     },
+}
+
+/// What the queue knows of the operations that hold it.
+struct QueueState {
+    /// Upstream's `pending`: the transactions not settled and the operations that waited and have not settled.
+    pending: usize,
+    /// A transaction ran `BEGIN` and has not ended.
+    holder: bool,
+    /// What waits for the transaction that holds the connection, in call order.
+    waiting: VecDeque<Waiting>,
+    /// Upstream's `tail` as far as transactions set it: settles once the newest transaction let the queue go.
+    barrier: Option<Shared<oneshot::Receiver<()>>>,
+}
+
+/// Settles a transaction's barrier once: when upstream does, or when its future is dropped.
+struct Barrier(Option<oneshot::Sender<()>>);
+
+impl Barrier {
+    fn release(&mut self) {
+        if let Some(release) = self.0.take() {
+            let _ = release.send(());
+        }
+    }
+}
+
+impl Drop for Barrier {
+    fn drop(&mut self) {
+        self.release();
+    }
 }
 
 /// Runs operations in call order. An operation starts immediately when nothing is running or waiting;
 /// otherwise it waits for everything before it. A transaction holds the queue until it settles.
 ///
-/// The queue is the connection thread's request channel: the thread takes requests in the order they were sent.
+/// Upstream's queue decides how an operation settles: an operation called while nothing is pending runs at the call
+/// and its caller resumes a job later; one called while something is pending waits for the `tail`, and its caller
+/// resumes jobs after the operation ran (`enqueue`, `release`). This queue makes the same decision by the same `pending`
+/// count. Where the operation runs on the connection is a separate matter, as a future runs only when polled: every
+/// operation runs at its call unless a transaction holds the connection, and then right after that transaction ends,
+/// in call order, whether its future was polled or not, as upstream's promise jobs run whoever awaits them.
+///
+/// The calling thread sends an operation to the connection thread and waits for the answer, as node:sqlite's
+/// synchronous call blocks the event loop. The lock of `state` is held from the decision to run until the answer is
+/// there, so no other thread's operation runs in between or inside a transaction it did not start. The lock is
+/// reentrant: an open transaction dropped while its thread holds it, inside a channel's send, rolls back there.
 struct SerialOperationQueue {
     requests: mpsc::Sender<Request>,
+    state: ReentrantMutex<RefCell<QueueState>>,
+}
+
+/// One operation or transaction counted in `pending`, uncounted once (`this.pending--`): when upstream does, or when
+/// its future is dropped.
+struct Pending {
+    queue: Arc<SerialOperationQueue>,
+    counted: bool,
+}
+
+impl Pending {
+    fn uncount(&mut self) {
+        if std::mem::take(&mut self.counted) {
+            let state = self.queue.state.lock();
+            state.borrow_mut().pending -= 1;
+        }
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.uncount();
+    }
+}
+
+/// Polls `future` to its end, then one promise job more if it was ready at its first poll: `this.tail.then(...)` on a
+/// tail that settled already runs its reaction a job later, and on one that settles later in the job its wakeup is.
+async fn reaction<F: Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let mut waited = false;
+    let (value, at_once) = std::future::poll_fn(|context| match future.as_mut().poll(context) {
+        Poll::Ready(value) => Poll::Ready((value, !waited)),
+        Poll::Pending => {
+            waited = true;
+            Poll::Pending
+        }
+    })
+    .await;
+    if at_once {
+        job().await;
+    }
+    value
 }
 
 impl SerialOperationQueue {
-    fn run<T: Send + 'static>(
+    fn new(requests: mpsc::Sender<Request>) -> Self {
+        Self {
+            requests,
+            state: ReentrantMutex::new(RefCell::new(QueueState {
+                pending: 0,
+                holder: false,
+                waiting: VecDeque::new(),
+                barrier: None,
+            })),
+        }
+    }
+
+    /// Send `request` to the connection thread and wait for its answer; `closed()` when the thread is gone. Called only
+    /// by the holder of the lock of `state`.
+    fn call<T>(
         &self,
-        operation: impl FnOnce(Reply<T>) -> Request,
+        request: impl FnOnce(mpsc::SyncSender<T>) -> Request,
+        closed: impl FnOnce() -> T,
+    ) -> T {
+        let (reply, answer) = mpsc::sync_channel(1);
+        if self.requests.send(request(reply)).is_err() {
+            return closed();
+        }
+        answer.recv().unwrap_or_else(|_| closed())
+    }
+
+    /// Run one operation on the connection thread now.
+    fn operate<T>(&self, start: Start<T>) -> Result<T, SqliteError> {
+        self.call(
+            |reply| Request::Operation(start(reply)),
+            || Err(SqliteError::NotOpen),
+        )
+    }
+
+    /// A new barrier as the queue's `tail`, with the one before it.
+    fn barrier(state: &mut QueueState) -> (Option<Shared<oneshot::Receiver<()>>>, Barrier) {
+        let (release, barrier) = oneshot::channel();
+        (
+            state.barrier.replace(barrier.shared()),
+            Barrier(Some(release)),
+        )
+    }
+
+    /// `this.pending++`.
+    fn count(self: &Arc<Self>, state: &mut QueueState) -> Pending {
+        state.pending += 1;
+        Pending {
+            queue: self.clone(),
+            counted: true,
+        }
+    }
+
+    /// Upstream's `run`: at once when nothing is pending, else behind everything before it (`enqueue`).
+    fn run<T: Send + 'static>(self: &Arc<Self>, start: Start<T>) -> SqliteFuture<T> {
+        self.run_with(move |queue| queue.operate(start))
+    }
+
+    /// `run` of the synchronous `operation` on the connection.
+    fn run_with<T: Send + 'static>(
+        self: &Arc<Self>,
+        operation: impl FnOnce(&SerialOperationQueue) -> Result<T, SqliteError> + Send + 'static,
     ) -> SqliteFuture<T> {
-        let (reply, result, answer) = Routed::channel();
+        let guard = self.state.lock();
+        let mut state = guard.borrow_mut();
+        if state.pending == 0 {
+            drop(state);
+            // `Promise.resolve(operation())`, which the caller awaits.
+            let result = operation(self);
+            drop(guard);
+            return Box::pin(await_settled(result));
+        }
+        let mut pending = self.count(&mut state);
+        let tail = state.barrier.clone();
+        let (sender, result) = oneshot::channel();
+        let run: Run = Box::new(move |queue| {
+            let _ = sender.send(operation(queue));
+        });
+        if state.holder || !state.waiting.is_empty() {
+            state.waiting.push_back(Waiting::Operation(run));
+            drop(state);
+        } else {
+            drop(state);
+            run(self);
+        }
+        drop(guard);
         let in_flight = InFlight::start();
-        let sent = self.requests.send(operation(reply)).is_ok();
-        answer.wait();
         Box::pin(async move {
             let _in_flight = in_flight;
-            if !sent {
-                return Err(SqliteError::NotOpen);
+            // `this.tail.then(operation)`. The operation ran on the connection as soon as the transaction before it
+            // ended; its caller goes on as upstream's does once the transaction let the queue go.
+            let result = reaction(async {
+                if let Some(tail) = tail {
+                    let _ = tail.await;
+                }
+                result.await
+            })
+            .await
+            .unwrap_or(Err(SqliteError::NotOpen));
+            // `release`: `operation.finally(() => this.pending--)`, then the caller's `await` of it, a job after the
+            // new `tail` settled.
+            let result = finally(result, || pending.uncount()).await;
+            job().await;
+            result
+        })
+    }
+
+    /// The transaction that held the connection ended: run what waited for it, in call order, up to the next
+    /// transaction, which then holds the connection.
+    fn release(self: &Arc<Self>) {
+        let guard = self.state.lock();
+        guard.borrow_mut().holder = false;
+        loop {
+            let next = guard.borrow_mut().waiting.pop_front();
+            match next {
+                None => return,
+                Some(Waiting::Operation(run)) => run(self),
+                Some(Waiting::Transaction { begin, begun }) => {
+                    match self.begin(begin) {
+                        Ok(open) => {
+                            if let Err(Ok(mut open)) = begun.send(Ok(open)) {
+                                // Its future is gone: nothing else will end it.
+                                drop(open.end(false));
+                                continue;
+                            }
+                            return;
+                        }
+                        Err(error) => {
+                            let _ = begun.send(Err(error));
+                        }
+                    }
+                }
             }
-            result.await.unwrap_or(Err(SqliteError::NotOpen))
+        }
+    }
+
+    /// Run `begin` now; once it ran, the transaction holds the connection.
+    fn begin(self: &Arc<Self>, begin: &'static str) -> Result<Open, SqliteError> {
+        let guard = self.state.lock();
+        self.operate(Box::new(move |reply| {
+            Operation::Exec(begin.to_owned(), reply)
+        }))?;
+        guard.borrow_mut().holder = true;
+        Ok(Open {
+            queue: self.clone(),
+            open: true,
         })
     }
 }
@@ -465,13 +602,13 @@ impl<'c> NodeSqliteExecutor<'c> {
 
     fn operate(&mut self, operation: Operation) {
         match operation {
-            Operation::Exec(sql, reply) => reply.send(self.exec(&sql)),
-            Operation::Run(sql, params, reply) => reply.send(self.run(&sql, &params)),
+            Operation::Exec(sql, reply) => drop(reply.send(self.exec(&sql))),
+            Operation::Run(sql, params, reply) => drop(reply.send(self.run(&sql, &params))),
             Operation::RunCounted(sql, params, reply) => {
-                reply.send(self.run_counted(&sql, &params))
+                drop(reply.send(self.run_counted(&sql, &params)))
             }
-            Operation::Get(sql, params, reply) => reply.send(self.get(&sql, &params)),
-            Operation::All(sql, params, reply) => reply.send(self.all(&sql, &params)),
+            Operation::Get(sql, params, reply) => drop(reply.send(self.get(&sql, &params))),
+            Operation::All(sql, params, reply) => drop(reply.send(self.all(&sql, &params))),
         }
     }
 
@@ -501,36 +638,6 @@ impl<'c> NodeSqliteExecutor<'c> {
             statements.shift_remove_index(0);
         }
         Ok(statements.last_mut().expect("the statement just cached").1)
-    }
-
-    /// Runs one transaction: `BEGIN`, its handle's operations, then `COMMIT` or `ROLLBACK`.
-    fn transaction(
-        &mut self,
-        begin: &str,
-        started: Reply<()>,
-        requests: &mpsc::Receiver<TransactionRequest>,
-    ) {
-        if let Err(error) = self.exec(begin) {
-            started.send(Err(error));
-            return;
-        }
-        started.send(Ok(()));
-        loop {
-            match requests.recv() {
-                Ok(TransactionRequest::Operation(operation)) => self.operate(operation),
-                Ok(TransactionRequest::End { commit, reply }) => {
-                    let outcome = self.end(commit);
-                    if let Some(reply) = reply {
-                        reply.send(outcome);
-                    }
-                    return;
-                }
-                Err(mpsc::RecvError) => {
-                    drop(self.end(false));
-                    return;
-                }
-            }
-        }
     }
 
     fn end(&mut self, commit: bool) -> Result<(), TransactionFailure> {
@@ -587,11 +694,7 @@ fn serve(database: DatabaseSync, mode: NodeSqliteMode, requests: &mpsc::Receiver
         loop {
             match requests.recv() {
                 Ok(Request::Operation(operation)) => executor.operate(operation),
-                Ok(Request::Transaction {
-                    begin,
-                    started,
-                    requests,
-                }) => executor.transaction(begin, started, &requests),
+                Ok(Request::End { commit, reply }) => drop(reply.send(executor.end(commit))),
                 Ok(Request::Close(reply)) => break reply,
                 Err(mpsc::RecvError) => return,
             }
@@ -605,106 +708,101 @@ fn serve(database: DatabaseSync, mode: NodeSqliteMode, requests: &mpsc::Receiver
     let closed = connection
         .close()
         .map_err(|(_, error)| SqliteError::from(error));
-    close.send(checkpoint.and(closed));
+    drop(close.send(checkpoint.and(closed)));
     for request in requests {
         match request {
             Request::Operation(operation) => operation.refuse(|| SqliteError::NotOpen),
-            Request::Transaction { started, .. } => started.send(Err(SqliteError::NotOpen)),
-            Request::Close(reply) => reply.send(Ok(())),
+            Request::End { reply, .. } => {
+                drop(reply.send(Err(TransactionFailure::Statement(SqliteError::NotOpen))))
+            }
+            Request::Close(reply) => drop(reply.send(Ok(()))),
         }
     }
 }
 
-/// The handle a transaction callback gets: its operations go to the transaction's channel while it is active.
+/// The handle a transaction callback gets: its operations run at once while the transaction is active, as the holder
+/// of the connection.
 struct NodeSqliteTransaction {
-    requests: mpsc::Sender<TransactionRequest>,
+    queue: Arc<SerialOperationQueue>,
     scope: Arc<AtomicBool>,
 }
 
 impl NodeSqliteTransaction {
-    fn run_operation<T: Send + 'static>(
-        &self,
-        operation: impl FnOnce(Reply<T>) -> Operation,
-    ) -> SqliteFuture<T> {
-        if !self.scope.load(Ordering::SeqCst) {
-            return Box::pin(async { Err(SqliteError::TransactionInactive) });
-        }
-        let (reply, result, answer) = Routed::channel();
-        let in_flight = InFlight::start();
-        let sent = self
-            .requests
-            .send(TransactionRequest::Operation(operation(reply)))
-            .is_ok();
-        answer.wait();
-        Box::pin(async move {
-            let _in_flight = in_flight;
-            if !sent {
-                return Err(SqliteError::TransactionInactive);
-            }
-            result
-                .await
-                .unwrap_or(Err(SqliteError::TransactionInactive))
-        })
+    /// Upstream's `async runOperation`: rejects once the transaction ended, else runs the operation at once.
+    fn run_operation<T: Send + 'static>(&self, start: Start<T>) -> SqliteFuture<T> {
+        let result = if self.scope.load(Ordering::SeqCst) {
+            let _state = self.queue.state.lock();
+            self.queue.operate(start)
+        } else {
+            Err(SqliteError::TransactionInactive)
+        };
+        Box::pin(await_settled(result))
     }
 }
 
 impl SqliteExecutor for NodeSqliteTransaction {
     fn exec(&self, sql: &str) -> SqliteFuture<()> {
-        self.run_operation(|reply| Operation::Exec(sql.to_owned(), reply))
+        let sql = sql.to_owned();
+        self.run_operation(Box::new(move |reply| Operation::Exec(sql, reply)))
     }
 
     fn run(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<()> {
-        self.run_operation(|reply| Operation::Run(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| Operation::Run(sql, params, reply)))
     }
 
     fn run_counted(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<u64> {
-        self.run_operation(|reply| Operation::RunCounted(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| {
+            Operation::RunCounted(sql, params, reply)
+        }))
     }
 
     fn get(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<Option<SqliteRow>> {
-        self.run_operation(|reply| Operation::Get(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| Operation::Get(sql, params, reply)))
     }
 
     fn all(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<Vec<SqliteRow>> {
-        self.run_operation(|reply| Operation::All(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| Operation::All(sql, params, reply)))
     }
 }
 
-/// Ends a transaction once: with `COMMIT` or `ROLLBACK` when its future gets there, with `ROLLBACK` when the future is
-/// dropped first.
-struct TransactionEnd {
-    requests: Option<mpsc::Sender<TransactionRequest>>,
+/// A transaction that ran `BEGIN` and holds the connection: rolled back when it is dropped before it ended, as
+/// nothing else ends it then.
+struct Open {
+    queue: Arc<SerialOperationQueue>,
+    open: bool,
 }
 
-impl TransactionEnd {
-    fn end(&mut self, commit: bool) -> oneshot::Receiver<Result<(), TransactionFailure>> {
-        let (reply, outcome, answer) = Routed::channel();
-        match self.requests.take() {
-            Some(requests) => drop(requests.send(TransactionRequest::End {
-                commit,
-                reply: Some(reply),
-            })),
-            None => drop(reply),
-        }
-        answer.wait();
+impl Open {
+    /// `COMMIT` or `ROLLBACK`, at once, then what waited for the connection runs.
+    fn end(&mut self, commit: bool) -> Result<(), TransactionFailure> {
+        self.open = false;
+        let outcome = {
+            let _state = self.queue.state.lock();
+            self.queue.call(
+                |reply| Request::End { commit, reply },
+                || Err(TransactionFailure::Statement(SqliteError::NotOpen)),
+            )
+        };
+        self.queue.release();
         outcome
     }
 }
 
-impl Drop for TransactionEnd {
+impl Drop for Open {
     fn drop(&mut self) {
-        if let Some(requests) = self.requests.take() {
-            drop(requests.send(TransactionRequest::End {
-                commit: false,
-                reply: None,
-            }));
+        if self.open {
+            drop(self.end(false));
         }
     }
 }
 
 /// `SqliteDatabase` adapter backed by a rusqlite connection on its own thread.
 pub struct NodeSqliteDatabase {
-    access: SerialOperationQueue,
+    access: Arc<SerialOperationQueue>,
     mode: NodeSqliteMode,
 }
 
@@ -717,40 +815,63 @@ impl NodeSqliteDatabase {
             .spawn(move || serve(database, mode, &received))
             .expect("the SQLite connection thread starts");
         Self {
-            access: SerialOperationQueue { requests },
+            access: Arc::new(SerialOperationQueue::new(requests)),
             mode,
         }
     }
 
-    fn run_operation<T: Send + 'static>(
-        &self,
-        operation: impl FnOnce(Reply<T>) -> Operation,
-    ) -> SqliteFuture<T> {
-        self.access
-            .run(|reply| Request::Operation(operation(reply)))
+    fn run_operation<T: Send + 'static>(&self, start: Start<T>) -> SqliteFuture<T> {
+        self.access.run(start)
     }
 }
 
 impl SqliteExecutor for NodeSqliteDatabase {
     fn exec(&self, sql: &str) -> SqliteFuture<()> {
-        self.run_operation(|reply| Operation::Exec(sql.to_owned(), reply))
+        let sql = sql.to_owned();
+        self.run_operation(Box::new(move |reply| Operation::Exec(sql, reply)))
     }
 
     fn run(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<()> {
-        self.run_operation(|reply| Operation::Run(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| Operation::Run(sql, params, reply)))
     }
 
     fn run_counted(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<u64> {
-        self.run_operation(|reply| Operation::RunCounted(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| {
+            Operation::RunCounted(sql, params, reply)
+        }))
     }
 
     fn get(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<Option<SqliteRow>> {
-        self.run_operation(|reply| Operation::Get(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| Operation::Get(sql, params, reply)))
     }
 
     fn all(&self, sql: &str, params: &[SqliteValue]) -> SqliteFuture<Vec<SqliteRow>> {
-        self.run_operation(|reply| Operation::All(sql.to_owned(), params.to_vec(), reply))
+        let (sql, params) = (sql.to_owned(), params.to_vec());
+        self.run_operation(Box::new(move |reply| Operation::All(sql, params, reply)))
     }
+}
+
+/// The async operation upstream's `transaction` queues, from its `BEGIN` on: the callback, then `COMMIT` or
+/// `ROLLBACK`. `begun` is the open transaction, or the failure of its `BEGIN`.
+async fn transaction_body(
+    queue: Arc<SerialOperationQueue>,
+    begun: Result<Open, SqliteError>,
+    callback: TransactionCallback<'_>,
+) -> Result<(), TransactionFailure> {
+    let mut open = begun.map_err(TransactionFailure::Statement)?;
+    let scope = Arc::new(AtomicBool::new(true));
+    let handle = Arc::new(NodeSqliteTransaction {
+        queue,
+        scope: scope.clone(),
+    });
+    // `await callback(...)`.
+    let settled = callback(handle).await;
+    job().await;
+    scope.store(false, Ordering::SeqCst);
+    open.end(settled == CallbackSettled::Resolved)
 }
 
 impl SqliteDatabase for NodeSqliteDatabase {
@@ -763,33 +884,63 @@ impl SqliteDatabase for NodeSqliteDatabase {
             NodeSqliteMode::ReadOnly => "BEGIN",
             NodeSqliteMode::ReadWrite => "BEGIN IMMEDIATE",
         };
-        let (requests, received) = mpsc::channel();
-        let started = self.access.run(|started| Request::Transaction {
-            begin,
-            started,
-            requests: received,
-        });
-        let mut end = TransactionEnd {
-            requests: Some(requests.clone()),
-        };
-        Box::pin(async move {
-            started.await.map_err(TransactionFailure::Statement)?;
-            let scope = Arc::new(AtomicBool::new(true));
-            let handle = Arc::new(NodeSqliteTransaction {
-                requests,
-                scope: scope.clone(),
+        let queue = self.access.clone();
+        let guard = queue.state.lock();
+        let mut state = guard.borrow_mut();
+        // Upstream's `runAsync`: at once when nothing is pending; else behind everything before it (`enqueue`).
+        let immediate = state.pending == 0;
+        let mut pending = queue.count(&mut state);
+        let (tail, mut barrier) = SerialOperationQueue::barrier(&mut state);
+        let (sender, begun) = oneshot::channel();
+        if state.holder || !state.waiting.is_empty() {
+            state.waiting.push_back(Waiting::Transaction {
+                begin,
+                begun: sender,
             });
-            let settled = callback(handle).await;
-            scope.store(false, Ordering::SeqCst);
-            let _in_flight = InFlight::start();
-            end.end(settled == CallbackSettled::Resolved)
-                .await
-                .unwrap_or(Err(TransactionFailure::Statement(SqliteError::NotOpen)))
+            drop(state);
+        } else {
+            drop(state);
+            let _ = sender.send(queue.begin(begin));
+        }
+        drop(guard);
+        Box::pin(async move {
+            if immediate {
+                let begun = begun.await.unwrap_or(Err(SqliteError::NotOpen));
+                let outcome = transaction_body(queue, begun, callback).await;
+                // `started.finally(() => { this.pending--; releaseBarrier(); })`, which the caller awaits.
+                let outcome = finally(outcome, || {
+                    pending.uncount();
+                    barrier.release();
+                })
+                .await;
+                return await_settled(outcome).await;
+            }
+            // `this.tail.then(operation)`: the operation starts in the reaction job after the tail settled.
+            let begun = reaction(async {
+                if let Some(tail) = tail {
+                    let _ = tail.await;
+                }
+                begun.await
+            })
+            .await
+            .unwrap_or(Err(SqliteError::NotOpen));
+            let outcome = transaction_body(queue, begun, callback).await;
+            // The promise `then` returned is resolved with the operation's promise, a thenable:
+            // `NewPromiseResolveThenableJob`, then the reaction that settles it.
+            job().await;
+            job().await;
+            // `release`: `finally(() => this.pending--)`, then the new `tail` (`settled.then(ignore)`) and, a job later,
+            // the caller's `await`.
+            let outcome = finally(outcome, || pending.uncount()).await;
+            barrier.release();
+            job().await;
+            outcome
         })
     }
 
     fn close(&self) -> SqliteFuture<()> {
-        self.access.run(Request::Close)
+        self.access
+            .run_with(|queue| queue.call(Request::Close, || Ok(())))
     }
 }
 

@@ -22,12 +22,12 @@
 //!   poll returns, so such a wait could only end on the caller's next poll or on a timer, and the first stalls the core
 //!   for as long as the caller's runtime is not driven while the second makes the order depend on timing. Host code
 //!   that needs upstream's order of continuations runs on the core with `run_on_core` (PORTING.md, "Runtime").
-//! - SQLite's answers enter through the inbox too, as an entry that sends the answer
-//!   (`chord::sqlite::node::route_replies`): before it runs, the answer is not there for any future of the core. A
-//!   future polled for another reason, such as a task the core spawned after it sent the request, sees the answer
-//!   only after the core ran the work it can run without it. If the connection thread's send wrote the answer at once,
-//!   how far the core got before it took the answer would depend on how fast that thread was: crash::nested_tools_park
-//!   then reserved two tasks in one commit about once in 360 runs under load, where upstream reserves them in two.
+//! - SQLite runs at the call: the core waits for the connection thread's answer (`chord::sqlite::node`), as
+//!   node:sqlite's synchronous calls block Node's thread, and the operation's future settles in the promise jobs
+//!   upstream's does. How far the core got when a commit is stored and published is then the same count of jobs every
+//!   time, whatever the speed of the connection thread: with an answer that came whenever the connection thread was
+//!   done, crash::nested_tools_park reserved two tasks in one commit about once in 360 runs under load, where upstream
+//!   reserves them in two.
 //! - The runtime polls its local queue (tasks woken on the core thread: the microtasks) before work from other threads
 //!   and the drivers (I/O completions, timers: the macrotasks), `global_queue_interval` and `event_interval` set to
 //!   their maximum. This is close to JavaScript's split, but no guarantee rests on it: one that spans several tasks
@@ -149,7 +149,7 @@ struct Progress {
     steps: AtomicU64,
     /// Messages posted to the inbox and not taken yet.
     queued: AtomicU64,
-    /// Requests the core sent to SQLite connection threads and has not taken the answer of
+    /// SQLite operations the core queued behind a transaction and that have not settled
     /// (`chord::sqlite::node::track_requests`).
     requests: Arc<std::sync::atomic::AtomicUsize>,
     /// Cleared when the core thread stops.
@@ -294,14 +294,6 @@ impl Core {
                 CURRENT.with(|current| *current.borrow_mut() = Some(handle.clone()));
                 #[cfg(feature = "test-hooks")]
                 chord::sqlite::node::track_requests(Some(handle.inbox.progress.requests.clone()));
-                // SQLite's answers enter through the inbox, as the wakeups of other threads do (the header says
-                // why). Weak: a request in a connection thread's queue may outlive the core; its answer is dropped.
-                let routed = Arc::downgrade(&handle.inbox);
-                chord::sqlite::node::route_replies(Some(Arc::new(move |deliver| {
-                    if let Some(inbox) = routed.upgrade() {
-                        inbox.post(Message::Entry(deliver));
-                    }
-                })));
                 let _ = ready.send((handle.runtime.clone(), handle.thread));
                 // Not proxied: the inbox wakes it.
                 runtime.spawn(tokio::task::unconstrained(pump(handle.inbox.clone())));
@@ -738,6 +730,16 @@ pub async fn returned<F: Future>(future: F) -> F::Output {
     value
 }
 
+/// [`returned`] as a method, for an `await f()` written as a chain of calls.
+pub trait Returned: Future + Sized {
+    /// `await f()` for the async function call `self`: [`returned`].
+    fn returned(self) -> impl Future<Output = Self::Output> {
+        returned(self)
+    }
+}
+
+impl<F: Future> Returned for F {}
+
 /// `await Promise.resolve()`: let the tasks already queued on the core run (the microtasks queued before), then go on,
 /// ahead of work from other threads, I/O completions and timers. The task wakes itself once, which puts it at the end
 /// of the core's local queue.
@@ -880,8 +882,9 @@ const FLUSH_ROUNDS: usize = 100_000;
 /// until every such core is idle ([`idle`]), then lets the caller's runtime run what is ready (`yield_now`); the flush
 /// resolves after [`FLUSH_QUIET_ROUNDS`] rounds in a row in which no core polled a task or took a message. What waits
 /// on the test, on a timer that is not due, or on I/O other than SQLite stays pending, as it does across upstream's
-/// flush. SQLite requests count as work, as node:sqlite answers them synchronously upstream. The caller's runtime
-/// keeps running meanwhile, so a paused clock does not advance. No sleep: the result does not depend on timing.
+/// flush. SQLite operations queued behind a transaction count as work, as node:sqlite runs them in the jobs after it
+/// upstream; the others ran at their call. The caller's runtime keeps running meanwhile, so a paused clock does not
+/// advance. No sleep: the result does not depend on timing.
 ///
 /// Called on a core (a test body run with `run_on_core`), it flushes that core and the other cores of the Sessions
 /// opened on the runtime that core's Session was opened on ([`flush_on_core`]).

@@ -12,7 +12,7 @@ workspace = true
 [features]
 # Test-only hooks, such as `spy_adopt`, `spy_adopt_held` and `spy_published`. pi-durable's own tests turn it on through
 # the dev-dependency on itself below; the app's build leaves it off, so the hooks cost nothing there. Chord's hooks
-# come with it (`chord::sqlite::node::wait_for_answers`).
+# come with it.
 test-hooks = ["chord/test-hooks"]
 
 [dependencies]

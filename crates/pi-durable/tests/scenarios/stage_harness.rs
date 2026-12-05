@@ -86,6 +86,7 @@ use pi_durable::harness::types::{
     ToolRegistration, ToolReplay, ToolReturn,
 };
 use pi_durable::session::core_thread::CoreHandle;
+use pi_durable::session::core_thread::Returned;
 use pi_durable::signals::{SignalDefinition, SignalToken, define_signal};
 use pi_durable::tool_search::create_tool_search_extension;
 use pi_durable::types::{
@@ -2577,6 +2578,7 @@ impl Storage for RecordingStorage {
                     },
                     context,
                 )
+                .returned()
                 .await?;
         }
         drop(guard);

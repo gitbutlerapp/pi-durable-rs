@@ -10,6 +10,7 @@
 
 use serde::Serialize;
 
+use crate::session::core_thread::Returned;
 use chord::sqlite::{SqliteError, SqliteExecutor, SqliteRow, SqliteValue};
 
 use super::rows::{Cell, encode_json};
@@ -91,6 +92,7 @@ pub async fn insert_rows(
         &large,
         conflict,
     )
+    .returned()
     .await
 }
 

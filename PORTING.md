@@ -57,14 +57,19 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
 
 - The Harness core (Session, scheduler, task state, publication, observers) runs on one thread with a current-thread
   tokio runtime per Session, whatever runtime the caller uses (PLAN section 4, "Harness concurrency";
-  `session/core_thread.rs`). I/O runs on the shared runtime and reports back over channels. SQLite runs on its own
-  thread (Chord's rusqlite driver).
+  `session/core_thread.rs`). I/O runs on the shared runtime and reports back over channels. SQLite's connection is
+  owned by a thread of its own (Chord's rusqlite driver), and the calling thread waits for each operation's answer, as
+  node:sqlite's synchronous calls block Node's thread: an operation runs at its call, unless a transaction holds the
+  connection, and then right after that transaction ends, in call order, whether its future was polled or not.
 - What keeps JavaScript's event-loop order there: core tasks run without tokio's budget (`unconstrained`); a call
   from another thread enters through the core's inbox and runs at the call, and the calls of one thread enter in the
   order it makes them; its result is handed over a microtask after it settled; wakeups from other threads enter
-  through the inbox, so one event's wakeups join the queue together and in order. A SQLite answer to a request the
-  core sent enters through the inbox too (Chord's `route_replies`): its value is not there before, so no future polled
-  for another reason sees it while the core still runs work that does not need it. `core_thread::microtask()` is one
+  through the inbox, so one event's wakeups join the queue together and in order. A SQLite operation's future
+  settles in the promise jobs upstream's does (Chord's `SerialOperationQueue`, sqlite/node.rs), and pi-durable's
+  SQLite storage and `GuardedStorage.commit` take a microtask wherever upstream awaits one of its own async functions
+  (`core_thread::returned`, the `Returned` trait), so a storage call takes as many turns of the core's queue as
+  upstream's: 39 to 44 for a commit in the scenarios, which decides which later commits join the next storage call.
+  `core_thread::microtask()` is one
   turn of the core's queue, `core_thread::macrotask()` (`yield_now`) waits for the whole queue; never use `yield_now`
   for an upstream `await`.
 - Where the caller's code runs decides how much of upstream's order it gets:
@@ -86,7 +91,8 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
     TypeScript test body runs on the Harness's own event loop, and `run_on_core` is the Rust equivalent. The header of
     each file that has such cases names them: `harness_tasks`, `harness_continue`, `harness_signals`,
     `harness_structured`, `harness_ownership`, `harness_restart_failure`, `harness_turn_limit`, `harness_view`,
-    `session_watches`, and the Rust-only `harness_tool_parks::deep_checkpoints` case. A case joins the list when a stress run (two copies of the
+    `session_watches`, `harness_tools_recovery`, `harness_scheduler_retention`, and the Rust-only
+    `harness_tool_parks::deep_checkpoints` case. A case joins the list when a stress run (two copies of the
     upstream test binary at once) shows its order depends on it; most cases await each call and check only what the
     awaited call returned, which holds whenever the caller runs. Rust's own tests that compare a counting clock's
     timestamps run on the core for the same reason. `core_thread::flush()` called on a core flushes that core and the
@@ -105,7 +111,7 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   nothing checks for it.
 - Tests wait for the core with `core_thread::flush()` (behind `test-hooks`), upstream's `flush()`: it resolves once
   the cores of the Sessions opened on the test's runtime ran everything they can (no task polled, no message taken,
-  no SQLite request in flight) and the test's runtime ran what they handed it. `session_support::flush` and
+  no SQLite operation waiting behind a transaction) and the test's runtime ran what they handed it. `session_support::flush` and
   `task_support::eventually`/`settled` use it. Never port an upstream `flush()` or `eventually()` as a sleep or a
   real-time poll; upstream's own `setTimeout(resolve, ms)` and `waitFor()` stay as they are.
 - Upstream awaits get a turn of their own only where an ordering test needs it ("Ordering guarantees" below says
@@ -271,7 +277,7 @@ Record each in the file's header and keep this list current.
 | Strings that hold a lone surrogate: a `.slice` that cuts a surrogate pair, `"\ud83d"` escapes in JSON or YAML, and the yaml package's error excerpts, which cut lines at 80 UTF-16 units | The lone surrogate becomes U+FFFD (pi-js utf16.rs, pi-yaml errors.rs and compose/resolve_flow_scalar.rs) | A Rust `String` cannot hold one (PLAN.md, section 3, item 6). Printed text is the same, since stdout writes U+FFFD for it too, but `JSON.stringify` writes `\ud83d` where Rust writes U+FFFD. Matching it needs a string type that can carry lone surrogates; that decision is listed for David |
 | The `yaml` package's objects, which have identity: every alias of an anchor is the same object, and an alias inside its own anchor makes a cycle | `pi_yaml::Parsed`: the objects in a `Heap`, values refer to them by `ObjectId` (pi-yaml value.rs); pi-coding-agent's `Frontmatter` reads fields from it without converting it | An alias costs one id, so a small document cannot expand into millions of values, cycles need no reference counting, and `SameValueZero` compares ids as JavaScript compares identities |
 | `RangeError: Maximum call stack size exceeded` from `JSON.stringify`, `copyJson`, `structuredClone` and recursive walks of values nested deeper than V8's stack | `pi_js::depth`: one limit, `MAX_DEPTH` (1,000 levels), and `StackOverflow` with that message where upstream throws (`try_stringify`, `check_depth`); `grow` adds stack in recursive walks, `drop_deep` drops a value without recursion | A Rust stack overflow aborts the process. pi-schema, pi-codemode, pi-ai's faux provider and tool call arguments, chord's `Json` conversions, the Harness's tool calls, `appendEntry` and the SQLite reads use it. Upstream's own limit depends on the stack in use (6,035 levels for `JSON.stringify` with an empty stack), so between 1,000 and that, Rust fails where upstream may not |
-| The relative order of two independent tasks whose order depends on I/O timing: a SQLite answer, a provider stream, a real timer, a retry backoff against a compaction | Not matched: such results re-enter the core when they arrive; scenarios order such work with gates (fixtures/scenarios/README.md, "Gates"), so both runners take the same path. Tasks that finish without I/O between them (tools that resolve at once, nested calls, handlers that await one promise) run in upstream's order ("Ordering guarantees") | Upstream's own order there depends on when the I/O answers; SQLite answers from a thread of its own in Rust. Supervisor's decision, 2026-12-02, narrowed for fix-durable-harness-tests-ownership-4 |
+| The relative order of two independent tasks whose order depends on I/O timing: a provider stream, a real timer, a retry backoff against a compaction | Not matched: such results re-enter the core when they arrive; scenarios order such work with gates (fixtures/scenarios/README.md, "Gates"), so both runners take the same path. Tasks that finish without I/O between them (tools that resolve at once, nested calls, handlers that await one promise) run in upstream's order ("Ordering guarantees"). SQLite is not I/O of this kind: it answers at the call, as node:sqlite does ("Runtime") | Upstream's own order there depends on when the I/O answers. Supervisor's decision, 2026-12-02, narrowed for fix-durable-harness-tests-ownership-4 |
 | JavaScript `Map` and `Set` deletes, O(1) amortized and order-keeping | `JsMap` and `JsSet` (pi-durable types.rs) for the Session's and the scheduler's indexes | `IndexMap::shift_remove` moves every later entry, which made reserving a 20,000-task chain quadratic; other `IndexMap`s that stay small keep `shift_remove` |
 | `bigint` and `undefined` values and schemas in pi-schema (TypeBox `Type.BigInt`, `BigInt(...)` values, `{ x: undefined }`) | not represented: pi-schema works on `serde_json::Value`, so a `bigint` or `undefined` schema accepts no value | Every value Rust coerces or validates comes from JSON, where neither occurs, and upstream's `JSON.stringify` throws on a bigint, so a bigint result could not be stored or sent upstream either. Supervisor's decision, 2026-12-02 |
 | `JSON.parse` reads a number beyond f64's range, such as `1e400`, as `Infinity` | `pi_js::json_parse` fails with serde_json's "number out of range at line 1 column 5" | A `serde_json::Value` cannot hold `Infinity`. A tool call with such an argument gets an `argumentsError` in Rust, where upstream's validator sees `Infinity`. David's decision, 2026-12-03: accept it |
@@ -332,6 +338,7 @@ are in `pi_durable_upstream`.
 | The core never waits for a caller's progress: a caller whose single-threaded runtime is alive and idle (its `block_on` returned, a polled result kept, its thread blocked) stalls no other call, and a runtime's next driver thread reaches the core. | `session/core_thread.rs` header | `ordering rust_port::a_caller_that_keeps_its_current_thread_runtime_idle_stalls_no_other_call` |
 | A call from a `spawn_blocking` thread of a single-threaded runtime settles beside the calls of the thread that drives the runtime. | `session/core_thread.rs` header | `ordering rust_port::a_call_from_a_blocking_thread_of_a_current_thread_runtime_settles` |
 | A watch the Session or the Harness hands to a caller (a document, the task graph, a conversation's view) delivers on the core, whatever thread starts it: one started from a current-thread runtime that then idles, from one that shuts down right after, or from a thread with no runtime gets every later commit. | chord `watch.rs` header (`Spawn`), `session/core_thread.rs` header | `ordering rust_port::watches::a_document_watch_started_off_the_core_delivers_on_the_core`, `ordering rust_port::watches::a_task_graph_watch_started_off_the_core_delivers_on_the_core`, `ordering rust_port::watches::a_view_watch_started_off_the_core_delivers_on_the_core` |
+| A commit on SQLite made on the core is published in the 44th microtask after the call, as upstream's on `openNodeSqliteStorage`, whatever the speed of the connection thread. | `session/core_thread.rs` header, chord's `sqlite/node.rs` header (`SerialOperationQueue`), `core_thread::returned` | `ordering rust_port::a_commit_on_sqlite_is_published_after_upstream_s_microtasks_whatever_the_connection_thread_s_speed` |
 | A call into a stopped core blocks no thread: a synchronous call returns, an asynchronous result stays pending. | `session/core_thread.rs` header, `CoreHandle::enter` | `ordering rust_port::a_call_into_a_stopped_core_blocks_no_thread` |
 | A dropped Session's core thread ends and leaves no task on the runtime it was opened on (1,000 Sessions). | `session/core_thread.rs` header | `ordering rust_port::dropping_sessions_ends_their_core_threads` |
 | Of a commit's two parts stored together, the reservation pass that a publication asks for plans while the next part waits at `publishing`; the writer starts a flush at the admission, as `#pump` runs `#flush` at once. | `src/session/writer.ts:138-157`, `test/harness-tasks.test.ts:787-853` | `upstream harness_tasks::task_scheduling::runs_a_waiter_whose_last_dependency_is_published_while_a_reservation_pass_plans` |

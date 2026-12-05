@@ -43,7 +43,7 @@ use parking_lot::Mutex;
 use pi_js::AbortReason;
 
 use crate::errors::SessionFailed;
-use crate::session::core_thread::spawn_on_core;
+use crate::session::core_thread::{returned, spawn_on_core};
 use crate::types::{CommitResult, Seq, StorageWrite};
 
 /// What failed a part's publication: memory could not adopt it, or one of the Session's own observers threw.
@@ -365,7 +365,8 @@ impl Inner {
                 }
                 seqs[index] = Some(seq);
             };
-            match self.host.commit(&batches, &mut receive, &context).await {
+            // `await this.#host.commit(...)`, an async function.
+            match returned(self.host.commit(&batches, &mut receive, &context)).await {
                 Ok(committed) => result = Some(committed),
                 Err(error) => rejected = Some(error),
             }

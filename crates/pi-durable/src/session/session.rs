@@ -3909,9 +3909,15 @@ impl Storage for GuardedStorage {
         context: &Context,
     ) -> Result<CommitResult, AbortReason> {
         let _underway = self.begin()?;
-        // `return await call`, as in `call()`: the writer publishes a microtask after the backend settled, never
-        // inside the admission that sent the batch.
-        crate::session::core_thread::promise(self.storage.commit(batches, receive, context)).await
+        // `const call = (async () => this.#storage.commit(...))()`: the arrow's promise adopts the backend's. A job calls
+        // its `then`, which waits for a backend that has not settled by then (`promise`), and the reaction resolves the
+        // arrow's promise a job after the backend settled. Then `return await call`, one more.
+        let result =
+            crate::session::core_thread::promise(self.storage.commit(batches, receive, context))
+                .await;
+        crate::session::core_thread::microtask().await;
+        crate::session::core_thread::microtask().await;
+        result
     }
 
     /// The backend's own scope for a publication (`Storage::publishing`); not a call to guard.

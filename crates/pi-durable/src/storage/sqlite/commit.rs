@@ -15,6 +15,7 @@ use std::fmt;
 use indexmap::IndexMap;
 use pi_js::AbortReason;
 
+use crate::session::core_thread::Returned;
 use chord::sqlite::{SqliteError, SqliteExecutor, SqliteRow};
 
 use super::rows::{
@@ -294,6 +295,7 @@ impl CommitState {
             ),
             &ids,
         )
+        .returned()
         .await
         .map_err(database_error)?
         {
@@ -312,6 +314,7 @@ impl CommitState {
             ),
             &document_ids,
         )
+        .returned()
         .await
         .map_err(database_error)?
         {
@@ -331,6 +334,7 @@ impl CommitState {
             ),
             &delta_ids,
         )
+        .returned()
         .await
         .map_err(database_error)?
         {
@@ -341,7 +345,9 @@ impl CommitState {
                 );
             }
         }
-        let current = read_current(executor, tables, &addresses).await?;
+        let current = read_current(executor, tables, &addresses)
+            .returned()
+            .await?;
         Ok(Self {
             record_ids,
             documents,
@@ -539,6 +545,7 @@ async fn read_current(
         ),
         &values,
     )
+    .returned()
     .await
     .map_err(database_error)?;
     for row in rows {
@@ -712,6 +719,7 @@ impl PendingWrites {
             &record_ids,
             "ON CONFLICT(id) DO NOTHING",
         )
+        .returned()
         .await?;
         insert_rows(
             executor,
@@ -720,6 +728,7 @@ impl PendingWrites {
             &self.conversations,
             "",
         )
+        .returned()
         .await?;
         insert_rows(
             executor,
@@ -728,6 +737,7 @@ impl PendingWrites {
             &self.entries,
             "",
         )
+        .returned()
         .await?;
         let tasks: Vec<Vec<Cell>> = self.tasks.values().cloned().collect();
         insert_rows(
@@ -747,6 +757,7 @@ impl PendingWrites {
 				status = excluded.status, abort_requested = excluded.abort_requested,
 				background = excluded.background, record = excluded.record",
         )
+        .returned()
         .await?;
         let submissions: Vec<Vec<Cell>> = self.submissions.values().cloned().collect();
         insert_rows(
@@ -757,6 +768,7 @@ impl PendingWrites {
             "ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id,
 				request_id = excluded.request_id, status = excluded.status, record = excluded.record",
         )
+        .returned()
         .await?;
         // A created document is inserted, a stored one retired: one upsert writes both.
         let documents: Vec<Vec<Cell>> = self.documents.values().map(document_row).collect();
@@ -777,6 +789,7 @@ impl PendingWrites {
             &documents,
             "ON CONFLICT(id) DO UPDATE SET retired_at = excluded.retired_at, record = excluded.record",
         )
+        .returned()
         .await?;
         let cleared: Vec<Cell> = self.cleared.iter().map(|id| id_cell(*id)).collect();
         run_for_each(
@@ -787,6 +800,7 @@ impl PendingWrites {
             ),
             &cleared,
         )
+        .returned()
         .await?;
         let revisions: Vec<Vec<Cell>> = self.revisions.values().flatten().cloned().collect();
         insert_rows(
@@ -796,6 +810,7 @@ impl PendingWrites {
             &revisions,
             "",
         )
+        .returned()
         .await?;
         *self = Self::default();
         Ok(())

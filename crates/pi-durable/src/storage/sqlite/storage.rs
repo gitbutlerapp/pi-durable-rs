@@ -39,6 +39,7 @@ use super::rows::{address_parts, id_integer, is_current_only, parse_json, scope_
 use super::schema::{SqliteSchema, create_sqlite_schema};
 use crate::errors::StorageRequestError;
 use crate::ids::seq_from_number;
+use crate::session::core_thread::Returned;
 use crate::storage::scan::{ScanStart, next_cursor, safe_integer, scan_start};
 use crate::types::{
     CommitResult, ConversationId, ConversationQuery, ConversationRecord, Cursor, DocumentAddress,
@@ -212,7 +213,8 @@ impl WatchedExecutor<'_> {
     fn watched<T: Send + 'static>(&self, call: SqliteFuture<T>) -> SqliteFuture<T> {
         let failed = self.failed.clone();
         Box::pin(async move {
-            call.await.inspect_err(|_| {
+            // `return await call()` in an async function the caller awaits.
+            call.returned().await.inspect_err(|_| {
                 failed.store(true, Ordering::SeqCst);
             })
         })
@@ -432,6 +434,7 @@ impl SqliteStorage {
         }
         pending
             .flush(transaction, &self.schema.tables)
+            .returned()
             .await
             .map_err(database_error)?;
         let failed = Arc::new(AtomicBool::new(false));
@@ -439,7 +442,7 @@ impl SqliteStorage {
             executor: transaction,
             failed: failed.clone(),
         };
-        if let Err(error) = self.resolve_copies(&watched, &mut actions).await {
+        if let Err(error) = self.resolve_copies(&watched, &mut actions).returned().await {
             if failed.load(Ordering::SeqCst) {
                 return Err(error);
             }
@@ -834,6 +837,7 @@ impl SqliteStorage {
             let resolved = async {
                 let Some(stored) = self
                     .materialize_document(executor, copy.id, copy.at)
+                    .returned()
                     .await?
                 else {
                     return Err(error(format!(
@@ -906,17 +910,20 @@ impl Storage for SqliteStorage {
             .db
             .transaction(|transaction| async move {
                 let transaction: &dyn SqliteExecutor = &*transaction;
-                let metadata = self.read_metadata(transaction).await?;
+                let metadata = self.read_metadata(transaction).returned().await?;
                 let mut next = metadata.next_seq;
                 let mut seqs: Vec<Seq> = Vec::new();
                 let mut refused: Option<AbortReason> = None;
                 let mut candidate_next_id = initial_next_id;
                 // A failure of the database rejects the call and rolls back the batches before it with the transaction.
-                let mut state = CommitState::read(transaction, tables, batches).await?;
+                let mut state = CommitState::read(transaction, tables, batches)
+                    .returned()
+                    .await?;
                 let mut pending = PendingWrites::new();
                 for writes in batches {
                     let actions = match self
                         .check_batch(transaction, &state, &mut pending, writes)
+                        .returned()
                         .await?
                     {
                         CheckedBatch::Refused(error) => {
@@ -932,9 +939,10 @@ impl Storage for SqliteStorage {
                     seqs.push(seq);
                     candidate_next_id = candidate_next_id.max(self.candidate_next_id(writes));
                 }
-                pending.flush(transaction, tables).await?;
+                pending.flush(transaction, tables).returned().await?;
                 if !seqs.is_empty() {
                     self.write_metadata(transaction, metadata.next_id.max(candidate_next_id), next)
+                        .returned()
                         .await?;
                 }
                 Ok::<_, Thrown>((seqs, refused, candidate_next_id))
