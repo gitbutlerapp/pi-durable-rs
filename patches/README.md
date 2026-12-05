@@ -8,7 +8,7 @@ the oracle can run the TypeScript the app runs and the Rust port can follow it c
 | Path | What |
 | --- | --- |
 | `ts/0N-<name>.patch` | One change, against `packages/durable/src` at the pin, with `-p1` paths from the repository root. Its header says which patches it needs (`Needs:`) |
-| `series` | The patches the oracle applies, in this order. Empty until d1-patch-N adds its patch in the same commit as its Rust change |
+| `series` | The patches the oracle applies, in this order. Each d1-patch-N added its patch in the same commit as its Rust change; since d1-patch-2 (`5924adfd`) it holds all six, in the order of `series-all` |
 | `series-all` | Every patch, in an order they apply in, for checks and for the build with every change |
 | `cases.toml` | The upstream test cases whose expectation each patch changes (PORTING.md, "Patched cases") |
 
@@ -41,6 +41,19 @@ remaining differences are of two kinds:
   it through `generationHooks(runtime)`, a cast that compiles to returning `runtime.hooks`. `noteAfterSummary()`
   returns early instead of reading the entry under a condition. Both behave the same.
 
+The app's patch changes only `.js` files and 4 of the `.d.ts` files, and no source maps. So the dist the app runs,
+1.8.0's dist with the app's patch applied by its postinstall command (`server/package.json`), also differs from the
+all-patches build in the types of 4 more `.d.ts` files, which the TypeScript patches change and the app's patch leaves
+as they are: `codemode/describe.d.ts` (`codemodeSection()` takes `offered`), `harness/generation.d.ts`
+(`conversationStreamOptions()` and `modelRequest()` are exported), `harness/prompt.d.ts` (the doc comment of
+`planSystemEntries()`) and `harness/scheduler.d.ts` (`idleState` has `contextBytes`), and in the 20 `.map` files of
+the patched modules. None of these runs.
+
+d1-final-check checked this on 2026-12-05: `scripts/patches.sh check-orders` passed (711 orders), `compare-app`
+printed only the differences above, and the app's patch applied with the app's postinstall command to a copy of the
+oracle's unpatched build gives a dist that equals `~/code/agent/server/node_modules/@earendil-works/pi-durable/dist`
+byte for byte and differs from the all-patches build only as listed here.
+
 The app runs pi-durable 1.8.0 with the patch, and the pin is v1.8.0 (`867444aa6`) since sync-v1-8-0. The patches were
 written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0's, so they apply to v1.8.0 unchanged.
 
@@ -53,7 +66,7 @@ written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0'
 - Upstream files: `packages/durable/src/codemode/codemode.ts`, `packages/durable/src/codemode/describe.ts`.
 - Rust files: `crates/pi-durable/src/codemode/codemode.rs`, `crates/pi-durable/src/codemode/describe.rs`.
 - TypeScript patch: `ts/01-codemode-section.patch`. Needs none.
-- Rust commit: (d1-patch-1 fills this in).
+- Rust commit: `d27c71f3` (d1-patch-1).
 - Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
   between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
@@ -89,7 +102,7 @@ written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0'
   `crates/pi-durable/src/harness/generation.rs`, `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/02-compaction-continuation.patch`. Needs `04-cache-retention.patch` and
   `06-hooks-each.patch`, so d1-patch-2 waits for d1-patch-4 and d1-patch-6.
-- Rust commit: (d1-patch-2 fills this in).
+- Rust commit: `5924adfd` (d1-patch-2).
 - Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
   between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
@@ -112,7 +125,7 @@ written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0'
   `packages/ai/src/utils/transcript.ts`, which the pin has).
 - Rust files: `crates/pi-durable/src/harness/prompt.rs` (and `get_tool_state_changes` in pi-ai's transcript module).
 - TypeScript patch: `ts/03-tool-state-changes.patch`. Needs none.
-- Rust commit: (d1-patch-3 fills this in).
+- Rust commit: `ba52a84f` (d1-patch-3).
 - Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
   between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
@@ -133,7 +146,7 @@ written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0'
 - Rust files: `crates/pi-durable/src/harness/agent.rs`, `crates/pi-durable/src/harness/compaction.rs`,
   `crates/pi-durable/src/harness/generation.rs`, `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/04-cache-retention.patch`. Needs none.
-- Rust commit: (d1-patch-4 fills this in).
+- Rust commit: `b1fcf437` (d1-patch-4), with the audit's fixes in `77a931eb` (fix-d1-patch-4-1).
 - Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
   between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series: no upstream case, differential test or scenario. The golden write
@@ -156,7 +169,7 @@ written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0'
 - Rust files: `crates/pi-durable/src/harness/agent.rs`, `crates/pi-durable/src/harness/scheduler.rs`,
   `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/05-context-retention.patch`. Needs none.
-- Rust commit: (d1-patch-5 fills this in).
+- Rust commit: `ffc152c5` (d1-patch-5), with the audit's fixes in `d1148f55` (fix-d1-patch-5-1).
 - Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
   between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
@@ -177,7 +190,7 @@ written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0'
 - Rust files: `crates/pi-durable/src/types.rs`, `crates/pi-durable/src/harness/scheduler.rs`,
   `crates/pi-durable/src/harness/generation.rs`, `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/06-hooks-each.patch`. Needs none.
-- Rust commit: (d1-patch-6 fills this in).
+- Rust commit: `d17adb45` (d1-patch-6).
 - Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
   between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series: no upstream case, differential test or scenario.

@@ -1,0 +1,57 @@
+d1-final-check, 2026-12-05: the port at v1.8.0 (867444aa6) with the six patches of patches/series, checked against
+the app's patched pi-durable 1.8.0. All builds are the oracle's: .cache/upstream/867444aa6...-patched-28aa4d4ea652
+(series and series-all give the same key) and .cache/upstream/867444aa6... (unpatched).
+
+1. Patches
+
+scripts/patches.sh check-orders
+  patches: 6 patches, 711 orders of subsets tried, 0 failures
+
+scripts/patches.sh compare-app: only the differences patches/README.md lists ("<": the app's patch, ">": the build):
+  - compaction.js: the `data:` object of the compaction entry on one line or four; noteAfterSummary() returns early
+    (`if (note === undefined) return "";`) instead of `note === undefined ? undefined : await tx.entry(firstKept)`.
+  - generation.js: conversationStreamOptions()'s ternary on one line or three; `generationHooks(runtime).each(...)`
+    for `runtime.hooks.each(...)` in modelRequest() and providerPayload(), and the generationHooks() function.
+  - scheduler.js: the `if` of #sleepsOnSignals() on one line or five.
+
+The app's own patched dist: a copy of the unpatched build's packages/durable/dist under
+node_modules/@earendil-works/pi-durable in a temp dir, patched with the postinstall command of
+~/code/agent/server/package.json and ~/code/agent/server/patches/pi-durable.patch (read only). Every hunk applied
+without offset or fuzz.
+  - It equals ~/code/agent/server/node_modules/@earendil-works/pi-durable/dist byte for byte (diff -rq: nothing), so
+    the oracle's unpatched build is the published 1.8.0 dist.
+  - Against the all-patches build's dist, 27 files differ: the 20 .map files of the patched modules (the app's patch
+    changes no map), compaction.js, generation.js and scheduler.js as compare-app lists above, and 4 .d.ts files the
+    app's patch leaves as they are: codemode/describe.d.ts (codemodeSection() takes `offered`),
+    harness/generation.d.ts (conversationStreamOptions() and modelRequest() exported), harness/prompt.d.ts (doc
+    comment of planSystemEntries()), harness/scheduler.d.ts (idleState has contextBytes). No other .js file differs.
+
+2. Workspace against the all-patches oracle
+
+python3 scripts/check-task.py d1-final-check (cargo test --workspace --quiet): passed.
+  scenarios: 48 of 48 match end to end; checks 144/144 (provider 48/48, storage 48/48, harness 48/48)
+PI_SCENARIOS_JOBS=4 scripts/record-scenarios.sh (all 48, on the all-patches build): git status clean afterwards, so
+every expected file recorded by a d1-patch task with a shorter series is what the build with all six records.
+
+3. Golden read of the app's database
+
+Copy: sqlite3 "file:<app db>?mode=ro" ".backup .cache/d1-final-check-agent-copy.sqlite", 2026-12-05 14:50.
+GOLDEN_READ_DB=<copy> scripts/golden-read.sh: PASSED
+  plan: 50 seqs up to 2419611, 1945 task scopes, 46285 revisions of 24930 documents
+  both read in 172s: 1127947 lines from TypeScript, 1127947 from Rust; the dumps are the same (2398001449 bytes)
+  typed: every record reads, and every record Rust rewrites writes back as stored
+  golden write: 1057 pi.agent lives (3586 configure commits), 3733 usages, 495 of 505 pi.compaction entries;
+  Rust and TypeScript wrote the same bytes (15112 rows); 1177 of 1177 key layouts compared; nothing left out.
+Fields of the app's patch in the copy: 708 of 11945 pi.agent revisions hold cacheRetention, 498 of 505 compaction
+entries hold data.durationMs, and none of the 514 compaction tasks holds a checkpoint (all terminal), so startedAt is
+checked by the compaction scenarios and differential tests instead.
+
+4. harness_idle_scopes app_context_retention, wake steps of fix-d1-patch-5-1 (d1148f55)
+
+evidence/d1-idle-scopes-wake.py adds the Rust test's steps to a copy of upstream's test file in a clone of the
+all-patches build; vitest on the patched TypeScript printed idleState after each step:
+  after park past the retention, on a signal  {"contexts":0,"contextBytes":0,"idleContexts":0,"idleMismatches":0,"fullIdleChecks":0}
+  after the signal wakes it and it ends        {"contexts":1,"contextBytes":166,"idleContexts":1,"idleMismatches":0,"fullIdleChecks":0}
+  after park within the retention, on a signal {"contexts":2,"contextBytes":332,"idleContexts":2,"idleMismatches":0,"fullIdleChecks":0}
+  after a plain sleep past the retention       {"contexts":3,"contextBytes":498,"idleContexts":3,"idleMismatches":0,"fullIdleChecks":0}
+The same numbers the Rust test asserts (1/166, 2/332, 3/498).

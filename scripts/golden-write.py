@@ -9,7 +9,7 @@ programs oracle/adapters/golden-write.mjs describes, from what the app stored:
 
 - pi.agent: each distinct life of a stored `pi.agent` document, replayed as one `configure()` per stored revision
   with the fields that revision set or cleared, so the fields are set in the order the app set them. Fields newer
-  than the pin (`cacheRetention`) are left out and counted.
+  than the pin and its patches (`AGENT_FIELDS_AFTER_PIN`, none since d1-patch-4) are left out and counted.
 - pi.usage: each stored usage of both buckets recorded with `recordUsage()` into a fresh key, which copies it, then
   recorded again, which adds it.
 - entries: every entry of a kind and key layout not seen before, and a sample of the rest, appended again with

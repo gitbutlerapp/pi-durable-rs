@@ -8,22 +8,26 @@ here; David tags and pushes.
 ## Stored fields the pin's types do not hold
 
 The agent app's database holds fields that its patch of pi-durable (PLAN.md section 1, "The app's patch") writes and
-the pin does not know. Rust reads them and keeps them where upstream keeps unknown JSON, but its typed shapes drop
-them, and the pin's code cannot write them, so the golden write (`scripts/golden-read.sh`, step 5) leaves them out.
+the pin does not know. The port carries the patch (`patches/README.md`), so Rust now writes them as the app does, and
+the golden write (`scripts/golden-read.sh`, step 5) leaves none of them out. Checked by d1-final-check on 2026-12-05
+against a copy of the app's database taken that day (`golden-read: PASSED`, 15,112 rows the same bytes, 1,177 of 1,177
+key layouts compared, no `left out` line).
 
-- [ ] `cacheRetention` in `pi.agent` (`AgentState`, `AgentChange`, `applyChange()` in harness/agent.ts): the app's
-  patch, item 4. In the app's copy of 2026-12-03, 611 stored `pi.agent` values have it, in 13 key layouts (the
-  golden write's coverage lists them). When upstream (or the patch layer, PLAN.md section 1) adds it, port it in the place
-  `applyChange()` sets it, remove it from `AGENT_FIELDS_AFTER_PIN` in `scripts/golden-write.py`, and check that
-  the golden write's coverage lists no `pi.agent` layout as newer than the pin.
-- [ ] `durationMs` in the data of `pi.compaction` entries (`CompactionEntry`, `CompactionData` in entries.rs): the
-  app's patch, item 2. 396 stored entries have it, after `reason`. Entries are written once and the golden write
-  appends them with their data as JSON, so it compares their bytes already; the typed `CompactionData` drops it.
-  When upstream adds it, add it to `CompactionData` after `reason` and to the compaction task's entry.
-- [ ] `startedAt` in `pi.compaction` task checkpoints: the app's patch, item 2. Port it with `durationMs`.
-
-At v1.8.0 (sync-v1-8-0) these three stay open: `packages/durable/src` is the same at v1.8.0 as at `0b251093e`, so
-upstream added none of them, and only patches 02 and 04 of `patches/ts/` carry them.
+- [x] `cacheRetention` in `pi.agent` (`AgentState`, `AgentChange`, `applyChange()` in harness/agent.ts): the app's
+  patch, item 4, ported in `b1fcf437` (d1-patch-4), which emptied `AGENT_FIELDS_AFTER_PIN` in
+  `scripts/golden-write.py`. In the copy of 2026-12-05, 708 of 11,945 stored `pi.agent` revisions have it; the golden
+  write replays all 1,057 `pi.agent` lives, `cacheRetention` included, and its coverage lists no layout as newer than the pin.
+- [x] `durationMs` in the data of `pi.compaction` entries (`CompactionEntry`, `CompactionData` in entries.rs): the
+  app's patch, item 2, ported in `5924adfd` (d1-patch-2) as `CompactionData::duration_ms` after `reason`. 498 of the
+  copy's 505 compaction entries have it; Rust reads all 505 into `CompactionData` and writes them back as stored, and
+  the golden write appends 495 of them with the same bytes as TypeScript. The scenarios `compaction-threshold` and
+  `compaction-then-turn` compare the entry the compaction task writes with the patched TypeScript's, `durationMs`
+  included.
+- [x] `startedAt` in `pi.compaction` task checkpoints: the app's patch, item 2, ported with `durationMs`. The app's
+  database cannot prove it: a task's checkpoint is gone once it is terminal, and all 514 stored compaction tasks are.
+  The scenarios `compaction-threshold` and `compaction-then-turn` compare the summarize checkpoint, `startedAt`
+  included, byte for byte with the patched TypeScript's, as do the differential tests `crash::compaction_threshold`
+  and `crash::compaction_then_turn`.
 
 ## The app's patch
 

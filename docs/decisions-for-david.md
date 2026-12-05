@@ -16,12 +16,23 @@ Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He 
   (d7-mcp-scenarios), D9 b (d9-copy-mappings).
 - Waiting for David: D3 a (d3-live-tests-prep only prepares the session), D4 a (a change in the agent app), D13 a
   (he creates the repository and pushes).
+- D1 is done (2026-12-05): all six changes are ported and in `patches/series`, checked by d1-final-check.
 - D2 is decided (2026-12-05): the port follows the release the app runs (v1.8.0 now), not main.
 - Superseded on 2026-12-05 by David's instructions through chat 857220: D3 is skipped (David tested against real
   services himself), and D4 is now a byte-for-byte check of the port's pi-images against Node's
   createNodePiImages at 1.8.0 (task d4-pi-images-diff), since the app moves from Photon to pi-images.
 
-## D1. The app's pi-durable patch is not in the port
+## D1. The app's pi-durable patch is not in the port (done)
+
+Done on 2026-12-05, as option a without upstream PRs. The port carries the six changes as TypeScript patches in
+`patches/ts/` and as Rust changes, one commit each: 01 `d27c71f3`, 02 `5924adfd`, 03 `ba52a84f`, 04 `b1fcf437` (fix
+`77a931eb`), 05 `ffc152c5` (fix `d1148f55`), 06 `d17adb45`. The oracle applies all six (`patches/series`), and every
+upstream case, differential test, compatibility test and scenario of the workspace passes against that build, with the
+78 rows of 71 upstream cases whose expectation a patch changes marked patched (`patches/cases.toml`). d1-final-check
+checked it against the app: the TypeScript patches change 1.8.0's dist in the lines the app's patch changes, apart from
+formatting and types (`patches/README.md`, "What the patches reproduce"), and the golden read and write of a copy of
+the app's database pass, with `cacheRetention`, `durationMs` and `startedAt` now written by Rust as the app writes them.
+What follows is the entry as it was before.
 
 From: standing item (PLAN.md section 1, "The app's patch"), compat-golden-read, guard.
 

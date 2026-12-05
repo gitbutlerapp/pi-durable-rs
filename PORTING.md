@@ -193,8 +193,10 @@ skip or ignore a case because it fails. A failing case is a bug to fix, or the t
 
 The agent app runs pi-durable with a patch of six changes (PLAN.md, "The app's patch"). The port follows them as
 TypeScript patches in `patches/ts/`, which `patches/series` applies, in its order, to the oracle's build of the pin
-(`patches/README.md`). Each d1-patch-N task ports one change to Rust and adds its patch to the series in the same
-commit. A patch can change what an upstream case expects: the summary request of a compaction, the text of the
+(`patches/README.md`). Each d1-patch-N task ported one change to Rust and added its patch to the series in the same
+commit; since d1-patch-2 (`5924adfd`) the series holds all six, and d1-final-check checked the port against the
+build with all six and against the dist the app runs. A sync that moves a patch follows `patches/README.md`, "Sync".
+A patch can change what an upstream case expects: the summary request of a compaction, the text of the
 `codemode` section. Such a case is not skipped and not ignored. Its Rust test keeps upstream's inputs and steps and
 asserts what the patched TypeScript does, and its row says which patch changed it:
 
