@@ -3889,6 +3889,7 @@ mod tests {
                     cwd: None,
                     max_turns: None,
                     compaction: None,
+                    cache_retention: None,
                 },
                 hooks: Arc::new(Hooks(hooks)),
                 controller: AbortController::new(),

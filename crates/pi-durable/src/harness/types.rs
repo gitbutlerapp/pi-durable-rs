@@ -1229,7 +1229,7 @@ pub enum ModelToolSelection {
 ///
 /// Upstream's `AgentState` is the stored `pi.agent` object, whose keys are in the order they were first set, so both
 /// `{ ..., cwd, tools }` and `{ ..., tools, cwd }` occur. A state read from JSON keeps that order and the keys it does
-/// not model, such as a newer host's `cacheRetention`, in `json` and writes them back, as [`ModelRef`] does.
+/// not model in `json` and writes them back, as [`ModelRef`] does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", remote = "Self")]
 pub struct AgentState {
@@ -1268,6 +1268,9 @@ pub struct AgentState {
     /// model override. Task-owned children and forks inherit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction: Option<CompactionSettings>,
+    /// This conversation's prompt cache retention over the harness's `stream.cacheRetention`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_retention: Option<CacheRetention>,
     /// The order of the keys it was read with and the keys it does not model.
     #[serde(skip)]
     pub json: pi_ai::types::MessageJson,
@@ -1284,7 +1287,8 @@ pi_ai::keeps_message_json!(
         "instructions",
         "cwd",
         "maxTurns",
-        "compaction"
+        "compaction",
+        "cacheRetention"
     ]
 );
 
@@ -1332,6 +1336,9 @@ pub struct AgentChange {
     /// Replaces the stored settings as a whole; `configure()` throws a `RangeError` unless every token count is an
     /// integer `0` or more.
     pub compaction: Option<Option<CompactionSettings>>,
+    /// Upstream's `configure()` throws a `RangeError` unless it is `none`, `short` or `long` (or `null`); here the
+    /// type holds only those.
+    pub cache_retention: Option<Option<CacheRetention>>,
 }
 
 /// A conversation's agent resolved against a registry snapshot and the settings.
@@ -1355,6 +1362,8 @@ pub struct Agent<T: AsToolRegistration = ToolRegistration> {
     pub max_turns: Option<f64>,
     /// This conversation's compaction settings over the harness's (`AgentState.compaction`).
     pub compaction: Option<CompactionSettings>,
+    /// This conversation's prompt cache retention over the harness's (`AgentState.cacheRetention`).
+    pub cache_retention: Option<CacheRetention>,
 }
 
 impl<T: AsToolRegistration> Clone for Agent<T> {
@@ -1371,6 +1380,7 @@ impl<T: AsToolRegistration> Clone for Agent<T> {
             cwd: self.cwd.clone(),
             max_turns: self.max_turns,
             compaction: self.compaction.clone(),
+            cache_retention: self.cache_retention,
         }
     }
 }

@@ -343,7 +343,10 @@ fn apply_change(state: &Draft, change: &AgentChange) -> Result<(), AbortReason> 
         Some(None) => Some(None),
         Some(Some(compaction)) => Some(Some(compaction_settings(compaction)?)),
     };
-    set_field(state, "compaction", compaction)
+    set_field(state, "compaction", compaction)?;
+    // Upstream throws a `RangeError` for a value other than `none`, `short` or `long`; `CacheRetention` holds only
+    // those.
+    set_field(state, "cacheRetention", change.cache_retention)
 }
 
 /// `Number.isSafeInteger(value)`.
@@ -620,6 +623,7 @@ pub fn resolve_agent<T: AsToolRegistration>(
         cwd: state.and_then(|state| state.cwd.clone()),
         max_turns: state.and_then(|state| state.max_turns),
         compaction: state.and_then(|state| state.compaction.clone()),
+        cache_retention: state.and_then(|state| state.cache_retention),
     }
 }
 
@@ -773,6 +777,8 @@ mod tests {
     use std::sync::Mutex;
 
     use pretty_assertions::assert_eq;
+
+    use pi_ai::types::CacheRetention;
 
     use super::*;
     use crate::harness::inbox::tests::{commit, session_with_root};
@@ -995,6 +1001,55 @@ mod tests {
             error.to_string(),
             "compaction.reserveTokens must be an integer 0 or more, got 0.5"
         );
+    }
+
+    /// The app's patch change 4, cache-retention (patches/README.md).
+    #[tokio::test]
+    async fn configure_sets_and_clears_the_cache_retention_and_resolve_agent_carries_it() {
+        let session = session_with_root().await;
+        let set = |change: AgentChange| {
+            commit(&session, move |tx| {
+                async move { configure(tx, ROOT_CONVERSATION_ID, &change).await }.boxed()
+            })
+        };
+        set(AgentChange {
+            max_turns: Some(Some(3.0)),
+            cache_retention: Some(Some(CacheRetention::Long)),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let value = stored(&session, ROOT_CONVERSATION_ID).await;
+        assert_eq!(
+            serde_json::to_string(&value).unwrap(),
+            r#"{"maxTurns":3,"cacheRetention":"long"}"#
+        );
+        let state: AgentState = serde_json::from_value(value).unwrap();
+        assert_eq!(state.cache_retention, Some(CacheRetention::Long));
+        let agent = resolve_agent(
+            Some(&state),
+            create_registry::<ToolRegistration>().snapshot().as_ref(),
+            &resolve_settings(None),
+            &|_, _| panic!("no wrapper runs"),
+        );
+        assert_eq!(agent.cache_retention, Some(CacheRetention::Long));
+        set(AgentChange {
+            cache_retention: Some(None),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            stored(&session, ROOT_CONVERSATION_ID).await,
+            serde_json::json!({ "maxTurns": 3 })
+        );
+        let agent = resolve_agent(
+            None,
+            create_registry::<ToolRegistration>().snapshot().as_ref(),
+            &resolve_settings(None),
+            &|_, _| panic!("no wrapper runs"),
+        );
+        assert_eq!(agent.cache_retention, None);
     }
 
     #[tokio::test]

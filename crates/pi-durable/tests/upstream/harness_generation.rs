@@ -2138,4 +2138,82 @@ pub(crate) mod generation {
             "Registry lacks built-in tasks pi.generation",
         );
     }
+
+    /// The app's patch change 4, cache-retention (patches/README.md): a conversation's own `cacheRetention` over the
+    /// harness's `stream.cacheRetention`. Not an upstream case; the app's own test of it (`server/test/factory.ts`, commit
+    /// ad83a586e "Keep the prompt cache for an hour in chat conversations") runs the whole app.
+    mod app_cache_retention {
+        use pi_ai::types::CacheRetention;
+        use pi_durable::harness::agent::AGENT_DOC;
+
+        use super::*;
+
+        #[tokio::test]
+        async fn a_conversation_s_cache_retention_overrides_the_harness_s_and_null_clears_it() {
+            let setup = setup();
+            let seen: Arc<Mutex<Vec<Option<SimpleStreamOptions>>>> = Arc::default();
+            setup.faux.set_responses(vec![
+                recording(&seen, "a"),
+                recording(&seen, "b"),
+                recording(&seen, "c"),
+            ]);
+            setup.settings.lock().stream =
+                stream(json!({ "timeoutMs": 1234, "cacheRetention": "short" }));
+            let (harness, root) = open(&setup).await;
+            harness.resume().unwrap();
+            submit(root.as_ref(), "one").await;
+            root.configure(
+                AgentChange {
+                    cache_retention: Some(Some(CacheRetention::Long)),
+                    ..Default::default()
+                },
+                &context(),
+            )
+            .await
+            .unwrap();
+            let stored = harness
+                .snapshot(&AGENT_DOC.erased(), DocArgs::owned(root.id()), &context())
+                .await
+                .unwrap()
+                .unwrap()
+                .to_value();
+            // Set last, so stored after the fields the conversation was opened with.
+            assert_eq!(
+                stored
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .next_back()
+                    .map(String::as_str),
+                Some("cacheRetention")
+            );
+            assert_eq!(stored["cacheRetention"], "long");
+            submit(root.as_ref(), "two").await;
+            root.configure(
+                AgentChange {
+                    cache_retention: Some(None),
+                    ..Default::default()
+                },
+                &context(),
+            )
+            .await
+            .unwrap();
+            let stored = harness
+                .snapshot(&AGENT_DOC.erased(), DocArgs::owned(root.id()), &context())
+                .await
+                .unwrap()
+                .unwrap()
+                .to_value();
+            assert!(stored.get("cacheRetention").is_none());
+            submit(root.as_ref(), "three").await;
+            let seen = seen.lock().clone();
+            let retention = |index: usize| seen[index].as_ref().unwrap().base.cache_retention;
+            assert_eq!(retention(0), Some(CacheRetention::Short));
+            assert_eq!(retention(1), Some(CacheRetention::Long));
+            assert_eq!(retention(2), Some(CacheRetention::Short));
+            // The other stream options stay the harness's.
+            assert_eq!(seen[1].as_ref().unwrap().base.base.timeout_ms, Some(1234.0));
+            harness.close(&context()).await.unwrap();
+        }
+    }
 }

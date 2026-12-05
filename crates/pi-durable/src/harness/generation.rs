@@ -69,10 +69,10 @@ use crate::harness::tool::{
     TOOL_TASK, ToolResultMeta, ToolTaskInput, append_tool_result, harness_error,
 };
 use crate::harness::types::{
-    AfterFailedRun, AfterToolsDecision, BeforeRequest, CompactionPolicy, CompactionReason,
+    AfterFailedRun, AfterToolsDecision, Agent, BeforeRequest, CompactionPolicy, CompactionReason,
     ContextView, ConversationStreamOptions, GenerationHooks, HookTask, HookTasks, ModelRef,
-    PromptInput, PromptSection, ProviderRequest, RunSummary, RunSummaryReason, ToolControl,
-    ToolExecutionMode, UserInput, YieldHookResult,
+    PromptInput, PromptSection, ProviderRequest, RunSummary, RunSummaryReason, Settings,
+    ToolControl, ToolExecutionMode, UserInput, YieldHookResult,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
@@ -652,7 +652,7 @@ async fn prepare(task: Running, runtime: Runtime, context: Context) -> Result<()
             )
             .await;
     }
-    let stream_options = settings.stream.clone();
+    let stream_options = conversation_stream_options(&settings, &agent);
     runtime
         .commit(
             change(move |tx, _| {
@@ -1739,6 +1739,20 @@ pub async fn convert_partial(
     let message: AssistantMessage = from_json(partial)?;
     append_assistant(tx, conversation_id, &message).await?;
     Ok(())
+}
+
+/// The stream options of a conversation's requests: the harness's, with the conversation's own cache retention.
+pub fn conversation_stream_options(
+    settings: &Settings,
+    agent: &Agent,
+) -> ConversationStreamOptions {
+    match agent.cache_retention {
+        None => settings.stream.clone(),
+        Some(cache_retention) => ConversationStreamOptions {
+            cache_retention: Some(cache_retention),
+            ..settings.stream.clone()
+        },
+    }
 }
 
 /// The `beforeProviderRequest` replacement chain over one provider request body.
@@ -3252,6 +3266,47 @@ mod tests {
     use crate::types::{
         ROOT_CONVERSATION_ID, SubmissionStatus, SubmissionType, TaskOutcomeError, TaskRecord,
     };
+
+    /// The app's patch change 4, cache-retention (patches/README.md).
+    #[test]
+    fn conversation_stream_options_lays_the_conversation_s_cache_retention_over_the_harness_s() {
+        use crate::harness::agent::{resolve_agent, resolve_settings};
+        use crate::harness::registry::create_registry;
+        use crate::harness::types::{AgentState, HarnessSettings, ToolRegistration};
+        use pi_ai::types::CacheRetention;
+
+        let settings = resolve_settings(Some(&HarnessSettings {
+            stream: Some(ConversationStreamOptions {
+                timeout_ms: Some(5.0),
+                cache_retention: Some(CacheRetention::Short),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        let agent = |cache_retention| {
+            resolve_agent(
+                Some(&AgentState {
+                    cache_retention,
+                    ..Default::default()
+                }),
+                create_registry::<ToolRegistration>().snapshot().as_ref(),
+                &settings,
+                &|_, _| panic!("no wrapper runs"),
+            )
+        };
+        assert_eq!(
+            conversation_stream_options(&settings, &agent(None)),
+            settings.stream
+        );
+        assert_eq!(
+            conversation_stream_options(&settings, &agent(Some(CacheRetention::Long))),
+            ConversationStreamOptions {
+                timeout_ms: Some(5.0),
+                cache_retention: Some(CacheRetention::Long),
+                ..Default::default()
+            }
+        );
+    }
 
     async fn live_draft(tx: &Transaction) -> Result<Draft, AbortReason> {
         live_doc(tx, ROOT_CONVERSATION_ID).await

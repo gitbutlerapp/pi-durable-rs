@@ -5769,3 +5769,55 @@ mod pi_live_migrations {
         session.close(&context()).await.unwrap();
     }
 }
+
+/// The app's patch change 4, cache-retention (patches/README.md): a compaction pins the conversation's stream options,
+/// with its own `cacheRetention` over the harness's. Not an upstream case. The summary request itself stays uncached
+/// until change 2 sends it as a continuation of the conversation's request.
+mod app_cache_retention {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_compaction_pins_the_conversation_s_cache_retention() {
+        let chat = open(OpenOptions::default()).await;
+        history(&chat).await;
+        chat.root
+            .configure(
+                AgentChange {
+                    cache_retention: Some(Some(CacheRetention::Long)),
+                    ..AgentChange::default()
+                },
+                &context(),
+            )
+            .await
+            .unwrap();
+        let reached = deferred::<()>();
+        let gate = deferred::<()>();
+        chat.faux
+            .summary(gated(&gate, summary("SUMMARY"), Some(&reached)));
+        let id = chat.root.compact(None, &context()).await.unwrap();
+        reached.promise.clone().await.unwrap();
+        let task = json_of(
+            &chat
+                .harness
+                .get_task(id, &context())
+                .await
+                .unwrap()
+                .expect("a task"),
+        );
+        // The harness's stream options here set `cacheRetention: "none"`.
+        assert_match_object(
+            &task["state"],
+            &json!({
+                "checkpoint": { "phase": "summarize", "streamOptions": { "cacheRetention": "long" } },
+            }),
+        );
+        gate.resolve(());
+        assert_eq!(result(&chat, id).await["status"], "completed");
+        let request = chat.faux.summary_requests()[0].clone();
+        assert_eq!(
+            request.options.as_ref().unwrap().base.cache_retention,
+            Some(CacheRetention::None)
+        );
+        chat.close().await;
+    }
+}

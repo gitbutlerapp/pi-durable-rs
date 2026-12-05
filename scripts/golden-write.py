@@ -31,8 +31,9 @@ import sqlite3
 import sys
 from collections import Counter, defaultdict
 
-# Fields of `AgentState` newer than the pin: the pin's `configure()` cannot set them.
-AGENT_FIELDS_AFTER_PIN = {"cacheRetention"}
+# Fields of `AgentState` that neither the pin nor a patch of patches/series can set with `configure()`. Empty since
+# d1-patch-4 carried `cacheRetention` (patches/README.md, "4. cache-retention").
+AGENT_FIELDS_AFTER_PIN = set()
 ENTRY_SAMPLE = 400
 ENTRY_MAX_BYTES = 200_000
 

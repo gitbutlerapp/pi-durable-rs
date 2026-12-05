@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::entries::COMPACTION_ENTRY;
 use crate::harness::context::order_tool_results;
+use crate::harness::generation::conversation_stream_options;
 use crate::harness::inbox::QueueModes;
 use crate::harness::live::{
     CompactionStatus, LIVE_DOC, LiveRetry, add_compaction_status, compaction_status, cut_off_count,
@@ -255,7 +256,7 @@ async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(),
         attempt: 1.0,
         model: model_ref,
         thinking_level: agent.thinking_level,
-        stream_options: settings.stream.clone(),
+        stream_options: conversation_stream_options(&settings, &agent),
         max_tokens: (0.8 * policy.reserve_tokens).floor().min(model_max),
         tail: view
             .entries

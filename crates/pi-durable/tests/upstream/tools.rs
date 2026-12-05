@@ -169,6 +169,7 @@ impl ToolExecutionApi for FakeApi {
                 cwd: None,
                 max_turns: None,
                 compaction: None,
+                cache_retention: None,
             })
         })
     }

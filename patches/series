@@ -2,3 +2,4 @@
 # adds its patch together with its Rust change.
 01-codemode-section.patch
 03-tool-state-changes.patch
+04-cache-retention.patch

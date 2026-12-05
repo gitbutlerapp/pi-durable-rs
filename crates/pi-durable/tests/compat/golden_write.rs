@@ -277,6 +277,9 @@ fn agent_change(change: &Value) -> AgentChange {
             serde_json::from_value::<CompactionSettings>(value.clone())
                 .expect("compaction settings")
         }),
+        cache_retention: field(change, "cacheRetention", |value| {
+            serde_json::from_value(value.clone()).expect("a cache retention")
+        }),
     }
 }
 
