@@ -130,7 +130,7 @@ the fix, and runs the loop again. No state is lost: everything is in `tasks.toml
 
 Agents and the supervisor never ask. These go into PROGRESS.md under "For David":
 
-- upstreaming the app's patch, and a GitHub remote (the repository stays local and nothing pushes);
+- upstreaming the app's patch;
 - tests that need API keys or subscription tokens, ported as `#[ignore = "credentials: <VAR>"]`, and live smoke tests,
   real logins and the app's real MCP servers;
 - stored data Rust can't write identically: the test is ignored as deferred, and the format never changes to make a
@@ -148,7 +148,8 @@ For the supervisor and every agent, repeated in AGENTS.md and every prompt:
   `.cache/`.
 - Never change the agent app. Read the app database only through `sqlite3 "file:<path>?mode=ro" ".backup <dest>"`.
 - Never open a window, an app, a browser or a URL with the system handler.
-- Never read credentials, push, add a remote, or create a GitHub repository.
+- Never read credentials, push, add a remote, or create a GitHub repository. The one exception is the supervisor's
+  `scripts/tasks.py`, which pushes `main` to origin (below).
 
 ## After the port
 
@@ -160,7 +161,13 @@ pin is the `[pin]` of `sync/state.toml`, which every script and `crates/pi-oracl
 each crate follows, the pin for every crate. It moves only when the app moves to a new release, in one sync task per
 release: task sync-v1-8-0 moved it from `0b251093e` (main of 2026-12-01) to v1.8.0 (`867444aa6`). `tasks.toml`'s
 `pin` line is the supervisor's copy, which it updates after the sync lands, and `scripts/tasks.py` preflight checks
-that the two agree. Nothing in the repository is tagged; David tags and pushes.
+that the two agree. Nothing in the repository is tagged; David tags.
+
+The agent app depends on the port as a git dependency on https://github.com/davidpdrsn/pi-durable-rust, pinned by
+rev (David, 2026-12-05). After each of its commits on `main`, `scripts/tasks.py` pushes `main` to origin as a plain
+fast-forward push: never a force push, never rewritten history. A failed push is logged as `push-failed` in
+`.port/log.jsonl` and retried at the next commit. The app's builders never patch the port; a gap or bug they hit
+comes in as a task.
 
 A sync to a new release, as one landing:
 

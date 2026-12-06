@@ -188,6 +188,23 @@ def commit(message, wait=False):
             git("commit", "-q", "-m", message, "--", *present)
     finally:
         subprocess.run(["rm", "-rf", str(LOCK)])
+    push_main()
+
+
+def push_main():
+    # The agent app depends on this repository through GitHub, pinned by rev (David, 2026-12-05), so main goes to origin
+    # after every landing. Fast-forward only: a plain push that git refuses unless origin's main is an ancestor, never
+    # a force push. A failure is logged and the next commit tries again; it never stops the loop.
+    head = git("rev-parse", "main")
+    if git("rev-parse", "--verify", "-q", "refs/remotes/origin/main", check=False) == head:
+        return
+    try:
+        r = subprocess.run(["git", "push", "-q", "origin", "main:main"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        error = r.stderr.strip() if r.returncode else ""
+    except subprocess.TimeoutExpired:
+        error = "git push timed out after 120 s"
+    if error:
+        log("push-failed", commit=head, error=error[-500:])
 
 
 def by_id(data):

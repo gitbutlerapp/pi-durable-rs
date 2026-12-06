@@ -10,7 +10,8 @@ This repository uses plain git, not GitButler. Do not run `but` here, even if yo
 - `main` is always green: every commit on it passed the whole workspace's build, clippy and tests. Only
   `scripts/land.sh` (from a slot) and `scripts/tasks.py` (the supervisor's files) write to `main`.
 - Each task is worked on in a slot (`~/code/pi-durable-rust-slots/slot-K`, a git worktree) on branch `task/<id>`.
-- Never push, add a remote, or create a GitHub repository. The repository stays local.
+- Never push, add a remote, or create a GitHub repository. Only the supervisor's `scripts/tasks.py` pushes `main`
+  to origin, fast-forward only, after each landing.
 - Never rewrite `main`'s history, and never delete a `task/*` branch: it may hold a failed attempt's work.
 
 ## Where things are

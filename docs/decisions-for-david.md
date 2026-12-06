@@ -14,8 +14,8 @@ Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He 
 - Keep as is, documented as deviations: D5 a, D6 a, D8 a, D10 a, D11 a, D12 a.
 - Being done now, as audited tasks: D1 a (d1-patch-layer and d1-patch-1 to 6, no upstream PRs), D7 a
   (d7-mcp-scenarios), D9 b (d9-copy-mappings).
-- Waiting for David: D3 a (d3-live-tests-prep only prepares the session), D4 a (a change in the agent app), D13 a
-  (he creates the repository and pushes).
+- Waiting for David: D3 a (d3-live-tests-prep only prepares the session), D4 a (a change in the agent app).
+- Resolved: D13 a. David created the repository on 2026-12-05; the supervisor pushes main after each landing.
 - Open: D14 and D15 (2026-12-05, from the audit of fix-durable-env-node-tests-2). Rust keeps a for both until David
   answers.
 - Open: D16 (2026-12-05, from the audit of env-watch-compare). land.sh and check-task.py keep a until David answers.
@@ -332,7 +332,11 @@ Options:
 
 Recommendation: a, because refusing such a path is the safe outcome and no real client sends one.
 
-## D13. GitHub remote
+## D13. GitHub remote (resolved 2026-12-05)
+
+Resolved: David created https://github.com/davidpdrsn/pi-durable-rust and pushed main (357c3ee8). The agent app
+depends on it pinned by rev, and the supervisor's `scripts/tasks.py` pushes main after every landing, fast-forward
+only.
 
 From: standing item (PLAN.md section 10).
 
