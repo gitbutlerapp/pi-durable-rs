@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:22:36+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:22:42+01:00; do not edit.
 
 ## Status
 
@@ -706,7 +706,7 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| spawn-cloexec | todo |  |  |
+| spawn-cloexec | running |  |  |
 | sqlite-answer-order | done | 4 findings, fix task fix-sqlite-answer-order-1 | .port/audits/sqlite-answer-order.md |
 | sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
@@ -1024,8 +1024,6 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 
 ## Last events
 
-- 2026-12-05T17:57:08+01:00 audit-done task=fix-sqlite-answer-order-1, findings=2, fix=fix-fix-sqlite-answer-order-1-1
-- 2026-12-05T17:57:08+01:00 finished task=audit:fix-sqlite-answer-order-1, state=done, outcome=AUDITED
 - 2026-12-05T17:57:09+01:00 claim task=fix-fix-sqlite-answer-order-1-1, slot=1, attempt=1
 - 2026-12-05T17:57:09+01:00 started task=fix-fix-sqlite-answer-order-1-1, agent=3328
 - 2026-12-05T18:50:12+01:00 decision task=fix-fix-sqlite-answer-order-1-1, text=Audited although a fix task: it rebuilt the SQLite queue as spawned promise chains and added yields across tool.rs.
@@ -1054,3 +1052,5 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 - 2026-12-07T04:38:40+01:00 started task=spawn-cloexec, agent=3558
 - 2026-12-07T05:22:36+01:00 done task=spawn-cloexec, commit=24efd200d1877115405a5d097ef4ce3eef9b0dc4
 - 2026-12-07T05:22:36+01:00 finished task=spawn-cloexec, state=done, outcome=DONE
+- 2026-12-07T05:22:40+01:00 audit-claim task=spawn-cloexec, attempt=1
+- 2026-12-07T05:22:42+01:00 started task=audit:spawn-cloexec, agent=3564
