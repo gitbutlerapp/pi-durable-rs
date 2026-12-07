@@ -2285,3 +2285,4 @@
 {"time": "2026-12-07T05:56:35+01:00", "event": "push-failed", "commit": "25cb5f631b44bf37e60caeaafadfb71b66a2122b", "error": "To https://github.com/davidpdrsn/pi-durable-rust.git\n ! [remote rejected]   main -> main (cannot lock ref 'refs/heads/main': is at 0a3f577a307cc96216298435f5b6848a0a1e68d1 but expected 43ce6046231a0b322e9309e7a2127dbb2399e7a0)\nerror: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rust.git'"}
 {"time": "2026-12-07T05:56:36+01:00", "event": "go", "project": "pi-durable-rust"}
 {"time": "2026-12-07T05:56:41+01:00", "event": "audit-claim", "task": "fix-spawn-cloexec-1", "attempt": 1}
+{"time": "2026-12-07T05:56:43+01:00", "event": "started", "task": "audit:fix-spawn-cloexec-1", "agent": 3569}

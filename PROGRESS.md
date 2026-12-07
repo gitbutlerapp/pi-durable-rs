@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:36+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:43+01:00; do not edit.
 
 ## Status
 
@@ -691,7 +691,7 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 | fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
-| fix-spawn-cloexec-1 | todo |  |  |
+| fix-spawn-cloexec-1 | running |  |  |
 | fix-sqlite-answer-order-1 | done | 2 findings, fix task fix-fix-sqlite-answer-order-1-1 | .port/audits/fix-sqlite-answer-order-1.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-golden-write-1 | done | 0 findings | .port/audits/fix-verify-golden-write-1.md |
@@ -1026,8 +1026,6 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 
 ## Last events
 
-- 2026-12-05T18:56:52+01:00 started task=fix-fix-fix-sqlite-answer-order-1-1-1, agent=3330
-- 2026-12-05T19:45:24+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=Audited although a fix task: chord's transaction API became 'static and transactions run unpolled.
 - 2026-12-05T19:45:24+01:00 done task=fix-fix-fix-sqlite-answer-order-1-1-1, commit=1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288
 - 2026-12-05T19:45:24+01:00 finished task=fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=DONE
 - 2026-12-05T19:45:24+01:00 audit-claim task=fix-fix-fix-sqlite-answer-order-1-1-1, attempt=1
@@ -1058,3 +1056,5 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
  ! [remote rejected]   main -> main (cannot lock ref 'refs/heads/main': is at 0a3f577a307cc96216298435f5b6848a0a1e68d1 but expected 43ce6046231a0b322e9309e7a2127dbb2399e7a0)
 error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rust.git'
 - 2026-12-07T05:56:36+01:00 go project=pi-durable-rust
+- 2026-12-07T05:56:41+01:00 audit-claim task=fix-spawn-cloexec-1, attempt=1
+- 2026-12-07T05:56:43+01:00 started task=audit:fix-spawn-cloexec-1, agent=3569
