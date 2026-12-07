@@ -931,10 +931,10 @@
   "result": "1 findings"
  },
  "spawn-cloexec": {
-  "status": "todo",
+  "status": "running",
   "commit": "24efd200d1877115405a5d097ef4ce3eef9b0dc4",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
