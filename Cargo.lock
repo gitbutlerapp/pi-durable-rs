@@ -2045,6 +2045,7 @@ dependencies = [
 name = "pi-spawn"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "nix",
  "rustix",
  "tempfile",

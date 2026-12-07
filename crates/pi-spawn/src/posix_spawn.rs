@@ -2,18 +2,18 @@
 //! streams. See the crate's header.
 
 use std::collections::BTreeMap;
-use std::ffi::{CString, OsStr, OsString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _};
 use std::os::fd::{AsRawFd as _, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::process::ExitStatusExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{ExitStatus, Output};
 
+use nix::errno::Errno;
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 use nix::sys::signal::{SigSet, Signal as NixSignal};
-use rustix::io::Errno;
 use rustix::process::{Pid, Signal, WaitOptions};
 use tokio::io::AsyncReadExt as _;
 use tokio::net::unix::pipe;
@@ -31,10 +31,12 @@ pub type BlockingChildStderr = io::PipeReader;
 /// Closes every descriptor the file actions do not name in the child.
 const GIVEN_DESCRIPTORS_ONLY: PosixSpawnFlags =
     PosixSpawnFlags::from_bits_retain(nix::libc::POSIX_SPAWN_CLOEXEC_DEFAULT);
-/// Changes to a directory and then runs a program, since nix has no `posix_spawn_file_actions_addchdir_np`.
-const CHANGES_DIRECTORY_THEN_RUNS: &str = "/usr/bin/env";
-/// The search path of `execvp` when the child has no `PATH`.
+/// The search path when the child has no `PATH`: libuv's `_PATH_DEFPATH`.
 const SEARCHED_WITHOUT_A_PATH: &str = "/usr/bin:/bin";
+/// The longest program name libuv looks up on the `PATH`, macOS's `NAME_MAX`; a longer one fails with ENAMETOOLONG.
+const NAME_MAX: usize = 255;
+/// macOS's `PATH_MAX`: libuv skips a `PATH` entry this long or longer.
+const PATH_MAX: usize = 1024;
 const NULL_DEVICE: &str = "/dev/null";
 
 pub(crate) fn spawn(command: &Command, unset: Unset) -> io::Result<Child> {
@@ -91,35 +93,10 @@ struct Started {
 
 fn start(command: &Command, unset: Unset) -> io::Result<Started> {
     let vars = command.env.vars();
-    let program = program_path(command, &vars)?;
-    let (path, argv) = match &command.directory {
-        None => (
-            program,
-            std::iter::once(command.program.as_os_str())
-                .chain(command.args.iter().map(OsString::as_os_str))
-                .map(c_string)
-                .collect::<io::Result<Vec<_>>>()?,
-        ),
-        Some(directory) => {
-            if !std::fs::metadata(directory)?.is_dir() {
-                return Err(io::Error::from(Errno::NOTDIR));
-            }
-            (
-                PathBuf::from(CHANGES_DIRECTORY_THEN_RUNS),
-                [
-                    OsStr::new(CHANGES_DIRECTORY_THEN_RUNS),
-                    OsStr::new("-C"),
-                    directory.as_os_str(),
-                    OsStr::new("--"),
-                    command.program.as_os_str(),
-                ]
-                .into_iter()
-                .chain(command.args.iter().map(OsString::as_os_str))
-                .map(c_string)
-                .collect::<io::Result<Vec<_>>>()?,
-            )
-        }
-    };
+    let argv = std::iter::once(command.program.as_os_str())
+        .chain(command.args.iter().map(OsString::as_os_str))
+        .map(c_string)
+        .collect::<io::Result<Vec<_>>>()?;
     let envp = vars
         .iter()
         .map(|(key, value)| {
@@ -135,8 +112,15 @@ fn start(command: &Command, unset: Unset) -> io::Result<Started> {
     let stdin = connect(Stream::Input, command, unset, &mut actions, &mut held)?;
     let stdout = connect(Stream::Output, command, unset, &mut actions, &mut held)?;
     let stderr = connect(Stream::Error, command, unset, &mut actions, &mut held)?;
+    if let Some(directory) = &command.directory {
+        add_chdir(&mut actions, &c_string(directory.as_os_str())?)?;
+    }
     let attributes = attributes(command)?;
-    let pid = while_starting(|| posix_spawn(path.as_path(), &actions, &attributes, &argv, &envp))?;
+    let pid = while_starting(|| {
+        resolve_and_spawn(command, &vars, |path| {
+            posix_spawn(path, &actions, &attributes, &argv, &envp)
+        })
+    })?;
     drop(held);
     Ok(Started {
         process: Process::running(pid)?,
@@ -147,40 +131,72 @@ fn start(command: &Command, unset: Unset) -> io::Result<Started> {
     })
 }
 
-/// The file the child runs, found as `execvp` finds it: a program with a slash as it is, relative to the child's
-/// directory, and one without on the child's `PATH`. A file found there that cannot run makes the error `EACCES`
-/// when nothing later on the path can.
-fn program_path(command: &Command, vars: &BTreeMap<OsString, OsString>) -> io::Result<PathBuf> {
-    let here = |path: &Path| match &command.directory {
-        Some(directory) => directory.join(path),
-        None => path.to_owned(),
+/// Has the child change to `directory` before it runs its program, as libuv does on macOS. nix has no wrapper for
+/// `posix_spawn_file_actions_addchdir_np`, so this is the crate's one `unsafe` call.
+#[allow(unsafe_code)]
+fn add_chdir(actions: &mut PosixSpawnFileActions, directory: &CStr) -> io::Result<()> {
+    const _: () = assert!(
+        size_of::<PosixSpawnFileActions>() == size_of::<libc::posix_spawn_file_actions_t>()
+    );
+    let raw = std::ptr::from_mut(actions).cast::<libc::posix_spawn_file_actions_t>();
+    // SAFETY: nix declares `PosixSpawnFileActions` `#[repr(transparent)]` over the `posix_spawn_file_actions_t` its
+    // `init` set up, so `raw` points to an initialized one that `actions` borrows mutably for the call. `directory`
+    // is NUL-terminated and outlives the call, which copies it.
+    match unsafe { libc::posix_spawn_file_actions_addchdir_np(raw, directory.as_ptr()) } {
+        0 => Ok(()),
+        error => Err(io::Error::from_raw_os_error(error)),
+    }
+}
+
+/// Starts the program with `spawn` as libuv's `uv__spawn_resolve_and_spawn` does on macOS: a program with a slash
+/// as it is, relative to the child's directory, and one without in each entry of the child's `PATH` in turn
+/// (`/usr/bin:/bin` without one). An entry where `posix_spawn` fails with EACCES, ENOENT or ENOTDIR moves on to the
+/// next; any other error, such as ENOEXEC or ELOOP, ends the search. After the last entry, EACCES from any entry
+/// wins over ENOENT and ENOTDIR.
+fn resolve_and_spawn(
+    command: &Command,
+    vars: &BTreeMap<OsString, OsString>,
+    mut spawn: impl FnMut(&Path) -> nix::Result<nix::unistd::Pid>,
+) -> io::Result<nix::unistd::Pid> {
+    let mut spawn_retried = |path: &Path| loop {
+        match spawn(path) {
+            Err(Errno::EINTR) => {}
+            result => return result,
+        }
     };
-    if command.program.as_bytes().contains(&b'/') {
-        let path = here(Path::new(&command.program));
-        runnable(&path)?;
-        return Ok(path);
+    let program = command.program.as_bytes();
+    if program.contains(&b'/') {
+        return Ok(spawn_retried(Path::new(&command.program))?);
+    }
+    if program.len() > NAME_MAX {
+        return Err(io::Error::from(Errno::ENAMETOOLONG));
     }
     let searched = vars
         .get(OsStr::new("PATH"))
-        .map_or(OsStr::new(SEARCHED_WITHOUT_A_PATH), OsString::as_os_str);
-    let mut error = Errno::NOENT;
-    for directory in std::env::split_paths(searched) {
-        let candidate = here(&directory).join(&command.program);
-        match runnable(&candidate) {
-            Ok(()) => return Ok(candidate),
-            Err(Errno::ACCESS) => error = Errno::ACCESS,
-            Err(_) => {}
+        .map_or(SEARCHED_WITHOUT_A_PATH.as_bytes(), |path| path.as_bytes());
+    let mut seen_eacces = false;
+    let mut error = Errno::ENOENT;
+    for entry in searched.split(|byte| *byte == b':') {
+        if entry.len() >= PATH_MAX {
+            continue;
+        }
+        let mut candidate = entry.to_vec();
+        if !entry.is_empty() {
+            candidate.push(b'/');
+        }
+        candidate.extend_from_slice(program);
+        match spawn_retried(Path::new(OsStr::from_bytes(&candidate))) {
+            Ok(pid) => return Ok(pid),
+            Err(Errno::EACCES) => seen_eacces = true,
+            Err(skipped @ (Errno::ENOENT | Errno::ENOTDIR)) => error = skipped,
+            Err(other) => return Err(io::Error::from(other)),
         }
     }
-    Err(io::Error::from(error))
-}
-
-fn runnable(path: &Path) -> Result<(), Errno> {
-    rustix::fs::access(path, rustix::fs::Access::EXEC_OK)?;
-    match rustix::fs::FileType::from_raw_mode(rustix::fs::stat(path)?.st_mode) {
-        rustix::fs::FileType::RegularFile => Ok(()),
-        _ => Err(Errno::ACCESS),
-    }
+    Err(io::Error::from(if seen_eacces {
+        Errno::EACCES
+    } else {
+        error
+    }))
 }
 
 fn attributes(command: &Command) -> io::Result<PosixSpawnAttr> {
@@ -260,7 +276,8 @@ struct Process {
 
 impl Process {
     fn running(pid: nix::unistd::Pid) -> io::Result<Process> {
-        let pid = Pid::from_raw(pid.as_raw()).ok_or_else(|| io::Error::from(Errno::SRCH))?;
+        let pid =
+            Pid::from_raw(pid.as_raw()).ok_or_else(|| io::Error::from(rustix::io::Errno::SRCH))?;
         Ok(Process {
             pid,
             state: State::Running,
@@ -304,7 +321,7 @@ impl Process {
                 State::Running => {
                     match rustix::process::waitpid(Some(self.pid), WaitOptions::empty()) {
                         Ok(Some((_, status))) => return Ok(self.exited(status)),
-                        Ok(None) | Err(Errno::INTR) => {}
+                        Ok(None) | Err(rustix::io::Errno::INTR) => {}
                         Err(error) => return Err(io::Error::from(error)),
                     }
                 }

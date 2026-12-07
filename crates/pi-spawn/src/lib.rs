@@ -7,9 +7,12 @@
 //! server's port that way in the agent app (chat 857220).
 //!
 //! On macOS this crate starts a child with `posix_spawn` and Apple's `POSIX_SPAWN_CLOEXEC_DEFAULT`, through nix's
-//! safe wrapper, so the child gets only its three standard streams. nix has no `addchdir`, so a child with a
-//! working directory starts as `/usr/bin/env -C <dir> -- <program> <args>`; its `argv[0]` is then the program as
-//! given to [`Command::new`]. A child is waited for on `SIGCHLD`, as tokio does. Everywhere else the child starts
+//! safe wrapper, so the child gets only its three standard streams. It finds and starts the program as libuv does for
+//! Node on macOS: `posix_spawn` on each candidate path, so the errors a spawn fails with (EACCES for a directory
+//! that cannot be entered, ENOEXEC for a file without `#!`, ELOOP) are libuv's. A child with a working directory
+//! changes to it with `posix_spawn_file_actions_addchdir_np`, as libuv does. nix has no wrapper for that function,
+//! so `posix_spawn.rs` calls it through libc in `add_chdir`, the crate's one `unsafe` block; the crate denies
+//! `unsafe_code` everywhere else. A child is waited for on `SIGCHLD`, as tokio does. On other systems the child starts
 //! through std's and tokio's `Command`, since Linux sets close-on-exec in the same call that makes a descriptor.
 //!
 //! A child still holds a copy of every descriptor while `posix_spawn` runs, so a port bound right then can look taken
@@ -19,7 +22,11 @@
 //! Modeled on the agent app's `crates/spawn` (app commit df39104). The differences: [`Child::id`] returns
 //! `Option<u32>`, `None` once the child was reaped, [`Command::kill_on_drop`] takes a `bool` and
 //! [`Command::process_group`] a group id, as tokio's do, and [`Command::spawn_blocking`] gives a [`BlockingChild`] for
-//! code that runs outside a tokio runtime.
+//! code that runs outside a tokio runtime. The app's crate changes directory with `/usr/bin/env -C`; this one uses
+//! `addchdir`, since `env` reads a program path with `=` in it as a variable and runs a file without `#!` through
+//! `sh`.
+
+#![deny(unsafe_code)]
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};

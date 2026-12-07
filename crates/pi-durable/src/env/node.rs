@@ -1979,8 +1979,9 @@ impl Shell for NodeExecutionEnv {
             options.inherit_env.unwrap_or(true),
         );
         // pi-spawn looks a program without a slash up in the child's `PATH` (`/usr/bin:/bin` without one), relative
-        // to `cwd`, as libuv's `uv__spawn_resolve_and_spawn` does: an entry where the program is missing, not a
-        // directory or not executable moves on to the next, and EACCES from any entry wins over a later ENOENT.
+        // to `cwd`, as libuv's `uv__spawn_resolve_and_spawn` does: an entry where `posix_spawn` fails with EACCES,
+        // ENOENT or ENOTDIR moves on to the next, any other error (ENOEXEC, ELOOP) ends the search, and EACCES from
+        // any entry wins over ENOENT and ENOTDIR.
         let mut spawn = pi_spawn::Command::new(&program);
         spawn
             .args(&args)

@@ -13,6 +13,7 @@ workspace = true
 tokio = { workspace = true }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
+libc = { workspace = true }
 nix = { workspace = true }
 rustix = { workspace = true }
 

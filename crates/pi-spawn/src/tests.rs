@@ -231,6 +231,104 @@ fn libc_eacces() -> i32 {
     rustix::io::Errno::ACCESS.raw_os_error()
 }
 
+fn write_program(path: &std::path::Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+// libuv starts the program as given, so a path with `=` in it is a path like any other, in another directory too.
+#[test]
+fn a_program_path_with_an_equals_sign_runs_that_program() {
+    let directory = tempfile::tempdir().unwrap();
+    let named = directory.path().join("a=b");
+    std::fs::create_dir(&named).unwrap();
+    write_program(&named.join("greets"), "#!/bin/sh\necho \"greeted $1\"\n");
+    let output = Command::new("a=b/greets")
+        .arg("echo")
+        .current_dir(directory.path())
+        .output_blocking()
+        .unwrap();
+    assert_eq!(output.stdout, b"greeted echo\n");
+    assert!(output.status.success());
+}
+
+// libuv changes directory in posix_spawn's file actions, so a directory that is there but cannot be entered fails
+// the spawn with EACCES, for a program on the path and for one with a slash.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn a_directory_that_cannot_be_entered_fails_to_spawn_with_eacces() {
+    let directory = tempfile::tempdir().unwrap();
+    let closed = directory.path().join("closed");
+    std::fs::create_dir(&closed).unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let searched = Command::new("sh")
+        .args(["-c", "true"])
+        .current_dir(&closed)
+        .status_blocking();
+    let given = Command::new("/bin/sh")
+        .args(["-c", "true"])
+        .current_dir(&closed)
+        .status_blocking();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(searched.unwrap_err().raw_os_error(), Some(libc_eacces()));
+    assert_eq!(given.unwrap_err().raw_os_error(), Some(libc_eacces()));
+}
+
+// posix_spawn runs no shell for a file without `#!`, as execvp would; libuv returns its ENOEXEC, and stops the
+// path search there.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn an_executable_without_an_interpreter_line_fails_to_spawn_with_enoexec() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = directory.path().join("first");
+    let second = directory.path().join("second");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let script = first.join("pi-spawn-no-interpreter");
+    write_program(&script, "echo ran\n");
+    write_program(
+        &second.join("pi-spawn-no-interpreter"),
+        "#!/bin/sh\necho ran\n",
+    );
+    let enoexec = Some(rustix::io::Errno::NOEXEC.raw_os_error());
+    let error = Command::new(&script).status_blocking().unwrap_err();
+    assert_eq!(error.raw_os_error(), enoexec);
+    let error = Command::new(&script)
+        .current_dir(directory.path())
+        .status_blocking()
+        .unwrap_err();
+    assert_eq!(error.raw_os_error(), enoexec, "in another directory too");
+    let path = std::env::join_paths([&first, &second]).unwrap();
+    let error = Command::new("pi-spawn-no-interpreter")
+        .env("PATH", &path)
+        .current_dir(directory.path())
+        .status_blocking()
+        .unwrap_err();
+    assert_eq!(error.raw_os_error(), enoexec, "and found on the path");
+}
+
+// libuv moves to the next path entry only on EACCES, ENOENT and ENOTDIR, and returns any other error at once.
+#[test]
+fn a_path_entry_that_fails_other_than_with_eacces_enoent_or_enotdir_ends_the_search() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = directory.path().join("first");
+    let second = directory.path().join("second");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let looped = first.join("pi-spawn-looped");
+    std::os::unix::fs::symlink(&looped, &looped).unwrap();
+    write_program(&second.join("pi-spawn-looped"), "#!/bin/sh\necho ran\n");
+    let path = std::env::join_paths([&first, &second]).unwrap();
+    let error = Command::new("pi-spawn-looped")
+        .env("PATH", &path)
+        .status_blocking()
+        .unwrap_err();
+    assert_eq!(
+        error.raw_os_error(),
+        Some(rustix::io::Errno::LOOP.raw_os_error())
+    );
+}
+
 #[tokio::test]
 async fn a_child_in_its_own_process_group_leads_it_and_one_killed_on_drop_dies() {
     let mut leader = Command::new("sleep")
