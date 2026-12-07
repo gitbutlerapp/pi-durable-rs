@@ -2291,3 +2291,5 @@
 {"time": "2026-12-07T06:01:24+01:00", "event": "finished", "task": "audit:fix-spawn-cloexec-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-07T06:01:26+01:00", "event": "claim", "task": "fix-fix-spawn-cloexec-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-07T06:01:28+01:00", "event": "started", "task": "fix-fix-spawn-cloexec-1-1", "agent": 3572}
+{"time": "2026-12-07T06:17:11+01:00", "event": "done", "task": "fix-fix-spawn-cloexec-1-1", "commit": "9d16673da30662e7ec5aa9334643c55b16091305", "tests": ["(no upstream test file; the check is cargo test -p pi-spawn): 23 of 23 pi-spawn tests passing, 0 skipped, 0 ignored", "scenarios: 144/144 checks (main: 144/144); pi-spawn: no differential tests (workspace differential 294 of 294)"]}
+{"time": "2026-12-07T06:17:11+01:00", "event": "finished", "task": "fix-fix-spawn-cloexec-1-1", "state": "done", "outcome": "DONE"}

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T06:01:45+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T06:17:11+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T05:56:36+01:00.
 
-Tasks: 293 done, 0 failed, 3 deferred, 1 running, 0 todo, of 297.
+Tasks: 294 done, 0 failed, 3 deferred, 0 running, 0 todo, of 297.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 66 of 69 done
+- Phase 5: 67 of 69 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-spawn-cloexec-1-1 (agent 3572, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -147,7 +147,7 @@ Decided:
 
 ## Score
 
-After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
+After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -160,7 +160,7 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
 | 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 19 |
-| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 3 |
+| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 4 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -187,10 +187,10 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 130 |
-| pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 668 |
-| pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
+| pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 669 |
+| pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 42 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
-| pi-spawn | 0 | 0 | 0 | - | - | - | 22 |
+| pi-spawn | 0 | 0 | 0 | - | - | - | 23 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
 
 ## Skips and ignores
@@ -1015,6 +1015,7 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 | fix-fix-fix-sqlite-answer-order-1-1-1 | 2026-12-05T19:45 | 1 | 1fd3c3d6d |
 | spawn-cloexec | 2026-12-07T05:22 | 1 | 24efd200d |
 | fix-spawn-cloexec-1 | 2026-12-07T05:56 | 1 | 6468f4934 |
+| fix-fix-spawn-cloexec-1-1 | 2026-12-07T06:17 | 1 | 9d16673da |
 
 ## Failed and deferred
 
@@ -1026,8 +1027,6 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 
 ## Last events
 
-- 2026-12-05T19:50:39+01:00 audit-done task=fix-fix-fix-sqlite-answer-order-1-1-1, findings=1, fix=
-- 2026-12-05T19:50:39+01:00 finished task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=AUDITED
 - 2026-12-05T19:50:39+01:00 all-done 
 - 2026-12-05T19:50:52+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=The [other] finding (batch copy per commit) is D17 in docs/decisions-for-david.md, open, recommendation a.
 - 2026-12-07T04:38:31+01:00 decision task=spawn-cloexec, text=Added from chat 857220: macOS fd inheritance across threads in spawned children (app fix df39104). Shared crate pi-spawn, not a hook, so the port is correct on its own.
@@ -1058,3 +1057,5 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T06:01:24+01:00 finished task=audit:fix-spawn-cloexec-1, state=done, outcome=AUDITED
 - 2026-12-07T06:01:26+01:00 claim task=fix-fix-spawn-cloexec-1-1, slot=1, attempt=1
 - 2026-12-07T06:01:28+01:00 started task=fix-fix-spawn-cloexec-1-1, agent=3572
+- 2026-12-07T06:17:11+01:00 done task=fix-fix-spawn-cloexec-1-1, commit=9d16673da30662e7ec5aa9334643c55b16091305
+- 2026-12-07T06:17:11+01:00 finished task=fix-fix-spawn-cloexec-1-1, state=done, outcome=DONE
