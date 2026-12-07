@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:27:56+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:28:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T04:38:36+01:00.
 
-Tasks: 292 done, 0 failed, 3 deferred, 0 running, 1 todo, of 296.
+Tasks: 292 done, 0 failed, 3 deferred, 1 running, 0 todo, of 296.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 292 done, 0 failed, 3 deferred, 0 running, 1 todo, of 296.
 
 ## Next
 
-Ready: fix-spawn-cloexec-1.
+Ready: none.
+Running: fix-spawn-cloexec-1 (agent 3567, slot 1).
 
 ## For David
 
@@ -1023,8 +1024,6 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 
 ## Last events
 
-- 2026-12-05T18:50:12+01:00 done task=fix-fix-sqlite-answer-order-1-1, commit=09ece3dcad92f78965b253e289895d58bfb6cd78
-- 2026-12-05T18:50:12+01:00 finished task=fix-fix-sqlite-answer-order-1-1, state=done, outcome=DONE
 - 2026-12-05T18:50:13+01:00 audit-claim task=fix-fix-sqlite-answer-order-1-1, attempt=1
 - 2026-12-05T18:50:13+01:00 started task=audit:fix-fix-sqlite-answer-order-1-1, agent=3329
 - 2026-12-05T18:56:51+01:00 fix-added task=fix-fix-fix-sqlite-answer-order-1-1-1, source=fix-fix-sqlite-answer-order-1-1, findings=3
@@ -1053,3 +1052,5 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 - 2026-12-07T05:27:56+01:00 fix-added task=fix-spawn-cloexec-1, source=spawn-cloexec, findings=4
 - 2026-12-07T05:27:56+01:00 audit-done task=spawn-cloexec, findings=4, fix=fix-spawn-cloexec-1
 - 2026-12-07T05:27:56+01:00 finished task=audit:spawn-cloexec, state=done, outcome=AUDITED
+- 2026-12-07T05:27:58+01:00 claim task=fix-spawn-cloexec-1, slot=1, attempt=1
+- 2026-12-07T05:28:01+01:00 started task=fix-spawn-cloexec-1, agent=3567
