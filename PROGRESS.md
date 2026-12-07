@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T13:37:25+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T13:37:30+01:00; do not edit.
 
 ## Status
 
-The port is nothing left to start since 2026-12-07T06:17:17+01:00.
+The port is running since 2026-12-07T13:37:30+01:00.
 
 Tasks: 294 done, 0 failed, 3 deferred, 0 running, 1 todo, of 298.
 - Phase 0: 11 of 11 done
@@ -1026,7 +1026,6 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 
 ## Last events
 
-- 2026-12-07T04:38:31+01:00 decision task=spawn-cloexec, text=Added from chat 857220: macOS fd inheritance across threads in spawned children (app fix df39104). Shared crate pi-spawn, not a hook, so the port is correct on its own.
 - 2026-12-07T04:38:36+01:00 go project=pi-durable-rust
 - 2026-12-07T04:38:38+01:00 claim task=spawn-cloexec, slot=1, attempt=1
 - 2026-12-07T04:38:40+01:00 started task=spawn-cloexec, agent=3558
@@ -1058,3 +1057,4 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T06:17:11+01:00 finished task=fix-fix-spawn-cloexec-1-1, state=done, outcome=DONE
 - 2026-12-07T06:17:17+01:00 all-done 
 - 2026-12-07T13:37:25+01:00 decision task=generation-wake-latency, text=Added from chat 857220: tool-to-next-request latency 16/41/148 ms (p50/p90/p99) in Rust against 1/3/10 ms in Node.
+- 2026-12-07T13:37:30+01:00 go project=pi-durable-rust

@@ -2295,3 +2295,4 @@
 {"time": "2026-12-07T06:17:11+01:00", "event": "finished", "task": "fix-fix-spawn-cloexec-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-07T06:17:17+01:00", "event": "all-done"}
 {"time": "2026-12-07T13:37:25+01:00", "event": "decision", "task": "generation-wake-latency", "text": "Added from chat 857220: tool-to-next-request latency 16/41/148 ms (p50/p90/p99) in Rust against 1/3/10 ms in Node."}
+{"time": "2026-12-07T13:37:30+01:00", "event": "go", "project": "pi-durable-rust"}
