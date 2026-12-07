@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:38:42+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:19+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T04:38:36+01:00.
 
-Tasks: 292 done, 0 failed, 3 deferred, 1 running, 0 todo, of 296.
+Tasks: 293 done, 0 failed, 3 deferred, 0 running, 0 todo, of 296.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 65 of 68 done
+- Phase 5: 66 of 68 done
 
 ## Next
 
 Ready: none.
-Running: fix-spawn-cloexec-1 (agent 3567, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -147,7 +147,7 @@ Decided:
 
 ## Score
 
-After spawn-cloexec at 2026-12-07T05:22:03+01:00:
+After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -160,7 +160,7 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
 | 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 19 |
-| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 1 |
+| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 3 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -190,7 +190,7 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 | pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 668 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
-| pi-spawn | 0 | 0 | 0 | - | - | - | 13 |
+| pi-spawn | 0 | 0 | 0 | - | - | - | 22 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
 
 ## Skips and ignores
@@ -1013,6 +1013,7 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 | fix-fix-sqlite-answer-order-1-1 | 2026-12-05T18:50 | 1 | 09ece3dca |
 | fix-fix-fix-sqlite-answer-order-1-1-1 | 2026-12-05T19:45 | 1 | 1fd3c3d6d |
 | spawn-cloexec | 2026-12-07T05:22 | 1 | 24efd200d |
+| fix-spawn-cloexec-1 | 2026-12-07T05:56 | 1 | 6468f4934 |
 
 ## Failed and deferred
 
@@ -1024,8 +1025,6 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 
 ## Last events
 
-- 2026-12-05T18:50:13+01:00 audit-claim task=fix-fix-sqlite-answer-order-1-1, attempt=1
-- 2026-12-05T18:50:13+01:00 started task=audit:fix-fix-sqlite-answer-order-1-1, agent=3329
 - 2026-12-05T18:56:51+01:00 fix-added task=fix-fix-fix-sqlite-answer-order-1-1-1, source=fix-fix-sqlite-answer-order-1-1, findings=3
 - 2026-12-05T18:56:51+01:00 audit-done task=fix-fix-sqlite-answer-order-1-1, findings=3, fix=fix-fix-fix-sqlite-answer-order-1-1-1
 - 2026-12-05T18:56:51+01:00 finished task=audit:fix-fix-sqlite-answer-order-1-1, state=done, outcome=AUDITED
@@ -1054,3 +1053,5 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 - 2026-12-07T05:27:56+01:00 finished task=audit:spawn-cloexec, state=done, outcome=AUDITED
 - 2026-12-07T05:27:58+01:00 claim task=fix-spawn-cloexec-1, slot=1, attempt=1
 - 2026-12-07T05:28:01+01:00 started task=fix-spawn-cloexec-1, agent=3567
+- 2026-12-07T05:56:19+01:00 done task=fix-spawn-cloexec-1, commit=6468f493474a7a1ed7215d085597b448a7c1ae10
+- 2026-12-07T05:56:19+01:00 finished task=fix-spawn-cloexec-1, state=done, outcome=DONE
