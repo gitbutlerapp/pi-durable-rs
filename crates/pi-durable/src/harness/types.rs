@@ -24,6 +24,9 @@
 //! - Unions that host code builds (`SubmissionDraft`, `AgentChange` fields, `HarnessOptions.models`) are enums.
 //!   `field?: T | null` in a change is `Option<Option<T>>`: `None` changes nothing, `Some(None)` clears.
 //! - `ToolReturn::Park` holds an `Arc<ToolPark>`, the object identity upstream's `Set<ToolPark>` of base parks uses.
+//! - `CompactionSettings.modelOverrides` is [`ModelOverrides`], a shared map or a lookup by key, where upstream's is
+//!   any object read by key, which a host may make a `Proxy`. Settings are read at each use, so either clones without
+//!   copying entries.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -1557,10 +1560,110 @@ pub struct CompactionSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_tokens: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model_overrides: Option<IndexMap<String, PartialCompactionPolicy>>,
+    pub model_overrides: Option<ModelOverrides>,
     /// The order of the keys it was read with and the keys it does not model.
     #[serde(skip)]
     pub json: pi_ai::types::MessageJson,
+}
+
+/// `CompactionSettings.modelOverrides`: compaction fields by exact `"provider/modelId"`, read one key at a time.
+/// Upstream's is any object read by key, so a host may pass a `Proxy` that computes each entry from its current model
+/// catalog, as the agent app does. Here it is a map, or a lookup that computes the entry of a key
+/// ([`ModelOverrides::lookup`]). Either clones in O(1): the Harness reads its settings dozens of times per tool round
+/// (89 host reads per round at the pin), and a copy of a map with an entry per catalog model at each read cost
+/// milliseconds per round.
+///
+/// Its entries, as JSON or for `configure()`'s stored copy, are the map's; a lookup has none, as
+/// `Object.entries()` of a `Proxy` without an `ownKeys` trap over `{}` lists none.
+#[derive(Clone)]
+pub struct ModelOverrides(ModelOverridesSource);
+
+/// A lookup of [`ModelOverrides`]: the override of a `"provider/modelId"` key.
+pub type ModelOverrideLookup = Arc<dyn Fn(&str) -> Option<PartialCompactionPolicy> + Send + Sync>;
+
+#[derive(Clone)]
+enum ModelOverridesSource {
+    Map(Arc<IndexMap<String, PartialCompactionPolicy>>),
+    Lookup(ModelOverrideLookup),
+}
+
+impl ModelOverrides {
+    /// Overrides computed at each read of a key, such as from the host's current model catalog.
+    pub fn lookup(
+        lookup: impl Fn(&str) -> Option<PartialCompactionPolicy> + Send + Sync + 'static,
+    ) -> Self {
+        Self(ModelOverridesSource::Lookup(Arc::new(lookup)))
+    }
+
+    /// The override of `key` (`"provider/modelId"`).
+    pub fn get(&self, key: &str) -> Option<PartialCompactionPolicy> {
+        match &self.0 {
+            ModelOverridesSource::Map(map) => map.get(key).cloned(),
+            ModelOverridesSource::Lookup(lookup) => lookup(key),
+        }
+    }
+
+    /// The map's entries in insertion order; none for a lookup.
+    pub fn entries(&self) -> impl Iterator<Item = (&String, &PartialCompactionPolicy)> {
+        match &self.0 {
+            ModelOverridesSource::Map(map) => Some(map.iter()),
+            ModelOverridesSource::Lookup(_) => None,
+        }
+        .into_iter()
+        .flatten()
+    }
+
+    /// The map, or `None` for a lookup.
+    pub fn as_map(&self) -> Option<&IndexMap<String, PartialCompactionPolicy>> {
+        match &self.0 {
+            ModelOverridesSource::Map(map) => Some(map),
+            ModelOverridesSource::Lookup(_) => None,
+        }
+    }
+}
+
+impl From<IndexMap<String, PartialCompactionPolicy>> for ModelOverrides {
+    fn from(map: IndexMap<String, PartialCompactionPolicy>) -> Self {
+        Self(ModelOverridesSource::Map(Arc::new(map)))
+    }
+}
+
+impl FromIterator<(String, PartialCompactionPolicy)> for ModelOverrides {
+    fn from_iter<I: IntoIterator<Item = (String, PartialCompactionPolicy)>>(entries: I) -> Self {
+        IndexMap::from_iter(entries).into()
+    }
+}
+
+impl PartialEq for ModelOverrides {
+    /// Maps by their entries, lookups by identity.
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (ModelOverridesSource::Map(a), ModelOverridesSource::Map(b)) => a == b,
+            (ModelOverridesSource::Lookup(a), ModelOverridesSource::Lookup(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl std::fmt::Debug for ModelOverrides {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            ModelOverridesSource::Map(map) => map.fmt(f),
+            ModelOverridesSource::Lookup(_) => f.write_str("<lookup>"),
+        }
+    }
+}
+
+impl Serialize for ModelOverrides {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.entries())
+    }
+}
+
+impl<'de> Deserialize<'de> for ModelOverrides {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        IndexMap::deserialize(deserializer).map(Self::from)
+    }
 }
 
 pi_ai::keeps_message_json!(
@@ -1738,7 +1841,7 @@ pub struct SettingsCompaction {
     pub reserve_tokens: f64,
     pub keep_recent_tokens: f64,
     pub background_tokens: f64,
-    pub model_overrides: Option<IndexMap<String, PartialCompactionPolicy>>,
+    pub model_overrides: Option<ModelOverrides>,
     pub instructions: Option<String>,
     pub summary_note: Option<SummaryNote>,
 }

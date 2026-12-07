@@ -366,9 +366,10 @@ fn compaction_settings(settings: &CompactionSettings) -> Result<CompactionSettin
         None => None,
         Some(overrides) => Some(
             overrides
-                .iter()
+                .entries()
                 .map(|(key, value)| Ok((key.clone(), compaction_fields(value)?)))
-                .collect::<Result<IndexMap<_, _>, AbortReason>>()?,
+                .collect::<Result<IndexMap<_, _>, AbortReason>>()?
+                .into(),
         ),
     };
     let policy = compaction_fields(&PartialCompactionPolicy {
@@ -899,13 +900,16 @@ mod tests {
                         max_turns: Some(Some(3.0)),
                         compaction: Some(Some(CompactionSettings {
                             reserve_tokens: Some(10.0),
-                            model_overrides: Some(IndexMap::from([(
-                                "p/m".to_owned(),
-                                PartialCompactionPolicy {
-                                    enabled: Some(false),
-                                    ..Default::default()
-                                },
-                            )])),
+                            model_overrides: Some(
+                                IndexMap::from([(
+                                    "p/m".to_owned(),
+                                    PartialCompactionPolicy {
+                                        enabled: Some(false),
+                                        ..Default::default()
+                                    },
+                                )])
+                                .into(),
+                            ),
                             ..Default::default()
                         })),
                         ..Default::default()
@@ -987,13 +991,16 @@ mod tests {
                     &AgentChange {
                         compaction: Some(Some(CompactionSettings {
                             keep_recent_tokens: Some(-1.0),
-                            model_overrides: Some(IndexMap::from([(
-                                "faux/small".to_owned(),
-                                PartialCompactionPolicy {
-                                    reserve_tokens: Some(0.5),
-                                    ..Default::default()
-                                },
-                            )])),
+                            model_overrides: Some(
+                                IndexMap::from([(
+                                    "faux/small".to_owned(),
+                                    PartialCompactionPolicy {
+                                        reserve_tokens: Some(0.5),
+                                        ..Default::default()
+                                    },
+                                )])
+                                .into(),
+                            ),
                             ..Default::default()
                         })),
                         ..Default::default()

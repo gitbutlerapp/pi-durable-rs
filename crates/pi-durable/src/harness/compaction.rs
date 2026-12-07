@@ -561,13 +561,14 @@ pub fn compaction_policy(
     macro_rules! field {
         ($name:ident) => {
             conversation_model
+                .as_ref()
                 .and_then(|layer| layer.$name)
-                .or_else(|| harness_model.and_then(|layer| layer.$name))
+                .or_else(|| harness_model.as_ref().and_then(|layer| layer.$name))
                 .or_else(|| conversation.and_then(|layer| layer.$name))
                 .unwrap_or(harness.$name)
         };
     }
-    let enabled = match conversation_model.and_then(|layer| layer.enabled) {
+    let enabled = match conversation_model.as_ref().and_then(|layer| layer.enabled) {
         Some(enabled) => enabled,
         None if conversation.and_then(|layer| layer.enabled) == Some(false) => false,
         None => field!(enabled),
@@ -1317,14 +1318,17 @@ mod tests {
     fn policies_layer_model_overrides_over_conversation_fields() {
         let mut settings = resolve_settings(None);
         let model = ModelRef::new("p", "m");
-        settings.compaction.model_overrides = Some(IndexMap::from([(
-            "p/m".to_owned(),
-            PartialCompactionPolicy {
-                enabled: Some(true),
-                reserve_tokens: Some(100.0),
-                ..PartialCompactionPolicy::default()
-            },
-        )]));
+        settings.compaction.model_overrides = Some(
+            IndexMap::from([(
+                "p/m".to_owned(),
+                PartialCompactionPolicy {
+                    enabled: Some(true),
+                    reserve_tokens: Some(100.0),
+                    ..PartialCompactionPolicy::default()
+                },
+            )])
+            .into(),
+        );
         let conversation = CompactionSettings {
             enabled: Some(false),
             reserve_tokens: Some(200.0),
@@ -1343,14 +1347,17 @@ mod tests {
             }
         );
         let conversation = CompactionSettings {
-            model_overrides: Some(IndexMap::from([(
-                "p/m".to_owned(),
-                PartialCompactionPolicy {
-                    enabled: Some(true),
-                    reserve_tokens: Some(50.0),
-                    ..PartialCompactionPolicy::default()
-                },
-            )])),
+            model_overrides: Some(
+                IndexMap::from([(
+                    "p/m".to_owned(),
+                    PartialCompactionPolicy {
+                        enabled: Some(true),
+                        reserve_tokens: Some(50.0),
+                        ..PartialCompactionPolicy::default()
+                    },
+                )])
+                .into(),
+            ),
             ..conversation
         };
         let policy = compaction_policy(&settings, &model, Some(&conversation));

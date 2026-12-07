@@ -81,6 +81,10 @@ name = "spawn_fds"
 path = "tests/spawn_fds/main.rs"
 
 [[test]]
+name = "latency"
+path = "tests/latency/main.rs"
+
+[[test]]
 name = "pi_durable_scenarios"
 path = "tests/scenarios/main.rs"
 harness = false
