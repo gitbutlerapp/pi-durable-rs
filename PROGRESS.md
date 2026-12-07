@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:33+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:36+01:00; do not edit.
 
 ## Status
 
-The port is nothing left to start since 2026-12-07T05:56:24+01:00.
+The port is running since 2026-12-07T05:56:36+01:00.
 
 Tasks: 293 done, 0 failed, 3 deferred, 0 running, 0 todo, of 296.
 - Phase 0: 11 of 11 done
@@ -1026,8 +1026,6 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 
 ## Last events
 
-- 2026-12-05T18:56:51+01:00 finished task=audit:fix-fix-sqlite-answer-order-1-1, state=done, outcome=AUDITED
-- 2026-12-05T18:56:51+01:00 claim task=fix-fix-fix-sqlite-answer-order-1-1-1, slot=1, attempt=1
 - 2026-12-05T18:56:52+01:00 started task=fix-fix-fix-sqlite-answer-order-1-1-1, agent=3330
 - 2026-12-05T19:45:24+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=Audited although a fix task: chord's transaction API became 'static and transactions run unpolled.
 - 2026-12-05T19:45:24+01:00 done task=fix-fix-fix-sqlite-answer-order-1-1-1, commit=1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288
@@ -1056,3 +1054,7 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 - 2026-12-07T05:56:19+01:00 finished task=fix-spawn-cloexec-1, state=done, outcome=DONE
 - 2026-12-07T05:56:24+01:00 all-done 
 - 2026-12-07T05:56:33+01:00 decision task=fix-spawn-cloexec-1, text=Audited although a fix task: it adds the crate's one unsafe block (addchdir_np), libuv's PATH search and pass_fd, which the app now uses. Audit covers b6d31294 and 6468f493.
+- 2026-12-07T05:56:35+01:00 push-failed commit=25cb5f631b44bf37e60caeaafadfb71b66a2122b, error=To https://github.com/davidpdrsn/pi-durable-rust.git
+ ! [remote rejected]   main -> main (cannot lock ref 'refs/heads/main': is at 0a3f577a307cc96216298435f5b6848a0a1e68d1 but expected 43ce6046231a0b322e9309e7a2127dbb2399e7a0)
+error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rust.git'
+- 2026-12-07T05:56:36+01:00 go project=pi-durable-rust
