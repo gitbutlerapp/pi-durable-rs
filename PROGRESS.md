@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:23:07+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:27:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T04:38:36+01:00.
 
-Tasks: 292 done, 0 failed, 3 deferred, 0 running, 0 todo, of 295.
+Tasks: 292 done, 0 failed, 3 deferred, 0 running, 1 todo, of 296.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 65 of 67 done
+- Phase 5: 65 of 68 done
 
 ## Next
 
-Ready: none.
-All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
+Ready: fix-spawn-cloexec-1.
 
 ## For David
 
@@ -706,7 +705,7 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| spawn-cloexec | running |  |  |
+| spawn-cloexec | done | 4 findings, fix task fix-spawn-cloexec-1 | .port/audits/spawn-cloexec.md |
 | sqlite-answer-order | done | 4 findings, fix task fix-sqlite-answer-order-1 | .port/audits/sqlite-answer-order.md |
 | sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
@@ -1024,9 +1023,6 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 
 ## Last events
 
-- 2026-12-05T17:57:09+01:00 claim task=fix-fix-sqlite-answer-order-1-1, slot=1, attempt=1
-- 2026-12-05T17:57:09+01:00 started task=fix-fix-sqlite-answer-order-1-1, agent=3328
-- 2026-12-05T18:50:12+01:00 decision task=fix-fix-sqlite-answer-order-1-1, text=Audited although a fix task: it rebuilt the SQLite queue as spawned promise chains and added yields across tool.rs.
 - 2026-12-05T18:50:12+01:00 done task=fix-fix-sqlite-answer-order-1-1, commit=09ece3dcad92f78965b253e289895d58bfb6cd78
 - 2026-12-05T18:50:12+01:00 finished task=fix-fix-sqlite-answer-order-1-1, state=done, outcome=DONE
 - 2026-12-05T18:50:13+01:00 audit-claim task=fix-fix-sqlite-answer-order-1-1, attempt=1
@@ -1054,3 +1050,6 @@ After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 - 2026-12-07T05:22:36+01:00 finished task=spawn-cloexec, state=done, outcome=DONE
 - 2026-12-07T05:22:40+01:00 audit-claim task=spawn-cloexec, attempt=1
 - 2026-12-07T05:22:42+01:00 started task=audit:spawn-cloexec, agent=3564
+- 2026-12-07T05:27:56+01:00 fix-added task=fix-spawn-cloexec-1, source=spawn-cloexec, findings=4
+- 2026-12-07T05:27:56+01:00 audit-done task=spawn-cloexec, findings=4, fix=fix-spawn-cloexec-1
+- 2026-12-07T05:27:56+01:00 finished task=audit:spawn-cloexec, state=done, outcome=AUDITED

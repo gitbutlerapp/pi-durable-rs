@@ -2273,3 +2273,6 @@
 {"time": "2026-12-07T05:22:36+01:00", "event": "finished", "task": "spawn-cloexec", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-07T05:22:40+01:00", "event": "audit-claim", "task": "spawn-cloexec", "attempt": 1}
 {"time": "2026-12-07T05:22:42+01:00", "event": "started", "task": "audit:spawn-cloexec", "agent": 3564}
+{"time": "2026-12-07T05:27:56+01:00", "event": "fix-added", "task": "fix-spawn-cloexec-1", "source": "spawn-cloexec", "findings": 4}
+{"time": "2026-12-07T05:27:56+01:00", "event": "audit-done", "task": "spawn-cloexec", "findings": 4, "fix": "fix-spawn-cloexec-1"}
+{"time": "2026-12-07T05:27:56+01:00", "event": "finished", "task": "audit:spawn-cloexec", "state": "done", "outcome": "AUDITED"}

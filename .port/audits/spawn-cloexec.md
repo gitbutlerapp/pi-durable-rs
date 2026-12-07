@@ -1,0 +1,8 @@
+# Audit of spawn-cloexec at 24efd200d
+
+AUDIT: findings
+FINDINGS:
+- [bug] crates/pi-spawn/src/posix_spawn.rs:110: Node/libuv (and the old std path) spawn the program as given whatever its name; with a working directory Rust starts `/usr/bin/env -C <dir> -- <program>`, and `env` reads an argument containing `=` after `--` as a variable to set (checked: `env -C /tmp -- 'a=b/x' echo hi` prints `hi`), so a program path with `=` sets a variable and runs the first argument instead
+- [bug] crates/pi-spawn/src/posix_spawn.rs:104: libuv (posix_spawn with addchdir) and the old std path fail the spawn with EACCES ("spawn <program> EACCES" in NodeExecutionEnv exec, a start error in the MCP stdio transport) for a working directory that exists but cannot be entered; Rust checks only `is_dir`, so `env -C` fails to chdir and the child exits 125 with "env: cannot change directory to ..." on stderr (every NodeExecutionEnv exec sets a working directory)
+- [bug] crates/pi-spawn/src/posix_spawn.rs:178: libuv returns posix_spawn's ENOEXEC for a file it can't start, such as an executable without `#!` ("spawn tool ENOEXEC", as the removed spawn_candidates code did); `runnable` checks only X_OK and a regular file, and with a working directory `env`'s `execvp` runs such a file through /bin/sh, and other exec failures become exit code 126 or 127 instead of a spawn error
+- [bug] crates/pi-spawn/src/posix_spawn.rs:172: libuv's uv__spawn_resolve_and_spawn moves to the next PATH entry only on EACCES, ENOENT and ENOTDIR and returns any other error (ELOOP, ENAMETOOLONG) at once, as the removed spawn_candidates loop did; Rust skips every other error and keeps searching, ending with ENOENT, while the comment at crates/pi-durable/src/env/node.rs:1981 claims libuv's rule
