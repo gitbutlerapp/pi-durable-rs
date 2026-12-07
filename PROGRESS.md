@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:06:04+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:06:09+01:00; do not edit.
 
 ## Status
 
@@ -699,7 +699,7 @@ After generation-wake-latency at 2026-12-07T14:05:45+01:00:
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
 | fix-verify-skips-rest-1 | done | 1 findings, fix task fix-fix-verify-skips-rest-1-1 | .port/audits/fix-verify-skips-rest-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
-| generation-wake-latency | todo |  |  |
+| generation-wake-latency | running |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -1030,8 +1030,6 @@ After generation-wake-latency at 2026-12-07T14:05:45+01:00:
 
 ## Last events
 
-- 2026-12-07T05:22:40+01:00 audit-claim task=spawn-cloexec, attempt=1
-- 2026-12-07T05:22:42+01:00 started task=audit:spawn-cloexec, agent=3564
 - 2026-12-07T05:27:56+01:00 fix-added task=fix-spawn-cloexec-1, source=spawn-cloexec, findings=4
 - 2026-12-07T05:27:56+01:00 audit-done task=spawn-cloexec, findings=4, fix=fix-spawn-cloexec-1
 - 2026-12-07T05:27:56+01:00 finished task=audit:spawn-cloexec, state=done, outcome=AUDITED
@@ -1062,3 +1060,5 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T14:06:04+01:00 done task=generation-wake-latency, commit=95eaa17a7b5141a6c081969236d3663b5ebb0ac1
 - 2026-12-07T14:06:04+01:00 for-david task=generation-wake-latency, item=The agent app (chat 857220) needs a code change before its 13 ms and 3 ms gaps go away. In `crates/agent-server/src/compaction.rs`, `compaction_settings` should build `model_overrides` with `ModelOverrides::lookup` (one `get_model` per key), the way the Node app's Proxy does, and stop building a map from `get_models(None)` at each settings read. This is also an API change for the app: `CompactionSettings.model_overrides` is now `Option<ModelOverrides>`. Code that builds an IndexMap must call `.into()`, and its tests that read the field as an IndexMap must use `.as_map()`.
 - 2026-12-07T14:06:04+01:00 finished task=generation-wake-latency, state=done, outcome=DONE
+- 2026-12-07T14:06:07+01:00 audit-claim task=generation-wake-latency, attempt=1
+- 2026-12-07T14:06:09+01:00 started task=audit:generation-wake-latency, agent=3643
