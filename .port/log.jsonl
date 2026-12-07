@@ -2294,3 +2294,4 @@
 {"time": "2026-12-07T06:17:11+01:00", "event": "done", "task": "fix-fix-spawn-cloexec-1-1", "commit": "9d16673da30662e7ec5aa9334643c55b16091305", "tests": ["(no upstream test file; the check is cargo test -p pi-spawn): 23 of 23 pi-spawn tests passing, 0 skipped, 0 ignored", "scenarios: 144/144 checks (main: 144/144); pi-spawn: no differential tests (workspace differential 294 of 294)"]}
 {"time": "2026-12-07T06:17:11+01:00", "event": "finished", "task": "fix-fix-spawn-cloexec-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-07T06:17:17+01:00", "event": "all-done"}
+{"time": "2026-12-07T13:37:25+01:00", "event": "decision", "task": "generation-wake-latency", "text": "Added from chat 857220: tool-to-next-request latency 16/41/148 ms (p50/p90/p99) in Rust against 1/3/10 ms in Node."}
