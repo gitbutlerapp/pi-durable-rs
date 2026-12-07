@@ -12640,10 +12640,10 @@ skip_limit = 10
 check = "cargo test -p pi-spawn"
 done = "python3 scripts/check-task.py fix-fix-spawn-cloexec-1-1"
 notes = "Fix the findings of the audit of fix-spawn-cloexec-1 (.port/audits/fix-spawn-cloexec-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [error-text] crates/pi-durable/src/env/node.rs:2012: upstream's `spawn` throws synchronously for errors other than EACCES, EAGAIN, EMFILE, ENFILE and ENOENT (ENOEXEC, ELOOP, ENOTDIR for a cwd that is a file, ENAMETOOLONG). Node.ts's catch then gives `ExecutionError(\"spawn_error\", \"spawn ENOEXEC\")`, whose cause has syscall \"spawn\" and no path. I checked this with Node v24.22.3, which prints \"spawn ENOTDIR\" and \"spawn ENAMETOOLONG\". Rust always writes \"spawn <program> <CODE>\", with path Some(program) and syscall \"spawn <program>\"\n- [error-text] crates/pi-mcp/src/transports/stdio.rs:309: for the same synchronous errors upstream's `start()` rejects with \"spawn <CODE>\" (syscall \"spawn\"), and no child exists, so no close event is emitted. Rust rejects with \"spawn <command> <CODE>\" and always emits close afterwards through `child_close`\n- [bug] crates/pi-spawn/src/posix_spawn.rs:206: Node resets every inherited SIG_IGN to SIG_DFL at startup (apart from SIGPIPE and SIGXFSZ), and libuv sets POSIX_SPAWN_SETSIGDEF with a full signal set, so a child starts with every signal at its default. Rust defaults only SIGPIPE, so a signal pi's own launcher ignored (SIGHUP under nohup, SIGINT and SIGQUIT for an `&` job in sh) stays ignored in every exec and MCP child"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 minutes = 180
 
