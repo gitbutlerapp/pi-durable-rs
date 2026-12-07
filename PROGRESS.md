@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:24+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:33+01:00; do not edit.
 
 ## Status
 
@@ -691,6 +691,7 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 | fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
+| fix-spawn-cloexec-1 | todo |  |  |
 | fix-sqlite-answer-order-1 | done | 2 findings, fix task fix-fix-sqlite-answer-order-1-1 | .port/audits/fix-sqlite-answer-order-1.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-golden-write-1 | done | 0 findings | .port/audits/fix-verify-golden-write-1.md |
@@ -1025,7 +1026,6 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 
 ## Last events
 
-- 2026-12-05T18:56:51+01:00 audit-done task=fix-fix-sqlite-answer-order-1-1, findings=3, fix=fix-fix-fix-sqlite-answer-order-1-1-1
 - 2026-12-05T18:56:51+01:00 finished task=audit:fix-fix-sqlite-answer-order-1-1, state=done, outcome=AUDITED
 - 2026-12-05T18:56:51+01:00 claim task=fix-fix-fix-sqlite-answer-order-1-1-1, slot=1, attempt=1
 - 2026-12-05T18:56:52+01:00 started task=fix-fix-fix-sqlite-answer-order-1-1-1, agent=3330
@@ -1055,3 +1055,4 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 - 2026-12-07T05:56:19+01:00 done task=fix-spawn-cloexec-1, commit=6468f493474a7a1ed7215d085597b448a7c1ae10
 - 2026-12-07T05:56:19+01:00 finished task=fix-spawn-cloexec-1, state=done, outcome=DONE
 - 2026-12-07T05:56:24+01:00 all-done 
+- 2026-12-07T05:56:33+01:00 decision task=fix-spawn-cloexec-1, text=Audited although a fix task: it adds the crate's one unsafe block (addchdir_np), libuv's PATH search and pass_fd, which the app now uses. Audit covers b6d31294 and 6468f493.
