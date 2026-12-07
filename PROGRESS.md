@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:08:43+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:22:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T04:38:36+01:00.
 
-Tasks: 291 done, 0 failed, 3 deferred, 1 running, 0 todo, of 295.
+Tasks: 292 done, 0 failed, 3 deferred, 0 running, 0 todo, of 295.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 64 of 67 done
+- Phase 5: 65 of 67 done
 
 ## Next
 
 Ready: none.
-Running: spawn-cloexec (agent 3558, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -147,7 +147,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
+After spawn-cloexec at 2026-12-07T05:22:03+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -160,6 +160,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
 | 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 19 |
+| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 1 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -189,7 +190,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 668 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
-| pi-spawn | 0 | 0 | 0 | - | - | - | 0 |
+| pi-spawn | 0 | 0 | 0 | - | - | - | 13 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
 
 ## Skips and ignores
@@ -705,6 +706,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
+| spawn-cloexec | todo |  |  |
 | sqlite-answer-order | done | 4 findings, fix task fix-sqlite-answer-order-1 | .port/audits/sqlite-answer-order.md |
 | sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
@@ -1010,6 +1012,7 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 | fix-env-watch-compare-1 | 2026-12-05T16:44 | 1 | 3871715a6 |
 | fix-fix-sqlite-answer-order-1-1 | 2026-12-05T18:50 | 1 | 09ece3dca |
 | fix-fix-fix-sqlite-answer-order-1-1-1 | 2026-12-05T19:45 | 1 | 1fd3c3d6d |
+| spawn-cloexec | 2026-12-07T05:22 | 1 | 24efd200d |
 
 ## Failed and deferred
 
@@ -1021,8 +1024,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T17:51:06+01:00 started task=audit:fix-sqlite-answer-order-1, agent=3327
-- 2026-12-05T17:57:08+01:00 fix-added task=fix-fix-sqlite-answer-order-1-1, source=fix-sqlite-answer-order-1, findings=2
 - 2026-12-05T17:57:08+01:00 audit-done task=fix-sqlite-answer-order-1, findings=2, fix=fix-fix-sqlite-answer-order-1-1
 - 2026-12-05T17:57:08+01:00 finished task=audit:fix-sqlite-answer-order-1, state=done, outcome=AUDITED
 - 2026-12-05T17:57:09+01:00 claim task=fix-fix-sqlite-answer-order-1-1, slot=1, attempt=1
@@ -1051,3 +1052,5 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-07T04:38:36+01:00 go project=pi-durable-rust
 - 2026-12-07T04:38:38+01:00 claim task=spawn-cloexec, slot=1, attempt=1
 - 2026-12-07T04:38:40+01:00 started task=spawn-cloexec, agent=3558
+- 2026-12-07T05:22:36+01:00 done task=spawn-cloexec, commit=24efd200d1877115405a5d097ef4ce3eef9b0dc4
+- 2026-12-07T05:22:36+01:00 finished task=spawn-cloexec, state=done, outcome=DONE
