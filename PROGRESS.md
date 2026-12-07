@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T04:38:36+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T04:38:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T04:38:36+01:00.
 
-Tasks: 291 done, 0 failed, 3 deferred, 0 running, 1 todo, of 295.
+Tasks: 291 done, 0 failed, 3 deferred, 1 running, 0 todo, of 295.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 291 done, 0 failed, 3 deferred, 0 running, 1 todo, of 295.
 
 ## Next
 
-Ready: spawn-cloexec.
+Ready: none.
+Running: spawn-cloexec (agent 3558, slot 1).
 
 ## For David
 
@@ -1020,8 +1021,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T17:51:05+01:00 go project=pi-durable-rust
-- 2026-12-05T17:51:05+01:00 audit-claim task=fix-sqlite-answer-order-1, attempt=1
 - 2026-12-05T17:51:06+01:00 started task=audit:fix-sqlite-answer-order-1, agent=3327
 - 2026-12-05T17:57:08+01:00 fix-added task=fix-fix-sqlite-answer-order-1-1, source=fix-sqlite-answer-order-1, findings=2
 - 2026-12-05T17:57:08+01:00 audit-done task=fix-sqlite-answer-order-1, findings=2, fix=fix-fix-sqlite-answer-order-1-1
@@ -1050,3 +1049,5 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-05T19:50:52+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=The [other] finding (batch copy per commit) is D17 in docs/decisions-for-david.md, open, recommendation a.
 - 2026-12-07T04:38:31+01:00 decision task=spawn-cloexec, text=Added from chat 857220: macOS fd inheritance across threads in spawned children (app fix df39104). Shared crate pi-spawn, not a hook, so the port is correct on its own.
 - 2026-12-07T04:38:36+01:00 go project=pi-durable-rust
+- 2026-12-07T04:38:38+01:00 claim task=spawn-cloexec, slot=1, attempt=1
+- 2026-12-07T04:38:40+01:00 started task=spawn-cloexec, agent=3558
