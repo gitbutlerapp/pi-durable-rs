@@ -2009,12 +2009,27 @@ impl Shell for NodeExecutionEnv {
                     .raw_os_error()
                     .and_then(errno_name)
                     .map_or_else(|| error.to_string(), |(code, _)| code.to_owned());
-                let message = format!("spawn {program} {code}");
+                // Node's `ChildProcess.prototype.spawn` throws `ErrnoException(err, "spawn")` for an error
+                // other than EACCES, EAGAIN, EMFILE, ENFILE and ENOENT (ENOEXEC, ELOOP, ENOTDIR, ENAMETOOLONG), and
+                // upstream's catch gives its message. Those five reach `waitForChildProcess` as the child's `error`
+                // event, from `onexit`, with the program in the syscall and the path.
+                let thrown = error.raw_os_error().is_some_and(|errno| {
+                    !matches!(
+                        errno,
+                        libc::EACCES | libc::EAGAIN | libc::EMFILE | libc::ENFILE | libc::ENOENT
+                    )
+                });
+                let (syscall, path) = if thrown {
+                    ("spawn".to_owned(), None)
+                } else {
+                    (format!("spawn {program}"), Some(program.clone()))
+                };
+                let message = format!("{syscall} {code}");
                 let cause: ErrorCause = Arc::new(ErrnoException {
                     code: Some(code),
                     message: message.clone(),
-                    path: Some(program.clone()),
-                    syscall: Some(format!("spawn {program}")),
+                    path,
+                    syscall: Some(syscall),
                 });
                 return Err(ExecutionError::new(
                     ExecutionErrorCode::SpawnError,
@@ -2793,6 +2808,61 @@ mod tests {
             .unwrap_err();
         assert_eq!(missing.code, ExecutionErrorCode::SpawnError);
         assert_eq!(missing.message, "spawn /definitely/missing/program ENOENT");
+    }
+
+    // Node's `ChildProcess.prototype.spawn` reports EACCES, EAGAIN, EMFILE, ENFILE and ENOENT as the child's `error`
+    // event, with the program in the message, the syscall and the path. It throws any other error as
+    // `ErrnoException(err, "spawn")`, without the program or a path: ENOEXEC, ELOOP, ENOTDIR for a working directory
+    // that is a file, ENAMETOOLONG for a name longer than 255 bytes. The program errors are libuv's on macOS.
+    #[cfg(target_vendor = "apple")]
+    #[tokio::test]
+    async fn a_spawn_error_node_throws_names_no_program_and_one_it_emits_does() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let env = env(root.path());
+        let path_of = |name: &str| root.path().join(name).to_string_lossy().into_owned();
+        let (not_executable, no_interpreter, looped, file) = (
+            path_of("not-executable"),
+            path_of("no-interpreter"),
+            path_of("looped"),
+            path_of("file"),
+        );
+        std::fs::write(&not_executable, "#!/bin/sh\n").unwrap();
+        std::fs::write(&no_interpreter, "echo ran\n").unwrap();
+        std::fs::set_permissions(&no_interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&looped, &looped).unwrap();
+        std::fs::write(&file, "").unwrap();
+        let in_file = ShellExecOptions {
+            cwd: Some(file.clone()),
+            ..ShellExecOptions::default()
+        };
+        let missing = "/definitely/missing/program".to_owned();
+        let cases = [
+            (missing.clone(), None, "ENOENT", Some(missing)),
+            (not_executable.clone(), None, "EACCES", Some(not_executable)),
+            (no_interpreter, None, "ENOEXEC", None),
+            (looped, None, "ELOOP", None),
+            ("/bin/sh".to_owned(), Some(in_file), "ENOTDIR", None),
+            ("x".repeat(256), None, "ENAMETOOLONG", None),
+        ];
+        for (program, options, code, path) in cases {
+            let error = env
+                .exec(vec![program].into(), options, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap_err();
+            let syscall = match &path {
+                Some(program) => format!("spawn {program}"),
+                None => "spawn".to_owned(),
+            };
+            assert_eq!(error.code, ExecutionErrorCode::SpawnError, "{code}");
+            assert_eq!(error.message, format!("{syscall} {code}"));
+            let cause = error.cause.as_ref().unwrap();
+            let cause = cause.downcast_ref::<ErrnoException>().unwrap();
+            assert_eq!(cause.code.as_deref(), Some(code));
+            assert_eq!(cause.message, error.message);
+            assert_eq!(cause.syscall.as_deref(), Some(syscall.as_str()), "{code}");
+            assert_eq!(cause.path, path, "{code}");
+        }
     }
 
     #[tokio::test]

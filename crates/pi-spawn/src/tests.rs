@@ -401,10 +401,25 @@ const IN_A_FRESH_PROCESS: &str = "PI_SPAWN_TEST_IN_A_FRESH_PROCESS";
 /// Runs the test `name` again in a copy of the test binary started through pi-spawn, which has only its three
 /// standard streams open, and returns whether this is that copy.
 fn in_a_fresh_process(name: &str) -> bool {
+    in_a_copy(name, Command::new(std::env::current_exe().unwrap()))
+}
+
+#[cfg(target_vendor = "apple")]
+/// Runs the test `name` again in a copy of the test binary that starts with `signals` ignored, as `sh`'s `trap ''`
+/// leaves them across `exec` and as nohup does for SIGHUP, and returns whether this is that copy.
+fn in_a_fresh_process_that_ignores(name: &str, signals: &str) -> bool {
+    let mut copy = Command::new("/bin/sh");
+    copy.arg("-c")
+        .arg(format!("trap '' {signals}; exec \"$0\" \"$@\""))
+        .arg(std::env::current_exe().unwrap());
+    in_a_copy(name, copy)
+}
+
+fn in_a_copy(name: &str, mut copy: Command) -> bool {
     if std::env::var_os(IN_A_FRESH_PROCESS).is_some() {
         return true;
     }
-    let output = Command::new(std::env::current_exe().unwrap())
+    let output = copy
         .args([name, "--exact", "--nocapture", "--test-threads=1"])
         .env(IN_A_FRESH_PROCESS, "1")
         .output_blocking()
@@ -512,4 +527,32 @@ fn a_command_reads_back_the_variables_set_on_it() {
     command.env_clear().env("PATH", "/bin");
     assert_eq!(command.get_env("PATH"), Some("/bin".as_ref()));
     assert_eq!(command.get_env("GREETING"), None);
+}
+
+// Node resets the signals it inherits as ignored to their defaults, and libuv starts every child with each signal at
+// its default and none blocked. A child of a parent that ignores SIGHUP (nohup) or SIGINT (an `&` job in sh) dies of
+// that signal. A child std starts keeps it ignored, which shows the parent does ignore it. Elsewhere std starts the
+// child and defaults only SIGPIPE.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn a_child_starts_with_every_signal_at_its_default_when_the_parent_ignores_it() {
+    if !in_a_fresh_process_that_ignores(
+        "tests::a_child_starts_with_every_signal_at_its_default_when_the_parent_ignores_it",
+        "HUP INT",
+    ) {
+        return;
+    }
+    for (name, number) in [("HUP", 1), ("INT", 2)] {
+        let sends_itself = format!("kill -{name} $$; exit 0");
+        let ignored = std::process::Command::new("sh")
+            .args(["-c", &sends_itself])
+            .status()
+            .unwrap();
+        assert!(ignored.success(), "the parent ignores SIG{name}");
+        let status = Command::new("sh")
+            .args(["-c", &sends_itself])
+            .status_blocking()
+            .unwrap();
+        assert_eq!(status.signal(), Some(number), "SIG{name}");
+    }
 }

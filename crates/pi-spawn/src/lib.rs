@@ -12,8 +12,11 @@
 //! that cannot be entered, ENOEXEC for a file without `#!`, ELOOP) are libuv's. A child with a working directory
 //! changes to it with `posix_spawn_file_actions_addchdir_np`, as libuv does. nix has no wrapper for that function,
 //! so `posix_spawn.rs` calls it through libc in `add_chdir`, the crate's one `unsafe` block; the crate denies
-//! `unsafe_code` everywhere else. A child is waited for on `SIGCHLD`, as tokio does. On other systems the child starts
+//! `unsafe_code` everywhere else. A child starts with every signal at its default and none blocked, as libuv's
+//! `POSIX_SPAWN_SETSIGDEF` with a full set gives Node's children, so a signal the parent ignores (SIGHUP under nohup)
+//! is not ignored in the child. A child is waited for on `SIGCHLD`, as tokio does. On other systems the child starts
 //! through std's and tokio's `Command`, since Linux sets close-on-exec in the same call that makes a descriptor.
+//! There std resets only SIGPIPE to its default.
 //!
 //! A child still holds a copy of every descriptor while `posix_spawn` runs, so a port bound right then can look taken
 //! for a moment. Code that binds a fixed port that must be free does it inside [`while_no_child_is_starting`], a lock

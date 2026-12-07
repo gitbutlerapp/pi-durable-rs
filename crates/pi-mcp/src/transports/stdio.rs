@@ -13,8 +13,10 @@
 //! - Signals go out with `libc::kill` by pid, so the task that waits for the child keeps it. `child.kill` after
 //!   the child was reaped does nothing, as in Node.
 //! - The `process.once("exit")` hook is a `libc::atexit` handler.
-//! - A spawn error (such as `spawn foo ENOENT`) rejects `start()`, and the transport then emits close, as Node's
-//!   child emits `close` after its `error`.
+//! - A spawn error Node emits as the child's `error` event (EACCES, EAGAIN, EMFILE, ENFILE, ENOENT, such as
+//!   `spawn foo ENOENT`) rejects `start()`, and the transport then emits close, as Node's child emits `close` after
+//!   its `error`. Any other spawn error (`spawn ENOEXEC`) Node throws from `spawn`, so `start()` rejects with it and
+//!   no close follows, as no child exists.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -263,6 +265,18 @@ impl StdioShared {
     }
 }
 
+/// Whether Node's `ChildProcess.prototype.spawn` throws `error` as `ErrnoException(err, "spawn")` rather than
+/// emitting it as the child's `error` event: any error but EACCES, EAGAIN, EMFILE, ENFILE and ENOENT, such as
+/// ENOEXEC, ELOOP, ENOTDIR for a `cwd` that is a file and ENAMETOOLONG. No child exists then, so none closes.
+fn node_throws_from_spawn(error: &std::io::Error) -> bool {
+    error.raw_os_error().is_some_and(|errno| {
+        !matches!(
+            errno,
+            libc::EACCES | libc::EAGAIN | libc::EMFILE | libc::ENFILE | libc::ENOENT
+        )
+    })
+}
+
 /// Reads a child's stdout or stderr into `read` until it ends; a read error is reported like the stream's
 /// `error` event.
 async fn read_stream(
@@ -302,6 +316,9 @@ impl McpTransport for StdioTransport {
         }
         let mut child = match self.command().spawn() {
             Ok(child) => child,
+            Err(error) if node_throws_from_spawn(&error) => {
+                return Err(McpSystemError::new("spawn", error).into());
+            }
             Err(error) => {
                 let shared = self.shared.clone();
                 tokio::spawn(async move { shared.child_close() });
@@ -495,5 +512,80 @@ mod tests {
         let error = transport.start().await.unwrap_err();
         assert_eq!(error.to_string(), "spawn pi-mcp-no-such-command ENOENT");
         assert_eq!(error.code(), Some("ENOENT"));
+    }
+
+    // Node's `ChildProcess.prototype.spawn` emits EACCES, EAGAIN, EMFILE, ENFILE and ENOENT as the child's `error`
+    // event, after which the child closes, and throws any other error as `ErrnoException(err, "spawn")`, with no
+    // child to close: ENOEXEC, ELOOP, ENOTDIR for a `cwd` that is a file, ENAMETOOLONG. The program errors are
+    // libuv's on macOS.
+    #[cfg(target_vendor = "apple")]
+    #[tokio::test]
+    async fn a_spawn_error_node_throws_names_no_command_and_closes_nothing_and_one_it_emits_does() {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use crate::transports::transport::McpTransportError;
+
+        let root = tempfile::tempdir().unwrap();
+        let path_of = |name: &str| root.path().join(name).to_string_lossy().into_owned();
+        let (not_executable, no_interpreter, looped, file) = (
+            path_of("not-executable"),
+            path_of("no-interpreter"),
+            path_of("looped"),
+            path_of("file"),
+        );
+        std::fs::write(&not_executable, "#!/bin/sh\n").unwrap();
+        std::fs::write(&no_interpreter, "echo ran\n").unwrap();
+        std::fs::set_permissions(&no_interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&looped, &looped).unwrap();
+        std::fs::write(&file, "").unwrap();
+        let missing = "/definitely/missing/program".to_owned();
+        let cases = [
+            (missing.clone(), None, "ENOENT", true),
+            (not_executable.clone(), None, "EACCES", true),
+            (no_interpreter, None, "ENOEXEC", false),
+            (looped, None, "ELOOP", false),
+            ("/bin/sh".to_owned(), Some(file), "ENOTDIR", false),
+            ("x".repeat(256), None, "ENAMETOOLONG", false),
+        ];
+        for (command, cwd, code, emitted) in cases {
+            let transport = StdioTransport::new(StdioTransportOptions {
+                command: command.clone(),
+                cwd,
+                ..StdioTransportOptions::default()
+            });
+            let closes = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&closes);
+            let _unsubscribe = transport.on_close(Arc::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }));
+            let error = transport.start().await.unwrap_err();
+            let syscall = if emitted {
+                format!("spawn {command}")
+            } else {
+                "spawn".to_owned()
+            };
+            assert_eq!(error.to_string(), format!("{syscall} {code}"));
+            assert_eq!(error.code(), Some(code));
+            let McpTransportError::System(error) = error else {
+                panic!("{code} is a system error");
+            };
+            assert_eq!(error.syscall, syscall);
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            assert_eq!(
+                closes.load(Ordering::SeqCst),
+                usize::from(emitted),
+                "{code}"
+            );
+            if !emitted {
+                transport.close().await;
+                assert_eq!(
+                    closes.load(Ordering::SeqCst),
+                    1,
+                    "close() emits close: {code}"
+                );
+            }
+        }
     }
 }

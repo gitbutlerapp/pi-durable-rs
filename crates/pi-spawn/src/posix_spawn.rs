@@ -13,7 +13,7 @@ use std::process::{ExitStatus, Output};
 
 use nix::errno::Errno;
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
-use nix::sys::signal::{SigSet, Signal as NixSignal};
+use nix::sys::signal::SigSet;
 use rustix::process::{Pid, Signal, WaitOptions};
 use tokio::io::AsyncReadExt as _;
 use tokio::net::unix::pipe;
@@ -203,10 +203,9 @@ fn resolve_and_spawn(
 
 fn attributes(command: &Command) -> io::Result<PosixSpawnAttr> {
     let mut attributes = PosixSpawnAttr::init()?;
-    // As std does: SIGPIPE, which Rust ignores, back to its default, and no signal blocked.
-    let mut defaulted = SigSet::empty();
-    defaulted.add(NixSignal::SIGPIPE);
-    attributes.set_sigdefault(&defaulted)?;
+    // As libuv's `uv__spawn_set_posix_spawn_attrs` does: every signal at its default and none blocked. A signal the
+    // parent ignores, such as SIGPIPE, which Rust ignores, or SIGHUP under nohup, is not ignored in the child.
+    attributes.set_sigdefault(&SigSet::all())?;
     attributes.set_sigmask(&SigSet::empty())?;
     let mut flags = GIVEN_DESCRIPTORS_ONLY
         | PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF
