@@ -938,10 +938,10 @@
   "result": "4 findings, fix task fix-spawn-cloexec-1"
  },
  "fix-spawn-cloexec-1": {
-  "status": "todo",
+  "status": "running",
   "commit": "6468f493474a7a1ed7215d085597b448a7c1ae10",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
