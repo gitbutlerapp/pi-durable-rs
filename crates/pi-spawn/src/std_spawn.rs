@@ -36,6 +36,24 @@ fn std_command(command: &Command, unset: Unset) -> io::Result<std::process::Comm
     std.stdout(stdio(command.source(Stream::Output, unset)?));
     std.stderr(stdio(command.source(Stream::Error, unset)?));
     #[cfg(unix)]
+    {
+        use std::os::fd::BorrowedFd;
+
+        let mappings = command
+            .passed_fds()?
+            .map(|(child_fd, fd): (_, BorrowedFd<'_>)| {
+                Ok(command_fds::FdMapping {
+                    parent_fd: fd.try_clone_to_owned()?,
+                    child_fd,
+                })
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        if !mappings.is_empty() {
+            command_fds::CommandFdExt::fd_mappings(&mut std, mappings)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        }
+    }
+    #[cfg(unix)]
     if let Some(group) = command.process_group {
         std::os::unix::process::CommandExt::process_group(&mut std, group);
     }

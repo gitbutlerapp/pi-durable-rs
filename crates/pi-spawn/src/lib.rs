@@ -25,6 +25,10 @@
 //! code that runs outside a tokio runtime. The app's crate changes directory with `/usr/bin/env -C`; this one uses
 //! `addchdir`, since `env` reads a program path with `=` in it as a variable and runs a file without `#!` through
 //! `sh`.
+//!
+//! [`Command::pass_fd`] hands a child a descriptor at a fixed number above 2, as Node's extra `stdio` entries do. On
+//! macOS it is one more dup2 file action, from a source moved above every target number first; elsewhere the
+//! command-fds crate does the dup2 between fork and exec, with its `unsafe` inside that crate.
 
 #![deny(unsafe_code)]
 
@@ -194,6 +198,9 @@ pub struct Command {
     stdout: Option<Stdio>,
     stderr: Option<Stdio>,
     process_group: Option<i32>,
+    /// Descriptors the child gets at these numbers, from [`Command::pass_fd`].
+    #[cfg(unix)]
+    passed: Vec<(std::os::fd::RawFd, std::os::fd::OwnedFd)>,
     #[cfg(windows)]
     creation_flags: u32,
     when_dropped: WhenDropped,
@@ -210,6 +217,8 @@ impl Command {
             stdout: None,
             stderr: None,
             process_group: None,
+            #[cfg(unix)]
+            passed: Vec::new(),
             #[cfg(windows)]
             creation_flags: 0,
             when_dropped: WhenDropped::KeepsRunning,
@@ -258,6 +267,15 @@ impl Command {
         self
     }
 
+    /// The value of `key` set on this command with [`Command::env`] or [`Command::envs`]. `None` for a variable the
+    /// command did not set, removed or cleared, even one the child inherits from the parent.
+    pub fn get_env(&self, key: impl AsRef<OsStr>) -> Option<&OsStr> {
+        match &self.env {
+            Env::Inherited(changes) => changes.get(key.as_ref())?.as_deref(),
+            Env::Cleared(vars) => vars.get(key.as_ref()).map(OsString::as_os_str),
+        }
+    }
+
     pub fn stdin(&mut self, stdio: impl Into<Stdio>) -> &mut Command {
         self.stdin = Some(stdio.into());
         self
@@ -270,6 +288,20 @@ impl Command {
 
     pub fn stderr(&mut self, stdio: impl Into<Stdio>) -> &mut Command {
         self.stderr = Some(stdio.into());
+        self
+    }
+
+    /// Hands the child `fd` as descriptor `number`, which must be above 2, as an extra entry in Node's
+    /// `child_process` `stdio` array does: Chromium's `--remote-debugging-pipe` reads fd 3 and writes fd 4. Every
+    /// child the command starts gets a copy; the command keeps `fd` open until it is dropped. Starting a child fails
+    /// with `InvalidInput` when a number is 2 or below or passed twice.
+    #[cfg(unix)]
+    pub fn pass_fd(
+        &mut self,
+        fd: impl Into<std::os::fd::OwnedFd>,
+        number: std::os::fd::RawFd,
+    ) -> &mut Command {
+        self.passed.push((number, fd.into()));
         self
     }
 
@@ -324,6 +356,24 @@ impl Command {
 
     pub fn status_blocking(&mut self) -> io::Result<ExitStatus> {
         self.spawn_blocking()?.wait()
+    }
+
+    /// The descriptors from [`Command::pass_fd`], checked: every number above 2 and none twice.
+    #[cfg(unix)]
+    fn passed_fds(
+        &self,
+    ) -> io::Result<impl Iterator<Item = (std::os::fd::RawFd, std::os::fd::BorrowedFd<'_>)>> {
+        use std::os::fd::AsFd as _;
+        let mut numbers = std::collections::BTreeSet::new();
+        for (number, _) in &self.passed {
+            if *number <= 2 || !numbers.insert(*number) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("descriptor {number} is a standard stream or passed twice"),
+                ));
+            }
+        }
+        Ok(self.passed.iter().map(|(number, fd)| (*number, fd.as_fd())))
     }
 
     /// Where `stream` goes. A given file is a copy, so the command can start more children.

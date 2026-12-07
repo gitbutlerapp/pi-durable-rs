@@ -17,6 +17,11 @@ libc = { workspace = true }
 nix = { workspace = true }
 rustix = { workspace = true }
 
+# Hands a child a descriptor at a fixed number (`Command::pass_fd`) with a dup2 after fork, its `unsafe` kept inside
+# that crate. macOS does it with a posix_spawn file action instead.
+[target.'cfg(all(unix, not(target_vendor = "apple")))'.dependencies]
+command-fds = "0.3"
+
 [dev-dependencies]
 rustix = { workspace = true }
 tempfile = { workspace = true }

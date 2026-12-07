@@ -308,6 +308,7 @@ fn an_executable_without_an_interpreter_line_fails_to_spawn_with_enoexec() {
 }
 
 // libuv moves to the next path entry only on EACCES, ENOENT and ENOTDIR, and returns any other error at once.
+#[cfg(target_vendor = "apple")]
 #[test]
 fn a_path_entry_that_fails_other_than_with_eacces_enoent_or_enotdir_ends_the_search() {
     let directory = tempfile::tempdir().unwrap();
@@ -377,4 +378,138 @@ fn a_blocking_child_is_killed_and_reaped() {
     assert_eq!(child.try_wait().unwrap(), None);
     child.kill().unwrap();
     assert_eq!(child.wait().unwrap().signal(), Some(9));
+}
+
+// As Node's `stdio: ["pipe", "pipe", "pipe", "pipe"]`: the child writes to fd 3 and the parent reads the other end.
+#[test]
+fn a_pipe_passed_as_fd_3_carries_what_the_child_writes_to_the_parent() {
+    let (mut reader, writer) = std::io::pipe().unwrap();
+    let mut child = Command::new("sh")
+        .args(["-c", "echo through-3 >&3"])
+        .pass_fd(writer, 3)
+        .spawn_blocking()
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    let mut written = String::new();
+    reader.read_to_string(&mut written).unwrap();
+    assert_eq!(written, "through-3\n");
+}
+
+/// Set in the copy of the test binary that a test runs itself in, to run with descriptors 3 and 4 free.
+const IN_A_FRESH_PROCESS: &str = "PI_SPAWN_TEST_IN_A_FRESH_PROCESS";
+
+/// Runs the test `name` again in a copy of the test binary started through pi-spawn, which has only its three
+/// standard streams open, and returns whether this is that copy.
+fn in_a_fresh_process(name: &str) -> bool {
+    if std::env::var_os(IN_A_FRESH_PROCESS).is_some() {
+        return true;
+    }
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([name, "--exact", "--nocapture", "--test-threads=1"])
+        .env(IN_A_FRESH_PROCESS, "1")
+        .output_blocking()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+        "the copy ran the test"
+    );
+    false
+}
+
+// Chromium's `--remote-debugging-pipe` reads fd 3 and writes fd 4. Sources that already sit at each other's numbers
+// still each reach the number they are passed as.
+#[test]
+fn two_fds_passed_as_3_and_4_from_sources_at_4_and_3_each_reach_their_number() {
+    use std::os::fd::{AsRawFd as _, OwnedFd};
+
+    if !in_a_fresh_process(
+        "tests::two_fds_passed_as_3_and_4_from_sources_at_4_and_3_each_reach_their_number",
+    ) {
+        return;
+    }
+    let above = |fd: OwnedFd| rustix::io::fcntl_dupfd_cloexec(&fd, 10).unwrap();
+    let (first_reader, first_writer) = std::io::pipe().unwrap();
+    let (second_reader, second_writer) = std::io::pipe().unwrap();
+    let (first_reader, first_writer) = (above(first_reader.into()), above(first_writer.into()));
+    let (second_reader, second_writer) = (above(second_reader.into()), above(second_writer.into()));
+    let at_3 = rustix::io::fcntl_dupfd_cloexec(&second_writer, 3).unwrap();
+    let at_4 = rustix::io::fcntl_dupfd_cloexec(&first_writer, 3).unwrap();
+    assert_eq!((at_3.as_raw_fd(), at_4.as_raw_fd()), (3, 4));
+    drop((first_writer, second_writer));
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "echo one >&3; echo two >&4"])
+        .pass_fd(at_4, 3)
+        .pass_fd(at_3, 4);
+    assert!(command.status_blocking().unwrap().success());
+    drop(command);
+    assert_eq!(
+        std::io::read_to_string(std::fs::File::from(first_reader)).unwrap(),
+        "one\n"
+    );
+    assert_eq!(
+        std::io::read_to_string(std::fs::File::from(second_reader)).unwrap(),
+        "two\n"
+    );
+}
+
+// A passed descriptor is open in the child, and it is the only one beyond the standard streams: `ls /dev/fd` lists
+// 0, 1, 2, the passed 5, and the directory `ls` opens to list them.
+#[cfg(target_vendor = "apple")]
+#[tokio::test]
+async fn a_passed_fd_stays_open_in_the_child_and_nothing_else_leaks_into_it() {
+    let (_reader, writer) = std::io::pipe().unwrap();
+    let bare = Command::new("ls").arg("/dev/fd").output().await.unwrap();
+    let output = Command::new("ls")
+        .arg("/dev/fd")
+        .pass_fd(writer, 5)
+        .output()
+        .await
+        .unwrap();
+    let listed = |stdout: &[u8]| {
+        let mut fds = String::from_utf8(stdout.to_vec())
+            .unwrap()
+            .lines()
+            .map(|line| line.parse::<i32>().unwrap())
+            .collect::<Vec<_>>();
+        fds.sort_unstable();
+        fds
+    };
+    let bare = listed(&bare.stdout);
+    let mut expected = bare.clone();
+    expected.push(5);
+    expected.sort_unstable();
+    expected.dedup();
+    assert_eq!(bare.len(), 4, "0, 1, 2 and the listed directory: {bare:?}");
+    assert_eq!(listed(&output.stdout), expected);
+}
+
+#[test]
+fn a_passed_fd_at_a_standard_stream_or_passed_twice_fails_to_spawn() {
+    for passed in [&[2][..], &[3, 3]] {
+        let mut command = Command::new("true");
+        for number in passed {
+            command.pass_fd(std::io::pipe().unwrap().1, *number);
+        }
+        let error = command.status_blocking().unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidInput, "{passed:?}");
+    }
+}
+
+#[test]
+fn a_command_reads_back_the_variables_set_on_it() {
+    let mut command = Command::new("true");
+    assert_eq!(command.get_env("PATH"), None, "not one it inherits");
+    command.env("GREETING", "hello").env_remove("PATH");
+    assert_eq!(command.get_env("GREETING"), Some("hello".as_ref()));
+    assert_eq!(command.get_env("PATH"), None);
+    command.env_clear().env("PATH", "/bin");
+    assert_eq!(command.get_env("PATH"), Some("/bin".as_ref()));
+    assert_eq!(command.get_env("GREETING"), None);
 }

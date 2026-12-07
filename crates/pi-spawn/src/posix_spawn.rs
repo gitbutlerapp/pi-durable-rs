@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _};
-use std::os::fd::{AsRawFd as _, OwnedFd, RawFd};
+use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
@@ -106,22 +106,24 @@ fn start(command: &Command, unset: Unset) -> io::Result<Started> {
             c_string(&pair)
         })
         .collect::<io::Result<Vec<_>>>()?;
-    let mut actions = PosixSpawnFileActions::init()?;
-    // The child's ends of its pipes and its null devices, closed here once it started.
-    let mut held = Vec::new();
-    let stdin = connect(Stream::Input, command, unset, &mut actions, &mut held)?;
-    let stdout = connect(Stream::Output, command, unset, &mut actions, &mut held)?;
-    let stderr = connect(Stream::Error, command, unset, &mut actions, &mut held)?;
+    let passed = command.passed_fds()?.collect::<Vec<_>>();
+    let mut wiring = Wiring::new(passed.iter().map(|(number, _)| *number))?;
+    let stdin = wiring.connect(Stream::Input, command, unset)?;
+    let stdout = wiring.connect(Stream::Output, command, unset)?;
+    let stderr = wiring.connect(Stream::Error, command, unset)?;
+    for (number, fd) in passed {
+        wiring.dup(fd, number)?;
+    }
     if let Some(directory) = &command.directory {
-        add_chdir(&mut actions, &c_string(directory.as_os_str())?)?;
+        add_chdir(&mut wiring.actions, &c_string(directory.as_os_str())?)?;
     }
     let attributes = attributes(command)?;
     let pid = while_starting(|| {
         resolve_and_spawn(command, &vars, |path| {
-            posix_spawn(path, &actions, &attributes, &argv, &envp)
+            posix_spawn(path, &wiring.actions, &attributes, &argv, &envp)
         })
     })?;
-    drop(held);
+    drop(wiring);
     Ok(Started {
         process: Process::running(pid)?,
         stdin,
@@ -217,43 +219,80 @@ fn attributes(command: &Command) -> io::Result<PosixSpawnAttr> {
     Ok(attributes)
 }
 
-/// Connects `stream` in the child and returns the parent's end of its pipe, if it is piped.
-fn connect(
-    stream: Stream,
-    command: &Command,
-    unset: Unset,
-    actions: &mut PosixSpawnFileActions,
-    held: &mut Vec<OwnedFd>,
-) -> io::Result<Option<OwnedFd>> {
-    let target = stream.number();
-    match command.source(stream, unset)? {
-        Source::Inherit => {
-            // With POSIX_SPAWN_CLOEXEC_DEFAULT, a dup2 onto itself keeps the descriptor open in the child.
-            actions.add_dup2(target, target)?;
-            Ok(None)
+/// The file actions that give the child its descriptors, and the parent's descriptors they read from, closed here
+/// once the child started.
+struct Wiring {
+    actions: PosixSpawnFileActions,
+    held: Vec<OwnedFd>,
+    /// The highest number the child gets a descriptor at. A source at this number or below moves above it first,
+    /// so no dup2 overwrites a source a later one reads, such as two passed descriptors at each other's numbers.
+    highest_target: RawFd,
+}
+
+impl Wiring {
+    fn new(passed: impl Iterator<Item = RawFd>) -> io::Result<Wiring> {
+        Ok(Wiring {
+            actions: PosixSpawnFileActions::init()?,
+            held: Vec::new(),
+            highest_target: passed.fold(Stream::Error.number(), RawFd::max),
+        })
+    }
+
+    /// Connects `stream` in the child and returns the parent's end of its pipe, if it is piped.
+    fn connect(
+        &mut self,
+        stream: Stream,
+        command: &Command,
+        unset: Unset,
+    ) -> io::Result<Option<OwnedFd>> {
+        let target = stream.number();
+        match command.source(stream, unset)? {
+            Source::Inherit => {
+                // With POSIX_SPAWN_CLOEXEC_DEFAULT, a dup2 onto itself keeps the descriptor open in the child.
+                self.actions.add_dup2(target, target)?;
+                Ok(None)
+            }
+            Source::Given(file) => {
+                self.hold(OwnedFd::from(file), target)?;
+                Ok(None)
+            }
+            Source::Null => {
+                self.hold(OwnedFd::from(stream.null()?), target)?;
+                Ok(None)
+            }
+            Source::Piped => {
+                let (reader, writer) = io::pipe()?;
+                let (childs, ours) = match stream {
+                    Stream::Input => (OwnedFd::from(reader), OwnedFd::from(writer)),
+                    Stream::Output | Stream::Error => {
+                        (OwnedFd::from(writer), OwnedFd::from(reader))
+                    }
+                };
+                self.hold(childs, target)?;
+                Ok(Some(ours))
+            }
         }
-        Source::Given(file) => {
-            let fd = OwnedFd::from(file);
-            actions.add_dup2(fd.as_raw_fd(), target)?;
-            held.push(fd);
-            Ok(None)
-        }
-        Source::Null => {
-            let null = OwnedFd::from(stream.null()?);
-            actions.add_dup2(null.as_raw_fd(), target)?;
-            held.push(null);
-            Ok(None)
-        }
-        Source::Piped => {
-            let (reader, writer) = io::pipe()?;
-            let (childs, ours) = match stream {
-                Stream::Input => (OwnedFd::from(reader), OwnedFd::from(writer)),
-                Stream::Output | Stream::Error => (OwnedFd::from(writer), OwnedFd::from(reader)),
-            };
-            actions.add_dup2(childs.as_raw_fd(), target)?;
-            held.push(childs);
-            Ok(Some(ours))
-        }
+    }
+
+    fn hold(&mut self, fd: OwnedFd, target: RawFd) -> io::Result<()> {
+        self.dup(fd.as_fd(), target)?;
+        self.held.push(fd);
+        Ok(())
+    }
+
+    /// Gives the child `fd` at `target`, from a copy above every target if `fd` is at one or below.
+    fn dup(&mut self, fd: BorrowedFd<'_>, target: RawFd) -> io::Result<()> {
+        let source = if fd.as_raw_fd() > self.highest_target {
+            fd.as_raw_fd()
+        } else {
+            let clear_of_every_target =
+                rustix::io::fcntl_dupfd_cloexec(fd, self.highest_target + 1)?;
+            let raw = clear_of_every_target.as_raw_fd();
+            self.held.push(clear_of_every_target);
+            raw
+        };
+        self.actions.add_dup2(source, target)?;
+        Ok(())
     }
 }
 
