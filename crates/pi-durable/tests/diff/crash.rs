@@ -54,8 +54,8 @@
 //!
 //! With `PI_CRASH_OUT` set, every run's files stay in `<PI_CRASH_OUT>/<scenario>/<N>/`.
 
+use pi_spawn::Command;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -111,7 +111,7 @@ fn run_typescript(spec: &Path, out: &Path) -> Result<RunFiles, String> {
         .arg(&cache)
         .arg(spec)
         .arg(out)
-        .output()
+        .output_blocking()
         .unwrap_or_else(|error| {
             panic!("cannot start {node}: {error}; run the tests in the dev shell (. scripts/dev-env.sh)")
         });

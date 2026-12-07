@@ -1,0 +1,337 @@
+//! Rust-only: no upstream file. Starts child processes that get only the descriptors they are given.
+//!
+//! Upstream starts children with Node's `child_process`, and Node runs JavaScript on one thread, so no other thread
+//! makes a socket or pipe while a child starts. The port is multi-threaded. On macOS a socket or pipe gets
+//! close-on-exec only after it is made (there is no `SOCK_CLOEXEC` or `pipe2`), so a child that std or tokio starts
+//! on another thread in that moment inherits it and holds it until it exits. A git child held an OAuth callback
+//! server's port that way in the agent app (chat 857220).
+//!
+//! On macOS this crate starts a child with `posix_spawn` and Apple's `POSIX_SPAWN_CLOEXEC_DEFAULT`, through nix's
+//! safe wrapper, so the child gets only its three standard streams. nix has no `addchdir`, so a child with a
+//! working directory starts as `/usr/bin/env -C <dir> -- <program> <args>`; its `argv[0]` is then the program as
+//! given to [`Command::new`]. A child is waited for on `SIGCHLD`, as tokio does. Everywhere else the child starts
+//! through std's and tokio's `Command`, since Linux sets close-on-exec in the same call that makes a descriptor.
+//!
+//! A child still holds a copy of every descriptor while `posix_spawn` runs, so a port bound right then can look taken
+//! for a moment. Code that binds a fixed port that must be free does it inside [`while_no_child_is_starting`], a lock
+//! under which no child starts, as Go's `ForkLock` does. A listener on port 0 needs no lock.
+//!
+//! Modeled on the agent app's `crates/spawn` (app commit df39104). The differences: [`Child::id`] returns
+//! `Option<u32>`, `None` once the child was reaped, [`Command::kill_on_drop`] takes a `bool` and
+//! [`Command::process_group`] a group id, as tokio's do, and [`Command::spawn_blocking`] gives a [`BlockingChild`] for
+//! code that runs outside a tokio runtime.
+
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{ExitStatus, Output};
+use std::sync::{PoisonError, RwLock};
+
+#[cfg(target_vendor = "apple")]
+#[path = "posix_spawn.rs"]
+mod imp;
+#[cfg(not(target_vendor = "apple"))]
+#[path = "std_spawn.rs"]
+mod imp;
+#[cfg(test)]
+mod tests;
+
+pub use imp::{
+    BlockingChild, BlockingChildStderr, BlockingChildStdin, BlockingChildStdout, Child,
+    ChildStderr, ChildStdin, ChildStdout,
+};
+
+/// Held for reading while a child starts, for writing by [`while_no_child_is_starting`].
+static STARTING_CHILDREN: RwLock<()> = RwLock::new(());
+
+/// Runs `work` while no child starts, so no child holds a copy of a descriptor `work` closes or of a socket it binds.
+/// Bind a fixed port that must be free in here; port 0 needs no lock.
+pub fn while_no_child_is_starting<T>(work: impl FnOnce() -> T) -> T {
+    let _no_child_starts = STARTING_CHILDREN
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    work()
+}
+
+/// Binds a TCP listener on `host` and `port`, as tokio's `TcpListener::bind((host, port))` does. A fixed port is bound
+/// inside [`while_no_child_is_starting`], so no child that is starting holds a copy of a socket that was on the port;
+/// port 0 is bound without the lock.
+pub async fn bind_tcp_listener(host: &str, port: u16) -> io::Result<tokio::net::TcpListener> {
+    if port == 0 {
+        return tokio::net::TcpListener::bind((host, port)).await;
+    }
+    let addresses: Vec<std::net::SocketAddr> =
+        tokio::net::lookup_host((host, port)).await?.collect();
+    let bound = while_no_child_is_starting(|| std::net::TcpListener::bind(&addresses[..]))?;
+    bound.set_nonblocking(true)?;
+    tokio::net::TcpListener::from_std(bound)
+}
+
+/// Runs `start` while no [`while_no_child_is_starting`] runs.
+fn while_starting<T>(start: impl FnOnce() -> T) -> T {
+    let _starting = STARTING_CHILDREN
+        .read()
+        .unwrap_or_else(PoisonError::into_inner);
+    start()
+}
+
+/// Where a child's standard stream goes, as std's and tokio's `Stdio`.
+pub struct Stdio(Source);
+
+enum Source {
+    Null,
+    Inherit,
+    Piped,
+    Given(File),
+}
+
+impl Stdio {
+    pub fn null() -> Stdio {
+        Stdio(Source::Null)
+    }
+
+    pub fn inherit() -> Stdio {
+        Stdio(Source::Inherit)
+    }
+
+    pub fn piped() -> Stdio {
+        Stdio(Source::Piped)
+    }
+}
+
+impl From<File> for Stdio {
+    fn from(file: File) -> Stdio {
+        Stdio(Source::Given(file))
+    }
+}
+
+#[cfg(unix)]
+impl From<std::os::fd::OwnedFd> for Stdio {
+    fn from(fd: std::os::fd::OwnedFd) -> Stdio {
+        Stdio(Source::Given(File::from(fd)))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Stream {
+    Input,
+    Output,
+    Error,
+}
+
+/// What a stream that was not set gets: `spawn` and `status` inherit all three, `output` reads nothing and collects
+/// the two outputs, as std and tokio do.
+#[derive(Clone, Copy)]
+enum Unset {
+    Inherited,
+    Collected,
+}
+
+impl Unset {
+    fn source(self, stream: Stream) -> Source {
+        match (self, stream) {
+            (Unset::Inherited, _) => Source::Inherit,
+            (Unset::Collected, Stream::Input) => Source::Null,
+            (Unset::Collected, Stream::Output | Stream::Error) => Source::Piped,
+        }
+    }
+}
+
+enum Env {
+    /// The parent's environment with these changes; `None` removes a variable.
+    Inherited(BTreeMap<OsString, Option<OsString>>),
+    /// Only these variables.
+    Cleared(BTreeMap<OsString, OsString>),
+}
+
+impl Env {
+    fn set(&mut self, key: &OsStr, value: &OsStr) {
+        match self {
+            Env::Inherited(changes) => {
+                changes.insert(key.to_owned(), Some(value.to_owned()));
+            }
+            Env::Cleared(vars) => {
+                vars.insert(key.to_owned(), value.to_owned());
+            }
+        }
+    }
+
+    fn remove(&mut self, key: &OsStr) {
+        match self {
+            Env::Inherited(changes) => {
+                changes.insert(key.to_owned(), None);
+            }
+            Env::Cleared(vars) => {
+                vars.remove(key);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum WhenDropped {
+    KeepsRunning,
+    Killed,
+}
+
+/// A child process to start, as tokio's `Command`.
+pub struct Command {
+    program: OsString,
+    args: Vec<OsString>,
+    directory: Option<PathBuf>,
+    env: Env,
+    stdin: Option<Stdio>,
+    stdout: Option<Stdio>,
+    stderr: Option<Stdio>,
+    process_group: Option<i32>,
+    #[cfg(windows)]
+    creation_flags: u32,
+    when_dropped: WhenDropped,
+}
+
+impl Command {
+    pub fn new(program: impl AsRef<OsStr>) -> Command {
+        Command {
+            program: program.as_ref().to_owned(),
+            args: Vec::new(),
+            directory: None,
+            env: Env::Inherited(BTreeMap::new()),
+            stdin: None,
+            stdout: None,
+            stderr: None,
+            process_group: None,
+            #[cfg(windows)]
+            creation_flags: 0,
+            when_dropped: WhenDropped::KeepsRunning,
+        }
+    }
+
+    pub fn arg(&mut self, arg: impl AsRef<OsStr>) -> &mut Command {
+        self.args.push(arg.as_ref().to_owned());
+        self
+    }
+
+    pub fn args(&mut self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> &mut Command {
+        self.args
+            .extend(args.into_iter().map(|arg| arg.as_ref().to_owned()));
+        self
+    }
+
+    /// The child's working directory. A relative program path is resolved against it, as std does on Unix.
+    pub fn current_dir(&mut self, directory: impl AsRef<Path>) -> &mut Command {
+        self.directory = Some(directory.as_ref().to_owned());
+        self
+    }
+
+    pub fn env(&mut self, key: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> &mut Command {
+        self.env.set(key.as_ref(), value.as_ref());
+        self
+    }
+
+    pub fn envs(
+        &mut self,
+        vars: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
+    ) -> &mut Command {
+        for (key, value) in vars {
+            self.env.set(key.as_ref(), value.as_ref());
+        }
+        self
+    }
+
+    pub fn env_remove(&mut self, key: impl AsRef<OsStr>) -> &mut Command {
+        self.env.remove(key.as_ref());
+        self
+    }
+
+    pub fn env_clear(&mut self) -> &mut Command {
+        self.env = Env::Cleared(BTreeMap::new());
+        self
+    }
+
+    pub fn stdin(&mut self, stdio: impl Into<Stdio>) -> &mut Command {
+        self.stdin = Some(stdio.into());
+        self
+    }
+
+    pub fn stdout(&mut self, stdio: impl Into<Stdio>) -> &mut Command {
+        self.stdout = Some(stdio.into());
+        self
+    }
+
+    pub fn stderr(&mut self, stdio: impl Into<Stdio>) -> &mut Command {
+        self.stderr = Some(stdio.into());
+        self
+    }
+
+    /// Puts the child in process group `group`; 0 makes a new group led by the child, as `setpgid(0, 0)` does.
+    #[cfg(unix)]
+    pub fn process_group(&mut self, group: i32) -> &mut Command {
+        self.process_group = Some(group);
+        self
+    }
+
+    /// Windows process creation flags, as std's `CommandExt::creation_flags`.
+    #[cfg(windows)]
+    pub fn creation_flags(&mut self, flags: u32) -> &mut Command {
+        self.creation_flags = flags;
+        self
+    }
+
+    /// Whether dropping the [`Child`] or [`BlockingChild`] kills the child with SIGKILL. Either way a dropped child
+    /// is reaped once it exits.
+    pub fn kill_on_drop(&mut self, kill_on_drop: bool) -> &mut Command {
+        self.when_dropped = if kill_on_drop {
+            WhenDropped::Killed
+        } else {
+            WhenDropped::KeepsRunning
+        };
+        self
+    }
+
+    /// Starts the child. Its pipes are tokio pipes, so this runs inside a tokio runtime.
+    pub fn spawn(&mut self) -> io::Result<Child> {
+        imp::spawn(self, Unset::Inherited)
+    }
+
+    /// Starts the child with pipes that block, for code outside a tokio runtime.
+    pub fn spawn_blocking(&mut self) -> io::Result<BlockingChild> {
+        imp::spawn_blocking(self, Unset::Inherited)
+    }
+
+    pub fn output(&mut self) -> impl Future<Output = io::Result<Output>> + use<> {
+        let child = imp::spawn(self, Unset::Collected);
+        async move { child?.wait_with_output().await }
+    }
+
+    pub fn status(&mut self) -> impl Future<Output = io::Result<ExitStatus>> + use<> {
+        let child = self.spawn();
+        async move { child?.wait().await }
+    }
+
+    pub fn output_blocking(&mut self) -> io::Result<Output> {
+        imp::spawn_blocking(self, Unset::Collected)?.wait_with_output()
+    }
+
+    pub fn status_blocking(&mut self) -> io::Result<ExitStatus> {
+        self.spawn_blocking()?.wait()
+    }
+
+    /// Where `stream` goes. A given file is a copy, so the command can start more children.
+    fn source(&self, stream: Stream, unset: Unset) -> io::Result<Source> {
+        let set = match stream {
+            Stream::Input => &self.stdin,
+            Stream::Output => &self.stdout,
+            Stream::Error => &self.stderr,
+        };
+        Ok(match set.as_ref().map(|stdio| &stdio.0) {
+            None => unset.source(stream),
+            Some(Source::Null) => Source::Null,
+            Some(Source::Inherit) => Source::Inherit,
+            Some(Source::Piped) => Source::Piped,
+            Some(Source::Given(file)) => Source::Given(file.try_clone()?),
+        })
+    }
+}

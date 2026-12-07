@@ -1643,6 +1643,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "nix"
+version = "0.31.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
 name = "notify"
 version = "9.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1819,6 +1831,7 @@ dependencies = [
  "pi-js",
  "pi-oracle",
  "pi-schema",
+ "pi-spawn",
  "pi-telemetry",
  "pretty_assertions",
  "proptest",
@@ -1879,6 +1892,7 @@ dependencies = [
  "pi-js",
  "pi-oracle",
  "pi-schema",
+ "pi-spawn",
  "pi-yaml",
  "pretty_assertions",
  "proptest",
@@ -1919,6 +1933,7 @@ dependencies = [
  "pi-mcp",
  "pi-oracle",
  "pi-schema",
+ "pi-spawn",
  "pi-telemetry",
  "pretty_assertions",
  "proptest",
@@ -1974,6 +1989,7 @@ dependencies = [
  "pi-mcp",
  "pi-oracle",
  "pi-schema",
+ "pi-spawn",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -2023,6 +2039,16 @@ dependencies = [
  "thiserror",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "pi-spawn"
+version = "0.0.0"
+dependencies = [
+ "nix",
+ "rustix",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

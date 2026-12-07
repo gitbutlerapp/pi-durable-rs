@@ -319,9 +319,9 @@ mod nodeexecutionenv_readers {
     #[tokio::test]
     async fn refuses_a_fifo_without_waiting_for_a_writer() {
         let dir = temp_dir("pi-durable-env-readers-");
-        let status = std::process::Command::new("mkfifo")
+        let status = pi_spawn::Command::new("mkfifo")
             .arg(dir.path().join("pipe"))
-            .status()
+            .status_blocking()
             .unwrap();
         assert!(status.success());
         let env = NodeExecutionEnv::new(NodeExecutionEnvOptions {

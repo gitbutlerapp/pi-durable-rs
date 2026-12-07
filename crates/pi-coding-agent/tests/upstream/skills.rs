@@ -480,7 +480,7 @@ mod skills {
                 let module = module_path!()
                     .split_once("::")
                     .map_or(module_path!(), |(_, rest)| rest);
-                let output = std::process::Command::new(std::env::current_exe().unwrap())
+                let output = pi_spawn::Command::new(std::env::current_exe().unwrap())
                     .args([
                         "--exact",
                         &format!("{module}::should_expand_in_skillpaths"),
@@ -488,7 +488,7 @@ mod skills {
                     ])
                     .env("HOME", home.path())
                     .env(CHILD_ENV, "1")
-                    .output()
+                    .output_blocking()
                     .unwrap();
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 assert!(

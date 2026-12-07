@@ -150,6 +150,8 @@ fn cleanup_detached_child(pid_file: &str) {
     let Ok(pid) = pid.trim().parse::<u32>() else {
         return;
     };
+    // Windows only; Windows makes handles uninheritable unless asked, so std's spawn is safe there.
+    #[allow(clippy::disallowed_types)]
     let _ = std::process::Command::new("taskkill")
         .args(["/F", "/T", "/PID", &pid.to_string()])
         .status();
@@ -182,7 +184,7 @@ pub(crate) async fn in_own_process(test: &str, body: impl Future<Output = ()>) {
         body.await;
         return;
     }
-    let output = tokio::process::Command::new(std::env::current_exe().unwrap())
+    let output = pi_spawn::Command::new(std::env::current_exe().unwrap())
         .args([test, "--exact", "--nocapture", "--test-threads=1"])
         .env(OWN_PROCESS_VAR, test)
         .output()
@@ -897,9 +899,9 @@ mod nodeexecutionenv_filesystem {
         let dir = create_temp_dir();
         let root = root_of(&dir);
         let env = node_env(&root);
-        let status = std::process::Command::new("mkfifo")
+        let status = pi_spawn::Command::new("mkfifo")
             .arg(join(&[&root, "pipe"]))
-            .status()
+            .status_blocking()
             .unwrap();
         assert!(status.success());
         // Opening the path before checking its kind would block on a FIFO.

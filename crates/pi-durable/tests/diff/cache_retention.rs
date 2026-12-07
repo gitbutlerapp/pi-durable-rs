@@ -8,8 +8,8 @@
 //! checks that TypeScript's commits hold the `streamOptions` text the test expects, so it fails if the build lacks the
 //! patch.
 
+use pi_spawn::Command;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -89,7 +89,7 @@ fn stores_what_typescript_stores(name: &str, stream: Value, expected: &str) {
         .arg(&cache)
         .arg(&file)
         .arg(&out)
-        .output()
+        .output_blocking()
         .expect("node; run the tests in the dev shell");
     assert!(
         output.status.success(),

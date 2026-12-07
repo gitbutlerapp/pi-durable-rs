@@ -12,8 +12,8 @@
 //!   commit seq up to the newest one the reads saw, which reaches the retired incarnations, among them the only
 //!   keyed documents of the fixtures, and every revision of each document.
 
+use pi_spawn::Command;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use chord::context::{BACKGROUND_CONTEXT, Context};
 use pi_durable::errors::StorageRequestError;
@@ -75,7 +75,7 @@ fn sqlite3(path: &Path, command: &str) -> String {
     let output = Command::new("sqlite3")
         .arg(path)
         .arg(command)
-        .output()
+        .output_blocking()
         .expect("run sqlite3 from the dev shell (. scripts/dev-env.sh)");
     assert!(
         output.status.success(),

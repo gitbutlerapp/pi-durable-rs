@@ -12,8 +12,8 @@
 //! Replay only works on a VM with the same fingerprint as the one that started the script, so each crash point first
 //! asserts that the fingerprint TypeScript recorded in `pi.codemode.run` equals the one Rust's sandbox reports.
 
+use pi_spawn::Command;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -73,7 +73,7 @@ fn run_typescript(cache: &Path, dir: &Path, name: &str, spec: &Value) -> Result<
         .arg(cache)
         .arg(&file)
         .arg(&out)
-        .output()
+        .output_blocking()
         .map_err(|error| format!("node: {error}; run the tests in the dev shell"))?;
     if !output.status.success() {
         return Err(format!(

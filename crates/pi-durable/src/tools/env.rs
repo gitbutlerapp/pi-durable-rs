@@ -3,6 +3,8 @@
 //! Deviations from upstream:
 //! - The tools' `throw new Error(message)` is [`ToolError`] in an [`AbortReason`], with the `cause` upstream passes as
 //!   `{ cause }`. It lives here, in the file every tool imports.
+//! - The tools' unit-test environment `testing::LocalEnv` starts commands through pi-spawn, which on macOS gives a child
+//!   only its stdio (Rust-only, PORTING.md, "Deviations from upstream").
 
 use std::sync::Arc;
 
@@ -343,12 +345,12 @@ pub(crate) mod testing {
             let options = options.unwrap_or_default();
             let mut process = match &command {
                 ExecCommand::Shell(script) => {
-                    let mut process = tokio::process::Command::new("/bin/sh");
+                    let mut process = pi_spawn::Command::new("/bin/sh");
                     process.arg("-c").arg(script);
                     process
                 }
                 ExecCommand::Direct(parts) => {
-                    let mut process = tokio::process::Command::new(&parts[0]);
+                    let mut process = pi_spawn::Command::new(&parts[0]);
                     process.args(&parts[1..]);
                     process
                 }

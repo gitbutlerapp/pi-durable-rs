@@ -19,6 +19,7 @@ test-hooks = []
 pi-js = { workspace = true }
 pi-ai = { workspace = true }
 pi-schema = { workspace = true }
+pi-spawn = { workspace = true }
 pi-yaml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

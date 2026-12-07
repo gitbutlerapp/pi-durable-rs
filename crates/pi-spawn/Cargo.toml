@@ -1,0 +1,21 @@
+[package]
+name = "pi-spawn"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Starts child processes that get only the file descriptors they are given, so a socket or pipe another thread is making at that moment never leaks into one, as it can on macOS with std's and tokio's spawn"
+
+[lints]
+workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+nix = { workspace = true }
+rustix = { workspace = true }
+
+[dev-dependencies]
+rustix = { workspace = true }
+tempfile = { workspace = true }

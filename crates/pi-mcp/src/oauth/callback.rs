@@ -1,7 +1,10 @@
 //! Port of packages/mcp/src/oauth/callback.ts at upstream 867444aa6.
 //!
 //! Deviations:
-//! - The server is hyper on a tokio listener. `close()` aborts the accept loop and with it every connection,
+//! - The server is hyper on a tokio listener. A fixed port is bound while no child starts
+//!   (`pi_spawn::bind_tcp_listener`), so a child that is starting on another thread holds no copy of a socket that was
+//!   on the port (Rust-only, PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one
+//!   thread). `close()` aborts the accept loop and with it every connection,
 //!   as `closeAllConnections()` drops them upstream.
 //! - `waitForCallback` registers the pending state at once, as upstream's promise executor does, and returns
 //!   the future of its result. Its timer is a tokio task.
@@ -19,7 +22,6 @@ use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
@@ -117,7 +119,7 @@ impl OAuthCallbackServer {
             .path
             .clone()
             .unwrap_or_else(|| "/callback".to_string());
-        let listener = TcpListener::bind((host.as_str(), options.port.unwrap_or(0)))
+        let listener = pi_spawn::bind_tcp_listener(&host, options.port.unwrap_or(0))
             .await
             .map_err(McpOAuthError::other)?;
         let port = listener.local_addr().map_err(McpOAuthError::other)?.port();

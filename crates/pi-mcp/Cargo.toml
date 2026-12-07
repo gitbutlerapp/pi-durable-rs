@@ -17,6 +17,7 @@ test-hooks = []
 [dependencies]
 pi-js = { workspace = true }
 pi-schema = { workspace = true }
+pi-spawn = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

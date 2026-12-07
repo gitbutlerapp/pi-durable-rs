@@ -22,6 +22,7 @@ pi-coding-agent = { path = "crates/pi-coding-agent" }
 pi-oracle = { path = "crates/pi-oracle" }
 pi-mcp = { path = "crates/pi-mcp" }
 pi-yaml = { path = "crates/pi-yaml" }
+pi-spawn = { path = "crates/pi-spawn" }
 
 async-trait = "0.1"
 base64 = "0.23"
@@ -40,6 +41,7 @@ ignore = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
 indexmap = { version = "2", features = ["serde"] }
 libc = "0.2"
+nix = { version = "0.31", default-features = false, features = ["process", "signal"] }
 notify = "9"
 parking_lot = "0.13"
 percent-encoding = "2"
@@ -48,6 +50,7 @@ regex = "1"
 regress = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream", "http2"] }
 rusqlite = { version = "0.43", features = ["bundled", "hooks"] }
+rustix = { version = "1", features = ["fs", "process"] }
 ryu-js = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value", "unbounded_depth"] }

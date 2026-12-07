@@ -2,7 +2,9 @@
 //!
 //! Deviations:
 //! - `node:http` becomes hyper on a tokio listener. A port that is taken fails with the `io::Error` of kind
-//!   `AddrInUse` (Node's `EADDRINUSE`).
+//!   `AddrInUse` (Node's `EADDRINUSE`). A fixed port is bound while no child starts (`pi_spawn::bind_tcp_listener`),
+//!   so a child that is starting on another thread holds no copy of a socket that was on the port (Rust-only,
+//!   PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one thread).
 //! - `wait()` can be awaited any number of times, like upstream's shared promise; a rejection is shared, so each
 //!   `wait()` returns an `AuthError` that wraps it (same message, `source()` is the original).
 //! - Dropping the server closes it, since a dropped handle can no longer be waited on, cancelled or closed.
@@ -325,7 +327,7 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
         return Err(auth_error("Login cancelled"));
     }
 
-    let listener = TcpListener::bind((options.host.as_str(), options.port)).await?;
+    let listener = pi_spawn::bind_tcp_listener(&options.host, options.port).await?;
     let port = listener.local_addr()?.port();
     let listener: ListenerSlot = Arc::new(Mutex::new(Some(listener)));
 

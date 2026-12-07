@@ -1,0 +1,510 @@
+//! macOS: children start through `posix_spawn` with `POSIX_SPAWN_CLOEXEC_DEFAULT`, so they get only their standard
+//! streams. See the crate's header.
+
+use std::collections::BTreeMap;
+use std::ffi::{CString, OsStr, OsString};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read as _};
+use std::os::fd::{AsRawFd as _, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{ExitStatus, Output};
+
+use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
+use nix::sys::signal::{SigSet, Signal as NixSignal};
+use rustix::io::Errno;
+use rustix::process::{Pid, Signal, WaitOptions};
+use tokio::io::AsyncReadExt as _;
+use tokio::net::unix::pipe;
+use tokio::signal::unix::{SignalKind, signal};
+
+use crate::{Command, Env, Source, Stream, Unset, WhenDropped, while_starting};
+
+pub type ChildStdin = pipe::Sender;
+pub type ChildStdout = pipe::Receiver;
+pub type ChildStderr = pipe::Receiver;
+pub type BlockingChildStdin = io::PipeWriter;
+pub type BlockingChildStdout = io::PipeReader;
+pub type BlockingChildStderr = io::PipeReader;
+
+/// Closes every descriptor the file actions do not name in the child.
+const GIVEN_DESCRIPTORS_ONLY: PosixSpawnFlags =
+    PosixSpawnFlags::from_bits_retain(nix::libc::POSIX_SPAWN_CLOEXEC_DEFAULT);
+/// Changes to a directory and then runs a program, since nix has no `posix_spawn_file_actions_addchdir_np`.
+const CHANGES_DIRECTORY_THEN_RUNS: &str = "/usr/bin/env";
+/// The search path of `execvp` when the child has no `PATH`.
+const SEARCHED_WITHOUT_A_PATH: &str = "/usr/bin:/bin";
+const NULL_DEVICE: &str = "/dev/null";
+
+pub(crate) fn spawn(command: &Command, unset: Unset) -> io::Result<Child> {
+    Child::new(start(command, unset)?)
+}
+
+pub(crate) fn spawn_blocking(command: &Command, unset: Unset) -> io::Result<BlockingChild> {
+    Ok(BlockingChild::new(start(command, unset)?))
+}
+
+impl Stream {
+    fn number(self) -> RawFd {
+        match self {
+            Stream::Input => 0,
+            Stream::Output => 1,
+            Stream::Error => 2,
+        }
+    }
+
+    fn null(self) -> io::Result<File> {
+        match self {
+            Stream::Input => File::open(NULL_DEVICE),
+            Stream::Output | Stream::Error => OpenOptions::new().write(true).open(NULL_DEVICE),
+        }
+    }
+}
+
+impl Env {
+    fn vars(&self) -> BTreeMap<OsString, OsString> {
+        match self {
+            Env::Cleared(vars) => vars.clone(),
+            Env::Inherited(changes) => {
+                let mut vars: BTreeMap<OsString, OsString> = std::env::vars_os().collect();
+                for (key, value) in changes {
+                    match value {
+                        Some(value) => vars.insert(key.clone(), value.clone()),
+                        None => vars.remove(key),
+                    };
+                }
+                vars
+            }
+        }
+    }
+}
+
+/// A child that started, with the parent's ends of its pipes.
+struct Started {
+    process: Process,
+    stdin: Option<OwnedFd>,
+    stdout: Option<OwnedFd>,
+    stderr: Option<OwnedFd>,
+    when_dropped: WhenDropped,
+}
+
+fn start(command: &Command, unset: Unset) -> io::Result<Started> {
+    let vars = command.env.vars();
+    let program = program_path(command, &vars)?;
+    let (path, argv) = match &command.directory {
+        None => (
+            program,
+            std::iter::once(command.program.as_os_str())
+                .chain(command.args.iter().map(OsString::as_os_str))
+                .map(c_string)
+                .collect::<io::Result<Vec<_>>>()?,
+        ),
+        Some(directory) => {
+            if !std::fs::metadata(directory)?.is_dir() {
+                return Err(io::Error::from(Errno::NOTDIR));
+            }
+            (
+                PathBuf::from(CHANGES_DIRECTORY_THEN_RUNS),
+                [
+                    OsStr::new(CHANGES_DIRECTORY_THEN_RUNS),
+                    OsStr::new("-C"),
+                    directory.as_os_str(),
+                    OsStr::new("--"),
+                    command.program.as_os_str(),
+                ]
+                .into_iter()
+                .chain(command.args.iter().map(OsString::as_os_str))
+                .map(c_string)
+                .collect::<io::Result<Vec<_>>>()?,
+            )
+        }
+    };
+    let envp = vars
+        .iter()
+        .map(|(key, value)| {
+            let mut pair = key.clone();
+            pair.push("=");
+            pair.push(value);
+            c_string(&pair)
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    let mut actions = PosixSpawnFileActions::init()?;
+    // The child's ends of its pipes and its null devices, closed here once it started.
+    let mut held = Vec::new();
+    let stdin = connect(Stream::Input, command, unset, &mut actions, &mut held)?;
+    let stdout = connect(Stream::Output, command, unset, &mut actions, &mut held)?;
+    let stderr = connect(Stream::Error, command, unset, &mut actions, &mut held)?;
+    let attributes = attributes(command)?;
+    let pid = while_starting(|| posix_spawn(path.as_path(), &actions, &attributes, &argv, &envp))?;
+    drop(held);
+    Ok(Started {
+        process: Process::running(pid)?,
+        stdin,
+        stdout,
+        stderr,
+        when_dropped: command.when_dropped,
+    })
+}
+
+/// The file the child runs, found as `execvp` finds it: a program with a slash as it is, relative to the child's
+/// directory, and one without on the child's `PATH`. A file found there that cannot run makes the error `EACCES`
+/// when nothing later on the path can.
+fn program_path(command: &Command, vars: &BTreeMap<OsString, OsString>) -> io::Result<PathBuf> {
+    let here = |path: &Path| match &command.directory {
+        Some(directory) => directory.join(path),
+        None => path.to_owned(),
+    };
+    if command.program.as_bytes().contains(&b'/') {
+        let path = here(Path::new(&command.program));
+        runnable(&path)?;
+        return Ok(path);
+    }
+    let searched = vars
+        .get(OsStr::new("PATH"))
+        .map_or(OsStr::new(SEARCHED_WITHOUT_A_PATH), OsString::as_os_str);
+    let mut error = Errno::NOENT;
+    for directory in std::env::split_paths(searched) {
+        let candidate = here(&directory).join(&command.program);
+        match runnable(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(Errno::ACCESS) => error = Errno::ACCESS,
+            Err(_) => {}
+        }
+    }
+    Err(io::Error::from(error))
+}
+
+fn runnable(path: &Path) -> Result<(), Errno> {
+    rustix::fs::access(path, rustix::fs::Access::EXEC_OK)?;
+    match rustix::fs::FileType::from_raw_mode(rustix::fs::stat(path)?.st_mode) {
+        rustix::fs::FileType::RegularFile => Ok(()),
+        _ => Err(Errno::ACCESS),
+    }
+}
+
+fn attributes(command: &Command) -> io::Result<PosixSpawnAttr> {
+    let mut attributes = PosixSpawnAttr::init()?;
+    // As std does: SIGPIPE, which Rust ignores, back to its default, and no signal blocked.
+    let mut defaulted = SigSet::empty();
+    defaulted.add(NixSignal::SIGPIPE);
+    attributes.set_sigdefault(&defaulted)?;
+    attributes.set_sigmask(&SigSet::empty())?;
+    let mut flags = GIVEN_DESCRIPTORS_ONLY
+        | PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF
+        | PosixSpawnFlags::POSIX_SPAWN_SETSIGMASK;
+    if let Some(group) = command.process_group {
+        attributes.set_pgroup(nix::unistd::Pid::from_raw(group))?;
+        flags |= PosixSpawnFlags::POSIX_SPAWN_SETPGROUP;
+    }
+    attributes.set_flags(flags)?;
+    Ok(attributes)
+}
+
+/// Connects `stream` in the child and returns the parent's end of its pipe, if it is piped.
+fn connect(
+    stream: Stream,
+    command: &Command,
+    unset: Unset,
+    actions: &mut PosixSpawnFileActions,
+    held: &mut Vec<OwnedFd>,
+) -> io::Result<Option<OwnedFd>> {
+    let target = stream.number();
+    match command.source(stream, unset)? {
+        Source::Inherit => {
+            // With POSIX_SPAWN_CLOEXEC_DEFAULT, a dup2 onto itself keeps the descriptor open in the child.
+            actions.add_dup2(target, target)?;
+            Ok(None)
+        }
+        Source::Given(file) => {
+            let fd = OwnedFd::from(file);
+            actions.add_dup2(fd.as_raw_fd(), target)?;
+            held.push(fd);
+            Ok(None)
+        }
+        Source::Null => {
+            let null = OwnedFd::from(stream.null()?);
+            actions.add_dup2(null.as_raw_fd(), target)?;
+            held.push(null);
+            Ok(None)
+        }
+        Source::Piped => {
+            let (reader, writer) = io::pipe()?;
+            let (childs, ours) = match stream {
+                Stream::Input => (OwnedFd::from(reader), OwnedFd::from(writer)),
+                Stream::Output | Stream::Error => (OwnedFd::from(writer), OwnedFd::from(reader)),
+            };
+            actions.add_dup2(childs.as_raw_fd(), target)?;
+            held.push(childs);
+            Ok(Some(ours))
+        }
+    }
+}
+
+fn c_string(text: &OsStr) -> io::Result<CString> {
+    CString::new(text.as_bytes())
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
+#[derive(Clone, Copy)]
+enum State {
+    Running,
+    Exited(ExitStatus),
+}
+
+/// A child's pid and whether it was reaped. Only this crate reaps it, with `waitpid` on its pid.
+struct Process {
+    pid: Pid,
+    state: State,
+}
+
+impl Process {
+    fn running(pid: nix::unistd::Pid) -> io::Result<Process> {
+        let pid = Pid::from_raw(pid.as_raw()).ok_or_else(|| io::Error::from(Errno::SRCH))?;
+        Ok(Process {
+            pid,
+            state: State::Running,
+        })
+    }
+
+    fn id(&self) -> u32 {
+        self.pid.as_raw_nonzero().get().unsigned_abs()
+    }
+
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        match self.state {
+            State::Exited(status) => Ok(Some(status)),
+            State::Running => {
+                let reaped = rustix::process::waitpid(Some(self.pid), WaitOptions::NOHANG)?;
+                Ok(reaped.map(|(_, status)| self.exited(status)))
+            }
+        }
+    }
+
+    /// Waits on SIGCHLD, as tokio does. The signal stream exists before each check, so an exit between the check
+    /// and the wait still wakes it.
+    async fn wait(&mut self) -> io::Result<ExitStatus> {
+        let mut exits = signal(SignalKind::child())?;
+        loop {
+            if let Some(status) = self.try_wait()? {
+                return Ok(status);
+            }
+            if exits.recv().await.is_none() {
+                return Err(io::Error::other(
+                    "the runtime stopped telling when children exit",
+                ));
+            }
+        }
+    }
+
+    fn wait_blocking(&mut self) -> io::Result<ExitStatus> {
+        loop {
+            match self.state {
+                State::Exited(status) => return Ok(status),
+                State::Running => {
+                    match rustix::process::waitpid(Some(self.pid), WaitOptions::empty()) {
+                        Ok(Some((_, status))) => return Ok(self.exited(status)),
+                        Ok(None) | Err(Errno::INTR) => {}
+                        Err(error) => return Err(io::Error::from(error)),
+                    }
+                }
+            }
+        }
+    }
+
+    fn exited(&mut self, status: rustix::process::WaitStatus) -> ExitStatus {
+        let status = ExitStatus::from_raw(status.as_raw());
+        self.state = State::Exited(status);
+        status
+    }
+
+    fn kill(&self) -> io::Result<()> {
+        match self.state {
+            State::Exited(_) => Ok(()),
+            State::Running => Ok(rustix::process::kill_process(self.pid, Signal::KILL)?),
+        }
+    }
+
+    /// Called when the child's handle is dropped: kills it if asked, and reaps it once it exits, on the runtime if
+    /// there is one and on a thread otherwise.
+    fn dropped(&mut self, when_dropped: WhenDropped) {
+        let State::Running = self.state else {
+            return;
+        };
+        if let WhenDropped::Killed = when_dropped {
+            let _gone = self.kill();
+        }
+        let mut process = Process {
+            pid: self.pid,
+            state: self.state,
+        };
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn(async move { process.wait().await });
+            }
+            Err(_) => {
+                std::thread::spawn(move || process.wait_blocking());
+            }
+        }
+    }
+}
+
+/// A started child with tokio pipes, as tokio's `Child`.
+pub struct Child {
+    pub stdin: Option<ChildStdin>,
+    pub stdout: Option<ChildStdout>,
+    pub stderr: Option<ChildStderr>,
+    process: Process,
+    when_dropped: WhenDropped,
+}
+
+impl Child {
+    fn new(started: Started) -> io::Result<Child> {
+        let mut child = Child {
+            stdin: None,
+            stdout: None,
+            stderr: None,
+            process: started.process,
+            when_dropped: started.when_dropped,
+        };
+        child.stdin = started.stdin.map(pipe::Sender::from_owned_fd).transpose()?;
+        child.stdout = started
+            .stdout
+            .map(pipe::Receiver::from_owned_fd)
+            .transpose()?;
+        child.stderr = started
+            .stderr
+            .map(pipe::Receiver::from_owned_fd)
+            .transpose()?;
+        Ok(child)
+    }
+
+    /// The child's pid, `None` once it was reaped, as tokio's `Child::id`.
+    pub fn id(&self) -> Option<u32> {
+        match self.process.state {
+            State::Running => Some(self.process.id()),
+            State::Exited(_) => None,
+        }
+    }
+
+    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.process.try_wait()
+    }
+
+    /// Closes stdin, then waits for the child to exit.
+    pub async fn wait(&mut self) -> io::Result<ExitStatus> {
+        drop(self.stdin.take());
+        self.process.wait().await
+    }
+
+    /// Sends SIGKILL without waiting.
+    pub fn start_kill(&mut self) -> io::Result<()> {
+        self.process.kill()
+    }
+
+    /// Sends SIGKILL and waits for the child to exit.
+    pub async fn kill(&mut self) -> io::Result<()> {
+        self.start_kill()?;
+        self.wait().await.map(drop)
+    }
+
+    pub async fn wait_with_output(mut self) -> io::Result<Output> {
+        drop(self.stdin.take());
+        let (stdout, stderr) =
+            tokio::try_join!(read_all(self.stdout.take()), read_all(self.stderr.take()))?;
+        let status = self.wait().await?;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
+    }
+}
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        self.process.dropped(self.when_dropped);
+    }
+}
+
+async fn read_all(pipe: Option<pipe::Receiver>) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes).await?;
+    }
+    Ok(bytes)
+}
+
+/// A started child with pipes that block, as std's `Child`.
+pub struct BlockingChild {
+    pub stdin: Option<BlockingChildStdin>,
+    pub stdout: Option<BlockingChildStdout>,
+    pub stderr: Option<BlockingChildStderr>,
+    process: Process,
+    when_dropped: WhenDropped,
+}
+
+impl BlockingChild {
+    fn new(started: Started) -> BlockingChild {
+        BlockingChild {
+            stdin: started.stdin.map(io::PipeWriter::from),
+            stdout: started.stdout.map(io::PipeReader::from),
+            stderr: started.stderr.map(io::PipeReader::from),
+            process: started.process,
+            when_dropped: started.when_dropped,
+        }
+    }
+
+    pub fn id(&self) -> u32 {
+        self.process.id()
+    }
+
+    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.process.try_wait()
+    }
+
+    /// Closes stdin, then waits for the child to exit.
+    pub fn wait(&mut self) -> io::Result<ExitStatus> {
+        drop(self.stdin.take());
+        self.process.wait_blocking()
+    }
+
+    /// Sends SIGKILL without waiting.
+    pub fn kill(&mut self) -> io::Result<()> {
+        self.process.kill()
+    }
+
+    pub fn wait_with_output(mut self) -> io::Result<Output> {
+        drop(self.stdin.take());
+        let stdout = self.stdout.take();
+        let stderr = self.stderr.take();
+        let (stdout, stderr) = std::thread::scope(|scope| {
+            let errors = scope.spawn(|| read_all_blocking(stderr));
+            let output = read_all_blocking(stdout);
+            let errors = errors
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            (output, errors)
+        });
+        let status = self.wait()?;
+        Ok(Output {
+            status,
+            stdout: stdout?,
+            stderr: stderr?,
+        })
+    }
+}
+
+impl Drop for BlockingChild {
+    fn drop(&mut self) {
+        self.process.dropped(self.when_dropped);
+    }
+}
+
+fn read_all_blocking(pipe: Option<io::PipeReader>) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes)?;
+    }
+    Ok(bytes)
+}

@@ -530,11 +530,11 @@ async fn spawn_pipe(
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let (command, args) = argv.split_first().unwrap();
-    let mut child = tokio::process::Command::new(command)
+    let mut child = pi_spawn::Command::new(command)
         .args(args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdin(pi_spawn::Stdio::piped())
+        .stdout(pi_spawn::Stdio::piped())
+        .stderr(pi_spawn::Stdio::piped())
         .spawn()
         .map_err(McpTransportError::other)?;
     let pid = child.id().unwrap();

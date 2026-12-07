@@ -10,13 +10,17 @@
 //!   where Node gives `null`. `maxBuffer` is not ported: output is never cut.
 //! - `cross-spawn` on Windows is not ported. It finds `.cmd` shims and shebang scripts on PATH; std's `Command`
 //!   finds `.exe` files on PATH itself.
+//! - The child starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread
+//!   is making (Rust-only, PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one
+//!   thread).
 //! - A timeout sends SIGTERM, Node's default `killSignal`, on Unix and kills the process elsewhere. The result's
 //!   `signal` names the signal that ended the child, as Node's does.
 
 use std::io::{self, Read, Write};
-use std::process::{Child, Command, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use pi_spawn::{BlockingChild, Command, Stdio};
 
 /// One entry of Node's `stdio` option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -102,7 +106,7 @@ fn node_spawn_sync(command: &str, args: &[&str], options: &SpawnSyncOptions) -> 
     child_command.stdout(to_stdio(stdout));
     child_command.stderr(to_stdio(stderr));
 
-    let mut child = match child_command.spawn() {
+    let mut child = match child_command.spawn_blocking() {
         Ok(child) => child,
         Err(error) => {
             return SpawnSyncReturns {
@@ -176,7 +180,7 @@ fn join_output(reader: Option<JoinHandle<Vec<u8>>>) -> String {
 
 /// Waits for the child, killing it once `timeout` passed. Returns its exit status and whether it timed out.
 fn wait_with_timeout(
-    child: &mut Child,
+    child: &mut BlockingChild,
     timeout: Option<Duration>,
 ) -> (io::Result<std::process::ExitStatus>, bool) {
     let Some(timeout) = timeout else {
@@ -201,7 +205,7 @@ fn wait_with_timeout(
 }
 
 #[cfg(unix)]
-fn kill_on_timeout(child: &mut Child) {
+fn kill_on_timeout(child: &mut BlockingChild) {
     let Ok(pid) = libc::pid_t::try_from(child.id()) else {
         let _ = child.kill();
         return;
@@ -213,7 +217,7 @@ fn kill_on_timeout(child: &mut Child) {
 }
 
 #[cfg(not(unix))]
-fn kill_on_timeout(child: &mut Child) {
+fn kill_on_timeout(child: &mut BlockingChild) {
     let _ = child.kill();
 }
 

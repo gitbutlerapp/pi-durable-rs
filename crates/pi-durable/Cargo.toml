@@ -21,6 +21,7 @@ chord = { workspace = true }
 pi-ai = { workspace = true }
 pi-codemode = { workspace = true }
 pi-schema = { workspace = true }
+pi-spawn = { workspace = true }
 pi-telemetry = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -74,6 +75,10 @@ path = "tests/compat/main.rs"
 [[test]]
 name = "ordering"
 path = "tests/ordering/main.rs"
+
+[[test]]
+name = "spawn_fds"
+path = "tests/spawn_fds/main.rs"
 
 [[test]]
 name = "pi_durable_scenarios"

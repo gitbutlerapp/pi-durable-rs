@@ -11,12 +11,15 @@
 //! - `exec` runs the child in its own process group, not in its own session as Node's `detached` does with `setsid`.
 //!   Killing the process group still kills the command's descendants. A new session needs a `pre_exec` hook, which
 //!   makes std spawn with `fork` instead of `posix_spawn`, and on macOS a forked child of a process that runs FSEvents
-//!   streams (the native watcher) was killed with SIGKILL before `exec` in about one run of ten. For the same reason `exec` looks a
-//!   program without a slash up in the child's `PATH` itself, as libuv does, and spawns it at its full path: std
-//!   forks to look it up. Output is read in a `select!` loop instead of stream events: spill writes are awaited in
-//!   the loop, which pauses reading as upstream's backpressure does, and the 100 ms post-exit grace counts only time
-//!   spent waiting for output. An `exec` future dropped before its command exited kills the command's process group;
+//!   streams (the native watcher) was killed with SIGKILL before `exec` in about one run of ten. Output is read in a
+//!   `select!` loop instead of stream events: spill writes are awaited in the loop, which pauses reading as upstream's
+//!   backpressure does, and the 100 ms post-exit grace counts only time spent waiting for output. An `exec` future dropped before its command exited kills the command's process group;
 //!   a JavaScript promise cannot be dropped.
+//! - Children start through pi-spawn, not std's or tokio's `Command` (Rust-only, PORTING.md, "Deviations from
+//!   upstream"). On macOS a socket or pipe gets close-on-exec only after it is made, so in the multi-threaded port a
+//!   child could inherit one another thread was making; upstream relies on Node running JavaScript on one thread.
+//!   pi-spawn starts a macOS child with `posix_spawn` and `POSIX_SPAWN_CLOEXEC_DEFAULT`, so it gets only its stdio.
+//!   It looks a program without a slash up in the child's `PATH` itself, as libuv does, without forking.
 //! - `onOutput` returns its throw as `Err`, which becomes the `callback_error` upstream returns for a throw, with the
 //!   error's message.
 //! - Node's `AbortSignal` support in `readFile` and `writeFile` is a check of the context's signal before writing and
@@ -29,7 +32,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::fs::{Metadata, OpenOptions};
 use std::io;
-use std::process::{ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,6 +41,7 @@ use chord::context::Context;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::abort::AbortSignal;
+use pi_spawn::Stdio;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufWriter};
 use tokio::time::Instant;
 
@@ -441,7 +445,7 @@ async fn path_exists(path: &str) -> bool {
 }
 
 async fn run_command(command: &str, args: &[&str], timeout_ms: u64) -> (String, Option<i32>) {
-    let child = tokio::process::Command::new(command)
+    let child = pi_spawn::Command::new(command)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -709,13 +713,15 @@ fn kill_process_tree(pid: u32) {
             .ok()
             .filter(|root| !root.is_empty())
             .unwrap_or_else(|| "C:\\Windows".to_owned());
-        // A failed spawn is ignored, as upstream consumes its asynchronous "error".
+        // A failed spawn is ignored, as upstream consumes its asynchronous "error". Windows makes handles
+        // uninheritable unless asked, so std's spawn is safe there.
+        #[allow(clippy::disallowed_types)]
         let _ =
             std::process::Command::new(win32::join(&[&system_root, "System32", "taskkill.exe"]))
                 .args(["/F", "/T", "/PID", &pid.to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
                 .spawn();
         return;
     }
@@ -1341,25 +1347,6 @@ async fn wait_aborted(signal: Option<&AbortSignal>) {
         Some(signal) => signal.wait().await,
         None => std::future::pending().await,
     }
-}
-
-/// The paths `exec` tries to spawn `program` at, in order: libuv's `uv__spawn_resolve_and_spawn`, which Node's
-/// `spawn` uses on macOS. A program without a slash is looked up in the child's `PATH` (`/usr/bin:/bin` without
-/// one), and every entry is tried until one spawns. An entry that is missing, not a directory or not executable
-/// moves on to the next; EACCES from any entry wins over a later ENOENT.
-///
-/// Rust's std looks a program up itself only by forking: with the child's `PATH` set and a program without a slash
-/// it spawns with `fork` and `execvp` instead of `posix_spawn`. On macOS a forked child of a process that runs
-/// FSEvents streams was killed with SIGKILL before `exec` under load, and `exec("sh", ...)` returned exit code 137.
-/// Spawning at a full path keeps std on `posix_spawn`.
-fn spawn_candidates(program: &str, env: &IndexMap<String, String>, posix: bool) -> Vec<String> {
-    if !posix || program.contains('/') {
-        return vec![program.to_owned()];
-    }
-    let path = env.get("PATH").map_or("/usr/bin:/bin", String::as_str);
-    path.split(':')
-        .map(|dir| format!("{dir}/{program}"))
-        .collect()
 }
 
 /// A process killed by a signal (e.g. OOM killer) has no exit code; map it to the conventional 128 + signal number so
@@ -1991,49 +1978,29 @@ impl Shell for NodeExecutionEnv {
             extra_env.as_ref(),
             options.inherit_env.unwrap_or(true),
         );
-        let command_at = |candidate: &str| {
-            let mut spawn = tokio::process::Command::new(candidate);
-            #[cfg(unix)]
-            spawn.arg0(&program);
-            spawn
-                .args(&args)
-                .current_dir(&cwd)
-                .env_clear()
-                .envs(&env)
-                .stdin(if stdin_command.is_none() {
-                    Stdio::null()
-                } else {
-                    Stdio::piped()
-                })
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-            #[cfg(unix)]
-            if platform() != "win32" {
-                // Node's `detached`: a process group of its own, so killing the group kills the command's
-                // descendants.
-                spawn.process_group(0);
-            }
-            spawn
-        };
-        let mut spawned: Result<tokio::process::Child, io::Error> =
-            Err(io::Error::from_raw_os_error(libc::ENOENT));
-        let mut saw_eacces = false;
-        for candidate in spawn_candidates(&program, &env, platform() != "win32") {
-            spawned = command_at(&candidate).spawn();
-            match &spawned {
-                Err(error) if error.raw_os_error() == Some(libc::EACCES) => saw_eacces = true,
-                Err(error)
-                    if matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR)) => {}
-                _ => break,
-            }
-        }
-        if saw_eacces
-            && spawned.as_ref().is_err_and(|error| {
-                matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR))
+        // pi-spawn looks a program without a slash up in the child's `PATH` (`/usr/bin:/bin` without one), relative
+        // to `cwd`, as libuv's `uv__spawn_resolve_and_spawn` does: an entry where the program is missing, not a
+        // directory or not executable moves on to the next, and EACCES from any entry wins over a later ENOENT.
+        let mut spawn = pi_spawn::Command::new(&program);
+        spawn
+            .args(&args)
+            .current_dir(&cwd)
+            .env_clear()
+            .envs(&env)
+            .stdin(if stdin_command.is_none() {
+                Stdio::null()
+            } else {
+                Stdio::piped()
             })
-        {
-            spawned = Err(io::Error::from_raw_os_error(libc::EACCES));
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        if platform() != "win32" {
+            // Node's `detached`: a process group of its own, so killing the group kills the command's
+            // descendants.
+            spawn.process_group(0);
         }
+        let spawned = spawn.spawn();
         let mut child = match spawned {
             Ok(child) => child,
             Err(error) => {

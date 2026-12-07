@@ -1,8 +1,10 @@
 //! Port of packages/mcp/src/transports/stdio.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - The server runs under `tokio::process`. `cross-spawn` is not ported: on Unix it is plain `spawn`, and the
-//!   Windows parts it adds (PATHEXT lookup, shebangs, `.cmd` shims) are left out.
+//! - The server starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread
+//!   is making (Rust-only, PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one
+//!   thread). `cross-spawn` is not ported: on Unix it is plain `spawn`, and the Windows parts it adds (PATHEXT lookup,
+//!   shebangs, `.cmd` shims) are left out.
 //! - Node's `close` event of the child (it exited and its stdout and stderr ended) is a task that waits for all
 //!   three, then sends on a `watch` channel that `close()` waits for.
 //! - `child.stdin.write(payload, callback)` and `stdin.end()` are a writer task fed by a channel: writes run in
@@ -15,7 +17,6 @@
 //!   child emits `close` after its `error`.
 
 use std::collections::BTreeSet;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -23,6 +24,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
+use pi_spawn::{Command, Stdio};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -67,11 +69,13 @@ fn kill_process_tree(child: &ChildHandle, signal: Signal) {
         }
         // Windows has no graceful signals, and cross-spawn runs `.cmd` shims through cmd.exe; killing only
         // that would leave the server running.
+        // Windows makes handles uninheritable unless asked, so std's spawn is safe there.
+        #[allow(clippy::disallowed_types)]
         let _ = std::process::Command::new("taskkill")
             .args(["/pid", &child.pid.to_string(), "/T", "/F"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .spawn();
     }
     #[cfg(unix)]
@@ -206,9 +210,9 @@ impl StdioTransport {
         self.shared.lines.stderr()
     }
 
-    fn command(&self) -> tokio::process::Command {
+    fn command(&self) -> Command {
         let options = &self.options;
-        let mut command = tokio::process::Command::new(&options.command);
+        let mut command = Command::new(&options.command);
         command.args(options.args.iter().flatten());
         if let Some(cwd) = &options.cwd {
             command.current_dir(cwd);
