@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:07:35+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:08:06+01:00; do not edit.
 
 ## Status
 
@@ -699,7 +699,7 @@ After generation-wake-latency at 2026-12-07T14:05:45+01:00:
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
 | fix-verify-skips-rest-1 | done | 1 findings, fix task fix-fix-verify-skips-rest-1-1 | .port/audits/fix-verify-skips-rest-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
-| generation-wake-latency | running |  |  |
+| generation-wake-latency | done | 0 findings | .port/audits/generation-wake-latency.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -1030,8 +1030,6 @@ After generation-wake-latency at 2026-12-07T14:05:45+01:00:
 
 ## Last events
 
-- 2026-12-07T05:27:56+01:00 fix-added task=fix-spawn-cloexec-1, source=spawn-cloexec, findings=4
-- 2026-12-07T05:27:56+01:00 audit-done task=spawn-cloexec, findings=4, fix=fix-spawn-cloexec-1
 - 2026-12-07T05:27:56+01:00 finished task=audit:spawn-cloexec, state=done, outcome=AUDITED
 - 2026-12-07T05:27:58+01:00 claim task=fix-spawn-cloexec-1, slot=1, attempt=1
 - 2026-12-07T05:28:01+01:00 started task=fix-spawn-cloexec-1, agent=3567
@@ -1062,3 +1060,5 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T14:06:04+01:00 finished task=generation-wake-latency, state=done, outcome=DONE
 - 2026-12-07T14:06:07+01:00 audit-claim task=generation-wake-latency, attempt=1
 - 2026-12-07T14:06:09+01:00 started task=audit:generation-wake-latency, agent=3643
+- 2026-12-07T14:08:06+01:00 audit-done task=generation-wake-latency, findings=0, fix=
+- 2026-12-07T14:08:06+01:00 finished task=audit:generation-wake-latency, state=done, outcome=AUDITED

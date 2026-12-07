@@ -2303,3 +2303,5 @@
 {"time": "2026-12-07T14:06:04+01:00", "event": "finished", "task": "generation-wake-latency", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-07T14:06:07+01:00", "event": "audit-claim", "task": "generation-wake-latency", "attempt": 1}
 {"time": "2026-12-07T14:06:09+01:00", "event": "started", "task": "audit:generation-wake-latency", "agent": 3643}
+{"time": "2026-12-07T14:08:06+01:00", "event": "audit-done", "task": "generation-wake-latency", "findings": 0, "fix": ""}
+{"time": "2026-12-07T14:08:06+01:00", "event": "finished", "task": "audit:generation-wake-latency", "state": "done", "outcome": "AUDITED"}
