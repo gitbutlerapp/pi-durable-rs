@@ -2290,3 +2290,4 @@
 {"time": "2026-12-07T06:01:24+01:00", "event": "audit-done", "task": "fix-spawn-cloexec-1", "findings": 3, "fix": "fix-fix-spawn-cloexec-1-1"}
 {"time": "2026-12-07T06:01:24+01:00", "event": "finished", "task": "audit:fix-spawn-cloexec-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-07T06:01:26+01:00", "event": "claim", "task": "fix-fix-spawn-cloexec-1-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-07T06:01:28+01:00", "event": "started", "task": "fix-fix-spawn-cloexec-1-1", "agent": 3572}
