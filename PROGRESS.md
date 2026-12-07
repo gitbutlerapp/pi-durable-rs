@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T06:17:15+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T06:17:17+01:00; do not edit.
 
 ## Status
 
-The port is running since 2026-12-07T05:56:36+01:00.
+The port is nothing left to start since 2026-12-07T06:17:17+01:00.
 
 Tasks: 294 done, 0 failed, 3 deferred, 0 running, 0 todo, of 297.
 - Phase 0: 11 of 11 done
@@ -1027,7 +1027,6 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 
 ## Last events
 
-- 2026-12-05T19:50:39+01:00 all-done 
 - 2026-12-05T19:50:52+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=The [other] finding (batch copy per commit) is D17 in docs/decisions-for-david.md, open, recommendation a.
 - 2026-12-07T04:38:31+01:00 decision task=spawn-cloexec, text=Added from chat 857220: macOS fd inheritance across threads in spawned children (app fix df39104). Shared crate pi-spawn, not a hook, so the port is correct on its own.
 - 2026-12-07T04:38:36+01:00 go project=pi-durable-rust
@@ -1059,3 +1058,4 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T06:01:28+01:00 started task=fix-fix-spawn-cloexec-1-1, agent=3572
 - 2026-12-07T06:17:11+01:00 done task=fix-fix-spawn-cloexec-1-1, commit=9d16673da30662e7ec5aa9334643c55b16091305
 - 2026-12-07T06:17:11+01:00 finished task=fix-fix-spawn-cloexec-1-1, state=done, outcome=DONE
+- 2026-12-07T06:17:17+01:00 all-done 
