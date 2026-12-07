@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:08:08+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:08:10+01:00; do not edit.
 
 ## Status
 
-The port is running since 2026-12-07T13:37:30+01:00.
+The port is nothing left to start since 2026-12-07T14:08:10+01:00.
 
 Tasks: 295 done, 0 failed, 3 deferred, 0 running, 0 todo, of 298.
 - Phase 0: 11 of 11 done
@@ -1030,7 +1030,6 @@ After generation-wake-latency at 2026-12-07T14:05:45+01:00:
 
 ## Last events
 
-- 2026-12-07T05:27:56+01:00 finished task=audit:spawn-cloexec, state=done, outcome=AUDITED
 - 2026-12-07T05:27:58+01:00 claim task=fix-spawn-cloexec-1, slot=1, attempt=1
 - 2026-12-07T05:28:01+01:00 started task=fix-spawn-cloexec-1, agent=3567
 - 2026-12-07T05:56:19+01:00 done task=fix-spawn-cloexec-1, commit=6468f493474a7a1ed7215d085597b448a7c1ae10
@@ -1062,3 +1061,4 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T14:06:09+01:00 started task=audit:generation-wake-latency, agent=3643
 - 2026-12-07T14:08:06+01:00 audit-done task=generation-wake-latency, findings=0, fix=
 - 2026-12-07T14:08:06+01:00 finished task=audit:generation-wake-latency, state=done, outcome=AUDITED
+- 2026-12-07T14:08:10+01:00 all-done 
