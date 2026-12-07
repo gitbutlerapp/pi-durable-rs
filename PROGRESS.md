@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T13:37:30+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T13:37:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T13:37:30+01:00.
 
-Tasks: 294 done, 0 failed, 3 deferred, 0 running, 1 todo, of 298.
+Tasks: 294 done, 0 failed, 3 deferred, 1 running, 0 todo, of 298.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 294 done, 0 failed, 3 deferred, 0 running, 1 todo, of 298.
 
 ## Next
 
-Ready: generation-wake-latency.
+Ready: none.
+Running: generation-wake-latency (agent 3642, slot 1).
 
 ## For David
 
@@ -1026,8 +1027,6 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 
 ## Last events
 
-- 2026-12-07T04:38:36+01:00 go project=pi-durable-rust
-- 2026-12-07T04:38:38+01:00 claim task=spawn-cloexec, slot=1, attempt=1
 - 2026-12-07T04:38:40+01:00 started task=spawn-cloexec, agent=3558
 - 2026-12-07T05:22:36+01:00 done task=spawn-cloexec, commit=24efd200d1877115405a5d097ef4ce3eef9b0dc4
 - 2026-12-07T05:22:36+01:00 finished task=spawn-cloexec, state=done, outcome=DONE
@@ -1058,3 +1057,5 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T06:17:17+01:00 all-done 
 - 2026-12-07T13:37:25+01:00 decision task=generation-wake-latency, text=Added from chat 857220: tool-to-next-request latency 16/41/148 ms (p50/p90/p99) in Rust against 1/3/10 ms in Node.
 - 2026-12-07T13:37:30+01:00 go project=pi-durable-rust
+- 2026-12-07T13:37:32+01:00 claim task=generation-wake-latency, slot=1, attempt=1
+- 2026-12-07T13:37:34+01:00 started task=generation-wake-latency, agent=3642
