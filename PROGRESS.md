@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T05:56:43+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T06:01:24+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T05:56:36+01:00.
 
-Tasks: 293 done, 0 failed, 3 deferred, 0 running, 0 todo, of 296.
+Tasks: 293 done, 0 failed, 3 deferred, 0 running, 1 todo, of 297.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 66 of 68 done
+- Phase 5: 66 of 69 done
 
 ## Next
 
-Ready: none.
-All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
+Ready: fix-fix-spawn-cloexec-1-1.
 
 ## For David
 
@@ -691,7 +690,7 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 | fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
-| fix-spawn-cloexec-1 | running |  |  |
+| fix-spawn-cloexec-1 | done | 3 findings, fix task fix-fix-spawn-cloexec-1-1 | .port/audits/fix-spawn-cloexec-1.md |
 | fix-sqlite-answer-order-1 | done | 2 findings, fix task fix-fix-sqlite-answer-order-1-1 | .port/audits/fix-sqlite-answer-order-1.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-golden-write-1 | done | 0 findings | .port/audits/fix-verify-golden-write-1.md |
@@ -1026,9 +1025,6 @@ After fix-spawn-cloexec-1 at 2026-12-07T05:56:02+01:00:
 
 ## Last events
 
-- 2026-12-05T19:45:24+01:00 done task=fix-fix-fix-sqlite-answer-order-1-1-1, commit=1fd3c3d6d7f41d363b8ea3ec5d47c6ca00d47288
-- 2026-12-05T19:45:24+01:00 finished task=fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=DONE
-- 2026-12-05T19:45:24+01:00 audit-claim task=fix-fix-fix-sqlite-answer-order-1-1-1, attempt=1
 - 2026-12-05T19:45:24+01:00 started task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, agent=3332
 - 2026-12-05T19:50:39+01:00 for-david task=fix-fix-fix-sqlite-answer-order-1-1-1, item=audit finding [other] crates/pi-durable/src/storage/sqlite/storage.rs:946: upstream's `commit` hands its `batches` array to the transaction callback by reference, with no copy; Rust's `commit` now clones every batch (`batches.to_vec()`) on each call so the `'static` callback can own them, which is one deep copy of every `StorageWrite` per storage call. The batches can't be moved without changing `Storage::commit`'s signature. The writer (`crates/pi-durable/src/session/writer.rs:351-383`) already wraps the batches in an `Arc` after the commit for `publish`. It could build `Arc<[Vec<StorageWrite>]>` before the call and pass it to `commit`. `SqliteStorage` would then clone only the `Arc`. Every `Storage` implementation and wrapper would change to match (memory, cached_storage, keys, the session wrappers, test doubles). The cost is not measured.
 - 2026-12-05T19:50:39+01:00 audit-done task=fix-fix-fix-sqlite-answer-order-1-1-1, findings=1, fix=
@@ -1058,3 +1054,6 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T05:56:36+01:00 go project=pi-durable-rust
 - 2026-12-07T05:56:41+01:00 audit-claim task=fix-spawn-cloexec-1, attempt=1
 - 2026-12-07T05:56:43+01:00 started task=audit:fix-spawn-cloexec-1, agent=3569
+- 2026-12-07T06:01:24+01:00 fix-added task=fix-fix-spawn-cloexec-1-1, source=fix-spawn-cloexec-1, findings=3
+- 2026-12-07T06:01:24+01:00 audit-done task=fix-spawn-cloexec-1, findings=3, fix=fix-fix-spawn-cloexec-1-1
+- 2026-12-07T06:01:24+01:00 finished task=audit:fix-spawn-cloexec-1, state=done, outcome=AUDITED

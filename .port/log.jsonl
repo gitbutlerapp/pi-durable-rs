@@ -2286,3 +2286,6 @@
 {"time": "2026-12-07T05:56:36+01:00", "event": "go", "project": "pi-durable-rust"}
 {"time": "2026-12-07T05:56:41+01:00", "event": "audit-claim", "task": "fix-spawn-cloexec-1", "attempt": 1}
 {"time": "2026-12-07T05:56:43+01:00", "event": "started", "task": "audit:fix-spawn-cloexec-1", "agent": 3569}
+{"time": "2026-12-07T06:01:24+01:00", "event": "fix-added", "task": "fix-fix-spawn-cloexec-1-1", "source": "fix-spawn-cloexec-1", "findings": 3}
+{"time": "2026-12-07T06:01:24+01:00", "event": "audit-done", "task": "fix-spawn-cloexec-1", "findings": 3, "fix": "fix-fix-spawn-cloexec-1-1"}
+{"time": "2026-12-07T06:01:24+01:00", "event": "finished", "task": "audit:fix-spawn-cloexec-1", "state": "done", "outcome": "AUDITED"}
