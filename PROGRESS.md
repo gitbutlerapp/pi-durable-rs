@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T13:37:34+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-07T14:06:04+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-07T13:37:30+01:00.
 
-Tasks: 294 done, 0 failed, 3 deferred, 1 running, 0 todo, of 298.
+Tasks: 295 done, 0 failed, 3 deferred, 0 running, 0 todo, of 298.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 67 of 70 done
+- Phase 5: 68 of 70 done
 
 ## Next
 
 Ready: none.
-Running: generation-wake-latency (agent 3642, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -121,6 +121,7 @@ Found during the port:
 - 2026-12-05 env-watch-compare: audit finding [other] evidence/env-watch-compare.txt:17: Whether to keep land.sh's and check-task's watch retry is still an open decision for David. Rust failed no runs (0 of 160) and upstream 1, but only with FSEvents at 1 to 53 ms, never with the 1 to 9 s delays behind the retries between 07:01 and 08:41 on 2026-12-04. Those are the only reruns in land.sh's logs, and none of the 12 landings since needed one. The data neither confirms nor refutes that Rust matches upstream under the original condition.
 - 2026-12-05 fix-env-watch-compare-1: D16 in docs/decisions-for-david.md, marked open: whether to keep land.sh's and check-task.py's retry of the native watch cases. The recommendation is a, keep it, because the slow-FSEvents condition can't be reproduced on demand and nothing has needed a rerun since 08:41 on 2026-12-04.
 - 2026-12-05 fix-fix-fix-sqlite-answer-order-1-1-1: audit finding [other] crates/pi-durable/src/storage/sqlite/storage.rs:946: upstream's `commit` hands its `batches` array to the transaction callback by reference, with no copy; Rust's `commit` now clones every batch (`batches.to_vec()`) on each call so the `'static` callback can own them, which is one deep copy of every `StorageWrite` per storage call. The batches can't be moved without changing `Storage::commit`'s signature. The writer (`crates/pi-durable/src/session/writer.rs:351-383`) already wraps the batches in an `Arc` after the commit for `publish`. It could build `Arc<[Vec<StorageWrite>]>` before the call and pass it to `commit`. `SqliteStorage` would then clone only the `Arc`. Every `Storage` implementation and wrapper would change to match (memory, cached_storage, keys, the session wrappers, test doubles). The cost is not measured.
+- 2026-12-07 generation-wake-latency: The agent app (chat 857220) needs a code change before its 13 ms and 3 ms gaps go away. In `crates/agent-server/src/compaction.rs`, `compaction_settings` should build `model_overrides` with `ModelOverrides::lookup` (one `get_model` per key), the way the Node app's Proxy does, and stop building a map from `get_models(None)` at each settings read. This is also an API change for the app: `CompactionSettings.model_overrides` is now `Option<ModelOverrides>`. Code that builds an IndexMap must call `.into()`, and its tests that read the field as an IndexMap must use `.as_map()`.
 
 Decided:
 
@@ -147,7 +148,7 @@ Decided:
 
 ## Score
 
-After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
+After generation-wake-latency at 2026-12-07T14:05:45+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -160,7 +161,7 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
 | 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 19 |
-| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 4 |
+| 2026-12-07 | 3190 to 3190 | 294 to 294 | 144 to 144 | 5 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -698,6 +699,7 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
 | fix-verify-skips-rest-1 | done | 1 findings, fix task fix-fix-verify-skips-rest-1-1 | .port/audits/fix-verify-skips-rest-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
+| generation-wake-latency | todo |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -1016,6 +1018,7 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 | spawn-cloexec | 2026-12-07T05:22 | 1 | 24efd200d |
 | fix-spawn-cloexec-1 | 2026-12-07T05:56 | 1 | 6468f4934 |
 | fix-fix-spawn-cloexec-1-1 | 2026-12-07T06:17 | 1 | 9d16673da |
+| generation-wake-latency | 2026-12-07T14:06 | 1 | 95eaa17a7 |
 
 ## Failed and deferred
 
@@ -1027,9 +1030,6 @@ After fix-fix-spawn-cloexec-1-1 at 2026-12-07T06:16:56+01:00:
 
 ## Last events
 
-- 2026-12-07T04:38:40+01:00 started task=spawn-cloexec, agent=3558
-- 2026-12-07T05:22:36+01:00 done task=spawn-cloexec, commit=24efd200d1877115405a5d097ef4ce3eef9b0dc4
-- 2026-12-07T05:22:36+01:00 finished task=spawn-cloexec, state=done, outcome=DONE
 - 2026-12-07T05:22:40+01:00 audit-claim task=spawn-cloexec, attempt=1
 - 2026-12-07T05:22:42+01:00 started task=audit:spawn-cloexec, agent=3564
 - 2026-12-07T05:27:56+01:00 fix-added task=fix-spawn-cloexec-1, source=spawn-cloexec, findings=4
@@ -1059,3 +1059,6 @@ error: failed to push some refs to 'https://github.com/davidpdrsn/pi-durable-rus
 - 2026-12-07T13:37:30+01:00 go project=pi-durable-rust
 - 2026-12-07T13:37:32+01:00 claim task=generation-wake-latency, slot=1, attempt=1
 - 2026-12-07T13:37:34+01:00 started task=generation-wake-latency, agent=3642
+- 2026-12-07T14:06:04+01:00 done task=generation-wake-latency, commit=95eaa17a7b5141a6c081969236d3663b5ebb0ac1
+- 2026-12-07T14:06:04+01:00 for-david task=generation-wake-latency, item=The agent app (chat 857220) needs a code change before its 13 ms and 3 ms gaps go away. In `crates/agent-server/src/compaction.rs`, `compaction_settings` should build `model_overrides` with `ModelOverrides::lookup` (one `get_model` per key), the way the Node app's Proxy does, and stop building a map from `get_models(None)` at each settings read. This is also an API change for the app: `CompactionSettings.model_overrides` is now `Option<ModelOverrides>`. Code that builds an IndexMap must call `.into()`, and its tests that read the field as an IndexMap must use `.as_map()`.
+- 2026-12-07T14:06:04+01:00 finished task=generation-wake-latency, state=done, outcome=DONE

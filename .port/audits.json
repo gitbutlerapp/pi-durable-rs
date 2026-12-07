@@ -943,5 +943,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "3 findings, fix task fix-fix-spawn-cloexec-1-1"
+ },
+ "generation-wake-latency": {
+  "status": "todo",
+  "commit": "95eaa17a7b5141a6c081969236d3663b5ebb0ac1",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
