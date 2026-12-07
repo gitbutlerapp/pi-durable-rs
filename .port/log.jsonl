@@ -2276,3 +2276,4 @@
 {"time": "2026-12-07T05:27:56+01:00", "event": "fix-added", "task": "fix-spawn-cloexec-1", "source": "spawn-cloexec", "findings": 4}
 {"time": "2026-12-07T05:27:56+01:00", "event": "audit-done", "task": "spawn-cloexec", "findings": 4, "fix": "fix-spawn-cloexec-1"}
 {"time": "2026-12-07T05:27:56+01:00", "event": "finished", "task": "audit:spawn-cloexec", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-07T05:27:58+01:00", "event": "claim", "task": "fix-spawn-cloexec-1", "slot": 1, "attempt": 1}
