@@ -1,4 +1,4 @@
-//! The typesafe model catalog, loaded from crates/pi-durable-rs-ai/data/typesafe.json (see crates/pi-durable-rs-ai/data/SOURCE.md).
+//! The typesafe model catalog, loaded from crates/pi-durable-rs-ai/data/typesafe.json.
 //! The catalogs are maps from model id to model, built on first use.
 
 use std::sync::LazyLock;

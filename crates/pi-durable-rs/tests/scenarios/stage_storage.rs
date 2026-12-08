@@ -40,7 +40,11 @@ pub fn check(scenario: &Scenario) -> Outcome {
         Ok(calls) => calls,
         Err(problem) => return Outcome::Failed(problem),
     };
-    let crash_after = scenario.spec["crash"]["afterCommit"].as_u64();
+    let crash_after = scenario
+        .spec
+        .crash
+        .as_ref()
+        .map(|crash| crash.after_commit as u64);
     let directory = match tempfile::tempdir() {
         Ok(directory) => directory,
         Err(error) => return Outcome::Failed(format!("tempdir: {error}")),

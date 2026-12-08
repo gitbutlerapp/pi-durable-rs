@@ -9,7 +9,7 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["ai", "llm", "openai", "anthropic", "streaming"]
 categories = ["artificial-intelligence", "api-bindings", "web-programming::http-client"]
-include = ["src/**/*.rs", "data/*.json", "data/.manifest.json", "data/SOURCE.md", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+include = ["src/**/*.rs", "data/*.json", "data/.manifest.json", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
 autotests = false
 
 [lints]

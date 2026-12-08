@@ -1,5 +1,6 @@
 //! End-to-end scenarios checked against recorded runs of the TypeScript pi-durable, so the Rust crate reads and writes
-//! the same data. `fixtures/README.md` describes the files.
+//! the same data. Each scenario is `fixtures/<name>.json` (`spec::Spec`) and the TypeScript runner's recording of its
+//! run in `fixtures/expected/<name>/` (the `Recorded*` types of `spec`), which is never edited to match Rust.
 //!
 //! Every scenario in `tests/scenarios/fixtures/` gets five checks, and every check must pass:
 //! - `fixture`: the scenario and its expected files parse, and each expected file is already in normal form.
@@ -16,8 +17,14 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::spec::{
+    RecordedCommit, RecordedDump, RecordedEvent, RecordedMcpMessage, RecordedRequest, Spec,
+};
+
+mod spec;
 mod stage_harness;
 mod stage_provider;
 mod stage_storage;
@@ -40,7 +47,7 @@ pub struct Scenario {
     pub name: String,
     pub dir: PathBuf,
     /// `crates/pi-durable-rs/tests/scenarios/fixtures/<name>.json`.
-    pub spec: Value,
+    pub spec: Spec,
     /// `expected/<name>/requests.jsonl`, one value per line.
     pub requests: Vec<Value>,
     /// `expected/<name>/commits.jsonl`, one value per line.
@@ -89,7 +96,7 @@ fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn parse(text: &str, what: &str) -> Result<Value, String> {
+fn parse<T: DeserializeOwned>(text: &str, what: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|error| format!("{what}: {error}"))
 }
 
@@ -101,7 +108,7 @@ fn parse_lines(text: &str, what: &str) -> Result<Vec<Value>, String> {
     text.lines()
         .enumerate()
         .map(|(index, line)| {
-            let value = parse(line, &format!("{what} line {}", index + 1))?;
+            let value: Value = parse(line, &format!("{what} line {}", index + 1))?;
             if pi_durable_rs_js::stringify(&value) != line {
                 return Err(format!(
                     "{what} line {}: not in JSON.stringify form",
@@ -115,7 +122,7 @@ fn parse_lines(text: &str, what: &str) -> Result<Vec<Value>, String> {
 
 /// Loads `<dir>/<name>.json` and its recorded run from `<dir>/expected/<name>/`.
 pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
-    let spec = parse(
+    let spec: Spec = parse(
         &read(&dir.join(format!("{name}.json")))?,
         &format!("{name}.json"),
     )?;
@@ -123,13 +130,12 @@ pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
     let requests = parse_lines(&read(&expected.join("requests.jsonl"))?, "requests.jsonl")?;
     let commits = parse_lines(&read(&expected.join("commits.jsonl"))?, "commits.jsonl")?;
     let events = parse_lines(&read(&expected.join("events.jsonl"))?, "events.jsonl")?;
-    let mcp = if spec["mcp"].is_null() {
-        Vec::new()
-    } else {
-        parse_lines(&read(&expected.join("mcp.jsonl"))?, "mcp.jsonl")?
+    let mcp = match &spec.mcp {
+        None => Vec::new(),
+        Some(_) => parse_lines(&read(&expected.join("mcp.jsonl"))?, "mcp.jsonl")?,
     };
     let dump_text = read(&expected.join("dump.json"))?;
-    let dump = parse(&dump_text, "dump.json")?;
+    let dump: Value = parse(&dump_text, "dump.json")?;
     if format!("{}\n", pi_durable_rs_js::stringify_pretty(&dump, 1)) != dump_text {
         return Err("dump.json: not in JSON.stringify(dump, null, 1) form".into());
     }
@@ -174,76 +180,115 @@ pub fn normalize_dump(dump: &Value) -> Value {
     serde_json::json!({ "userVersion": dump["userVersion"], "schema": sorted(&dump["schema"]), "tables": tables })
 }
 
-/// The fixture check: the files parsed (`load`), the dump is normalized, and the files are consistent with each other.
+/// The fixture check: the files parsed (`load`) and have the `spec` types, the dump is normalized, and the files are
+/// consistent with each other.
 fn check_fixture(scenario: &Scenario) -> Outcome {
     match fixture_problem(scenario) {
-        None => Outcome::Ok,
-        Some(problem) => Outcome::Failed(problem),
+        Ok(()) => Outcome::Ok,
+        Err(problem) => Outcome::Failed(problem),
     }
 }
 
-fn fixture_problem(scenario: &Scenario) -> Option<String> {
-    if !scenario.spec["description"].is_string() {
-        return Some(format!("{}.json has no description", scenario.name));
-    }
+/// The recorded lines as `T`.
+fn typed<T: DeserializeOwned>(lines: &[Value], what: &str) -> Result<Vec<T>, String> {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            serde_json::from_value(line.clone())
+                .map_err(|error| format!("{what} line {}: {error}", index + 1))
+        })
+        .collect()
+}
+
+fn fixture_problem(scenario: &Scenario) -> Result<(), String> {
+    let requests: Vec<RecordedRequest> = typed(&scenario.requests, "requests.jsonl")?;
+    let commits: Vec<RecordedCommit> = typed(&scenario.commits, "commits.jsonl")?;
+    let events: Vec<RecordedEvent> = typed(&scenario.events, "events.jsonl")?;
+    let _: Vec<RecordedMcpMessage> = typed(&scenario.mcp, "mcp.jsonl")?;
+    let dump: RecordedDump = serde_json::from_value(scenario.dump.clone())
+        .map_err(|error| format!("dump.json: {error}"))?;
     if normalize_dump(&scenario.dump) != scenario.dump {
-        return Some("dump.json is not normalized".into());
+        return Err("dump.json is not normalized".into());
     }
-    for (index, request) in scenario.requests.iter().enumerate() {
-        if request["index"].as_u64() != Some(index as u64) || !request["events"].is_array() {
-            return Some(format!(
-                "requests.jsonl line {}: no index {index} or no events",
+    let incarnations = if scenario.spec.crash.is_some() { 2 } else { 1 };
+    for (index, request) in requests.iter().enumerate() {
+        if request.index != index as u64 {
+            return Err(format!(
+                "requests.jsonl line {}: index is not {index}",
+                index + 1
+            ));
+        }
+        if request.incarnation >= incarnations {
+            return Err(format!(
+                "requests.jsonl line {}: incarnation {} of {incarnations}",
+                index + 1,
+                request.incarnation
+            ));
+        }
+        if request.released.as_ref().is_some_and(Vec::is_empty) {
+            return Err(format!(
+                "requests.jsonl line {}: released is empty rather than left out",
                 index + 1
             ));
         }
     }
     let mut last_seq = 0;
     let mut last_call = 0;
-    for (index, commit) in scenario.commits.iter().enumerate() {
-        let (Some(seq), Some(call)) = (commit["seq"].as_u64(), commit["call"].as_u64()) else {
-            return Some(format!("commits.jsonl line {}: no seq or call", index + 1));
-        };
-        let writes = commit["writes"].as_array().map_or(0, Vec::len);
-        if seq <= last_seq || call < last_call || writes == 0 {
-            return Some(format!(
+    for (index, commit) in commits.iter().enumerate() {
+        if commit.seq <= last_seq || commit.call < last_call || commit.writes.is_empty() {
+            return Err(format!(
                 "commits.jsonl line {}: seq or call out of order, or no writes",
                 index + 1
             ));
         }
-        (last_seq, last_call) = (seq, call);
+        (last_seq, last_call) = (commit.seq, commit.call);
     }
     // Every published commit was stored.
-    let stored: BTreeSet<u64> = scenario
-        .commits
-        .iter()
-        .filter_map(|commit| commit["seq"].as_u64())
-        .collect();
-    for (index, event) in scenario.events.iter().enumerate() {
-        let kind = event["type"].as_str().unwrap_or("");
-        if !["commit", "live", "report", "signal", "crash", "reopen"].contains(&kind) {
-            return Some(format!(
-                "events.jsonl line {}: unknown type {kind:?}",
-                index + 1
-            ));
+    let stored: BTreeSet<u64> = commits.iter().map(|commit| commit.seq).collect();
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            RecordedEvent::Commit { seq, .. } if !stored.contains(seq) => {
+                return Err(format!(
+                    "events.jsonl line {}: published a seq that was not stored",
+                    index + 1
+                ));
+            }
+            RecordedEvent::Crash { after_commit }
+                if scenario
+                    .spec
+                    .crash
+                    .as_ref()
+                    .is_none_or(|crash| crash.after_commit as u64 != *after_commit) =>
+            {
+                return Err(format!(
+                    "events.jsonl line {}: a crash after {after_commit} commits, not the scenario's",
+                    index + 1
+                ));
+            }
+            RecordedEvent::Commit { .. }
+            | RecordedEvent::Live { .. }
+            | RecordedEvent::Report { .. }
+            | RecordedEvent::Signal { .. }
+            | RecordedEvent::Crash { .. }
+            | RecordedEvent::Reopen => {}
         }
-        if kind == "commit"
-            && !event["seq"]
-                .as_u64()
-                .is_some_and(|seq| stored.contains(&seq))
+    }
+    if dump.tables.is_empty() || dump.schema.is_empty() {
+        return Err("dump.json has no tables or no schema".into());
+    }
+    for (name, table) in &dump.tables {
+        if table
+            .rows
+            .iter()
+            .any(|row| !row.keys().eq(table.columns.iter()))
         {
-            return Some(format!(
-                "events.jsonl line {}: published a seq that was not stored",
-                index + 1
+            return Err(format!(
+                "dump.json: a row of {name} does not have its columns in order"
             ));
         }
     }
-    let Some(tables) = scenario.dump["tables"].as_object() else {
-        return Some("dump.json has no tables".into());
-    };
-    if tables.is_empty() || !scenario.dump["schema"].is_array() {
-        return Some("dump.json has no tables or no schema".into());
-    }
-    None
+    Ok(())
 }
 
 fn run_check(kind: &str, scenario: &Scenario) -> Outcome {

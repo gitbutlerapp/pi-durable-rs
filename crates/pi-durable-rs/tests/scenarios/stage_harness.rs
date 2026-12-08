@@ -1,6 +1,5 @@
-//! The harness check: Rust runs the whole scenario as the TypeScript runner that recorded it did
-//! (`fixtures/README.md`), with the same clock, timers and random generator, and its dump and events equal `dump.json`
-//! and `events.jsonl`.
+//! The harness check: Rust runs the whole scenario as the TypeScript runner that recorded it did, with the same clock,
+//! timers and random generator, and its dump and events equal `dump.json` and `events.jsonl`.
 //!
 //! The runner here takes the same steps as the TypeScript runner:
 //! - The clock and randomness. `pi_durable_rs_js::globals` takes the place of `Date.now()`, `performance.now()`,
@@ -55,11 +54,9 @@ use pi_durable_rs::harness::define::{SectionOptions, define_extension, define_to
 use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::registry::create_registry;
 use pi_durable_rs::harness::types::{
-    AgentChange, Conversation, ConversationCreateOptions, ConversationStreamOptions,
-    ExecuteToolOptions, Extension, Harness, HarnessCompactionSettings, HarnessModels,
-    HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, OutputChunk,
-    PartialRetryPolicy, QueueMode, RootOptions, Submission, SubmissionDraft, ToolDiagnostic,
-    ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolNamespace, ToolPark,
+    AgentChange, Conversation, ConversationCreateOptions, ExecuteToolOptions, Extension, Harness,
+    HarnessModels, HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, OutputChunk,
+    RootOptions, Submission, ToolExecutionApi, ToolExecutionResult, ToolNamespace, ToolPark,
     ToolRegistration, ToolReplay, ToolReturn,
 };
 use pi_durable_rs::session::core_thread::CoreHandle;
@@ -102,12 +99,12 @@ use pi_durable_rs_mcp::{
     McpTransportSendOptions, Tool as McpTool, create_mcp_tool_name, mcp_namespace,
     mcp_server_summary, normalize_mcp_input_schema, parse_json_rpc_message, to_llm_content,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
+use crate::spec::{self, Action, Agent, McpExposure, McpServer, Response, Spec, Step, StepAction};
 use crate::stage_provider::{self, Now, Problem};
 use crate::{Outcome, Scenario, normalize_dump, stage_storage};
 
-const DEFAULT_CLOCK_START: f64 = 1_767_225_600_000.0;
 /// Turns of the runtime in a row without Storage work before the run counts as idle.
 const IDLE_YIELDS: usize = 200;
 /// How many times the runner waits 10 ms of real time for work outside the runtime before it gives up.
@@ -140,7 +137,7 @@ fn check_in(scenario: &Scenario, mode: Mode) -> Outcome {
     };
     let path = directory.path().join("durable.sqlite");
     // `database`: start from a copy of that file, as the runner does.
-    if let Some(database) = scenario.spec["database"].as_str()
+    if let Some(database) = &scenario.spec.database
         && let Err(error) = copy_database(&scenario.dir.join("../..").join(database), &path)
     {
         return Outcome::Failed(format!("database {database}: {error}"));
@@ -182,12 +179,8 @@ fn check_in(scenario: &Scenario, mode: Mode) -> Outcome {
 /// Runs `spec` as the runner does on the SQLite file at `path`, fresh or a copy of another run's (the caller copies
 /// `database`), with the scenario's clock and random generator as the process's globals for the run, and the runner
 /// on the runtime `mode` names.
-pub(crate) fn run_spec_in(spec: &Value, path: &Path, mode: Mode) -> Result<Recorded, Problem> {
-    let start = spec["clock"]["start"]
-        .as_f64()
-        .unwrap_or(DEFAULT_CLOCK_START);
-    let seed = spec["seed"].as_u64().unwrap_or(1) as u32;
-    let time = Arc::new(FakeTime::new(start, seed));
+pub(crate) fn run_spec_in(spec: &Spec, path: &Path, mode: Mode) -> Result<Recorded, Problem> {
+    let time = Arc::new(FakeTime::new(spec.clock.start, spec.seed));
     // Restores the globals on every way out of this function, a panic included, so later checks run on the real clock
     // and generator.
     let _globals = GlobalsGuard::install(time.clone());
@@ -760,7 +753,7 @@ fn harness_error(what: &str) -> impl FnOnce(AbortReason) -> Stop + '_ {
 }
 
 struct Runner {
-    spec: Value,
+    spec: Spec,
     time: Arc<FakeTime>,
     state: Arc<RunState>,
     path: std::path::PathBuf,
@@ -802,23 +795,21 @@ impl Faux {
 }
 
 async fn run(
-    spec: Value,
+    spec: Spec,
     path: std::path::PathBuf,
     time: Arc<FakeTime>,
     mode: Mode,
 ) -> Result<Recorded, Problem> {
     let state = Arc::new(RunState::default());
-    for name in spec["released"].as_array().into_iter().flatten() {
-        state.gates.release(name.as_str().unwrap_or_default());
+    for name in &spec.released {
+        state.gates.release(name);
     }
     let mut signals = Vec::new();
-    for definition in spec["signals"].as_array().into_iter().flatten() {
+    for definition in &spec.signals {
         let token = define_signal(SignalDefinition {
-            name: definition["name"].as_str().unwrap_or_default().to_owned(),
-            version: definition["version"].as_u64().unwrap_or(1) as u32,
-            schema: pi_durable_rs_schema::builders::unsafe_::<JsonValue>(
-                definition["schema"].clone(),
-            ),
+            name: definition.name.clone(),
+            version: definition.version,
+            schema: pi_durable_rs_schema::builders::unsafe_::<JsonValue>(definition.schema.clone()),
             migrate: None,
         })
         .map_err(|error| failed(format!("signal: {error}")))?;
@@ -826,27 +817,24 @@ async fn run(
     }
     let signals = Arc::new(signals);
     let mut extensions = Vec::new();
-    for extension in spec["extensions"].as_array().into_iter().flatten() {
-        extensions.push(Arc::new(build_extension(
-            extension,
-            &signals,
-            &state.gates,
-        )?));
+    for extension in &spec.extensions {
+        extensions.push(Arc::new(build_extension(extension, &signals, &state.gates)));
     }
     let mut codemode = None;
-    if !spec["codemode"].is_null() && spec["codemode"] != json!(false) {
+    if let Some(models) = spec.codemode.models() {
         let sandbox =
             codemode_sandbox().map_err(|error| failed(format!("codemode sandbox: {error}")))?;
         let mut options = CodemodeToolOptions::new(Arc::new(TrackedSandbox {
             inner: sandbox,
             run: state.clone(),
         }));
-        options.models = Some(spec["codemode"]["models"].as_bool().unwrap_or(false));
+        options.models = Some(models);
         codemode = Some(Arc::new(create_codemode_extension(options)));
     }
-    let tool_search =
-        (spec["toolSearch"] == json!(true)).then(|| Arc::new(create_tool_search_extension()));
-    let settings = harness_settings(&spec["settings"])?;
+    let tool_search = spec
+        .tool_search
+        .then(|| Arc::new(create_tool_search_extension()));
+    let settings = spec.settings.harness_settings();
     let runner = Runner {
         spec,
         time,
@@ -874,20 +862,18 @@ async fn run(
 
 impl Runner {
     async fn main(&self) -> Result<(), Problem> {
-        let crash_at = self.spec["crash"]["afterCommit"]
-            .as_u64()
-            .map(|after| after as usize);
+        let crash_at = self.spec.crash.as_ref().map(|crash| crash.after_commit);
         let mut opened: Option<Arc<dyn Harness>> = None;
         let first: Result<Opened, Stop> = async {
             let state = self
                 .open(
-                    &self.spec["responses"],
-                    &self.spec["summaryResponses"],
+                    &self.spec.responses,
+                    self.spec.summary_responses.as_deref(),
                     crash_at,
                     &mut opened,
                 )
                 .await?;
-            self.run_steps(&state, &self.spec["steps"]).await?;
+            self.run_steps(&state, &self.spec.steps).await?;
             let harness = state.harness.clone();
             self.settle(harness.wait_for_idle(&BACKGROUND_CONTEXT))
                 .await?
@@ -902,11 +888,12 @@ impl Runner {
             Err(Stop::Problem(_)) if self.state.crashed.load(Ordering::SeqCst) => None,
             Err(Stop::Problem(problem)) => return Err(problem),
         };
-        if let Some(crash_at) = crash_at {
+        if let Some(crash) = &self.spec.crash {
             if !self.state.crashed.load(Ordering::SeqCst) {
                 return Err(failed(format!(
-                    "the run made only {} commits, fewer than crash.afterCommit {crash_at}",
-                    self.state.stored()
+                    "the run made only {} commits, fewer than crash.afterCommit {}",
+                    self.state.stored(),
+                    crash.after_commit
                 )));
             }
             if let Some(harness) = opened.take() {
@@ -922,15 +909,8 @@ impl Runner {
             self.state.incarnation.fetch_add(1, Ordering::SeqCst);
             self.state.push(json!({ "type": "reopen" }));
             let reopened: Result<Opened, Stop> = async {
-                let state = self
-                    .open(
-                        &self.spec["crash"]["responses"],
-                        &Value::Null,
-                        None,
-                        &mut opened,
-                    )
-                    .await?;
-                self.run_steps(&state, &self.spec["crash"]["steps"]).await?;
+                let state = self.open(&crash.responses, None, None, &mut opened).await?;
+                self.run_steps(&state, &crash.steps).await?;
                 let harness = state.harness.clone();
                 self.settle(harness.wait_for_idle(&BACKGROUND_CONTEXT))
                     .await?
@@ -958,26 +938,24 @@ impl Runner {
     /// compaction's summary requests from them, and the first core every other request.
     fn faux_setup(
         &self,
-        responses: &Value,
-        summary_responses: &Value,
+        responses: &[Response],
+        summary_responses: Option<&[Response]>,
         now: &Now,
     ) -> Result<Faux, Problem> {
-        let create_core = || -> Result<FauxCore, Problem> {
-            Ok(create_faux_core(RegisterFauxProviderOptions {
+        let create_core = || -> FauxCore {
+            create_faux_core(RegisterFauxProviderOptions {
                 api: Some("faux".into()),
-                models: stage_provider::model_definitions(&self.spec["faux"]["models"])?,
-                token_size: Some(faux_token_size(&self.spec["faux"]["tokenSize"])?),
+                models: self.spec.faux.model_definitions(),
+                token_size: Some(self.spec.faux.token_size()),
                 ..RegisterFauxProviderOptions::default()
-            }))
+            })
         };
-        let core = create_core()?;
-        let summary_core = if summary_responses.is_null() {
-            None
-        } else {
-            let summary_core = create_core()?;
-            summary_core.set_responses(self.faux_responses(summary_responses, now)?);
-            Some(summary_core)
-        };
+        let core = create_core();
+        let summary_core = summary_responses.map(|summary_responses| {
+            let summary_core = create_core();
+            summary_core.set_responses(self.faux_responses(summary_responses, now));
+            summary_core
+        });
         let responded = Arc::new(AtomicU64::new(0));
         let recorder = RequestRecorder {
             run: self.state.clone(),
@@ -1015,7 +993,7 @@ impl Runner {
         .map_err(|error| failed(format!("faux provider: {error}")))?;
         let models = create_models(None);
         models.set_provider(provider);
-        core.set_responses(self.faux_responses(responses, now)?);
+        core.set_responses(self.faux_responses(responses, now));
         Ok(Faux {
             core,
             models,
@@ -1036,7 +1014,7 @@ impl Runner {
                 .map_err(|error| failed(format!("install: {error}")))?;
         }
         let mut clients = Vec::new();
-        for server in self.spec["mcp"].as_array().into_iter().flatten() {
+        for server in self.spec.mcp.iter().flatten() {
             let client = connect_mcp_server(server, &self.state).await?;
             clients.push(client.clone());
             let tools = mcp_server_tools(&client).await?;
@@ -1069,8 +1047,8 @@ impl Runner {
     /// Registry, storage, faux provider, Harness, observers, root.
     async fn open(
         &self,
-        responses: &Value,
-        summary_responses: &Value,
+        responses: &[Response],
+        summary_responses: Option<&[Response]>,
         crash_at: Option<usize>,
         opened: &mut Option<Arc<dyn Harness>>,
     ) -> Result<Opened, Stop> {
@@ -1138,12 +1116,12 @@ impl Runner {
             own: own.clone(),
             run: self.state.clone(),
         }));
-        let agent = match &self.spec["agent"] {
-            Value::Null => AgentChange {
+        let agent = match &self.spec.agent {
+            None => AgentChange {
                 model: Some(Some(ModelRef::new("faux", "faux-1"))),
                 ..AgentChange::default()
             },
-            agent => agent_change(agent)?,
+            Some(agent) => agent.change(),
         };
         let root = self
             .settle(harness.root(
@@ -1178,11 +1156,10 @@ impl Runner {
         })
     }
 
-    async fn run_steps(&self, state: &Opened, steps: &Value) -> Result<(), Stop> {
+    async fn run_steps(&self, state: &Opened, steps: &[Step]) -> Result<(), Stop> {
         let mut named: Vec<(String, Arc<dyn Submission>)> = Vec::new();
-        let steps = steps.as_array().map(Vec::as_slice).unwrap_or_default();
-        for index in 0..steps.len() {
-            self.run_step(state, steps, index, &mut named).await?;
+        for step in steps {
+            self.run_step(state, step, &mut named).await?;
         }
         Ok(())
     }
@@ -1190,9 +1167,9 @@ impl Runner {
     async fn conversation(
         &self,
         state: &Opened,
-        step: &Value,
+        step: &Step,
     ) -> Result<Arc<dyn Conversation>, Stop> {
-        match step["conversation"].as_u64() {
+        match step.conversation {
             None => Ok(state.root.clone()),
             Some(id) => self
                 .settle(
@@ -1209,198 +1186,188 @@ impl Runner {
     async fn run_step(
         &self,
         state: &Opened,
-        steps: &[Value],
-        index: usize,
+        step: &Step,
         named: &mut Vec<(String, Arc<dyn Submission>)>,
     ) -> Result<(), Stop> {
-        let step = &steps[index];
         let context = &*BACKGROUND_CONTEXT;
         let harness = &state.harness;
-        if let Some(draft) = step.get("submit") {
-            let target = self.conversation(state, step).await?;
-            let submission = self
-                .settle(target.submit(submission_draft(draft)?, context))
-                .await?
-                .map_err(harness_error("submit"))?;
-            if let Some(name) = step["as"].as_str() {
-                named.push((name.to_owned(), submission.clone()));
-            }
-            if step.get("wait") != Some(&Value::Bool(false)) {
-                self.settle(submission.wait(context))
-                    .await?
-                    .map_err(harness_error("submission.wait"))?;
-            }
-        } else if let Some(name) = step.get("wait") {
-            let name = name.as_str().unwrap_or_default();
-            let submission = named
-                .iter()
-                .find(|(other, _)| other == name)
-                .map(|(_, submission)| submission.clone())
-                .ok_or_else(|| Stop::Problem(failed(format!("no submission {name}"))))?;
-            self.settle(submission.wait(context))
-                .await?
-                .map_err(harness_error("wait"))?;
-        } else if step.get("idle").is_some() {
-            self.settle(harness.wait_for_idle(context))
-                .await?
-                .map_err(harness_error("waitForIdle"))?;
-        } else if let Some(advance) = step.get("advance") {
-            let until = self.time.now() + advance.as_f64().unwrap_or(0.0);
-            loop {
-                self.run_until_idle().await?;
-                match self.time.next() {
-                    Some(at) if at <= until => {
-                        self.fire_next().await;
-                    }
-                    _ => break,
-                }
-            }
-            self.time.set_now(until);
-        } else if let Some(signal) = step.get("signal") {
-            let call_id = signal["callId"].as_str().unwrap_or_default();
-            let name = signal["name"].as_str().unwrap_or_default();
-            let token = self
-                .signals
-                .iter()
-                .find(|(other, _)| other == name)
-                .map(|(_, token)| token.clone())
-                .ok_or_else(|| Stop::Problem(failed(format!("no signal {name}"))))?;
-            // A tool that a new process recovers may start only after a timer, such as a retry's backoff before the
-            // model request that calls it, so without a live tool task the run goes on and timers fire until there
-            // is one or none is armed.
-            let mut task_id = self.find_tool_task(harness, call_id).await?;
-            while task_id.is_none() {
-                self.run_until_idle().await?;
-                task_id = self.find_tool_task(harness, call_id).await?;
-                if task_id.is_none() && !self.fire_next().await {
-                    break;
-                }
-            }
-            let task_id = task_id.ok_or_else(|| {
-                Stop::Problem(failed(format!("no live tool task for call {call_id}")))
-            })?;
-            let result = self
-                .settle(harness.signal(
-                    task_id,
-                    &token,
-                    signal["key"].as_str().unwrap_or_default(),
-                    signal["value"].clone(),
-                    context,
-                ))
-                .await?
-                .map_err(harness_error("signal"))?;
-            self.state.push(json!({
-                "type": "signal",
-                "callId": call_id,
-                "result": serde_json::to_value(result).unwrap_or(Value::Null),
-            }));
-        } else if let Some(compact) = step.get("compact") {
-            let target = self.conversation(state, step).await?;
-            let instructions = compact["instructions"].as_str().map(str::to_owned);
-            let id = self
-                .settle(target.compact(instructions, context))
-                .await?
-                .map_err(harness_error("compact"))?;
-            self.settle(harness.wait_for_task(id, context))
-                .await?
-                .map_err(harness_error("waitForTask"))?;
-        } else if let Some(reset) = step.get("reset") {
-            let target = self.conversation(state, step).await?;
-            let handoff = reset["handoff"].as_str().map(str::to_owned);
-            self.settle(target.reset(handoff, context))
-                .await?
-                .map_err(harness_error("reset"))?;
-        } else if let Some(change) = step.get("configure") {
-            let target = self.conversation(state, step).await?;
-            self.settle(target.configure(agent_change(change)?, context))
-                .await?
-                .map_err(harness_error("configure"))?;
-        } else if let Some(abort) = step.get("abort") {
-            if abort != &Value::Bool(true) {
-                return Err(failed(format!("abort options {abort} are not mapped")).into());
-            }
-            let target = self.conversation(state, step).await?;
-            self.settle(target.abort(context, None))
-                .await?
-                .map_err(harness_error("abort"))?;
-        } else if let Some(fork) = step.get("fork") {
-            let target = self.conversation(state, step).await?;
-            let ownership: ConversationOwnership = match &fork["ownership"] {
-                Value::Null => ConversationOwnership::Ownerless,
-                value => serde_json::from_value(value.clone())
-                    .map_err(|error| failed(format!("fork ownership: {error}")))?,
-            };
-            let agent = match &fork["agent"] {
-                Value::Null => None,
-                agent => Some(agent_change(agent)?),
-            };
-            let at = fork["at"]
-                .as_u64()
-                .ok_or_else(|| Stop::Problem(failed("fork without at")))?;
-            let forked = self
-                .settle(target.fork(
-                    EntryId(at),
-                    ConversationCreateOptions {
-                        ownership,
-                        agent,
-                        init: None,
-                    },
-                    context,
-                ))
-                .await?
-                .map_err(harness_error("fork"))?;
-            if let Some(draft) = fork.get("submit") {
+        match &step.action {
+            StepAction::Submit { draft, name, wait } => {
+                let target = self.conversation(state, step).await?;
                 let submission = self
-                    .settle(forked.submit(submission_draft(draft)?, context))
+                    .settle(target.submit(draft.clone(), context))
                     .await?
-                    .map_err(harness_error("fork submit"))?;
-                self.settle(submission.wait(context))
-                    .await?
-                    .map_err(harness_error("fork submission.wait"))?;
-            }
-        } else if let Some(responses) = step.get("respond") {
-            let more = self.faux_responses(responses, &state.now)?;
-            let faux = state.faux.clone();
-            self.caller(move || faux.respond(more)).await;
-        } else if step.get("resume").is_some() {
-            harness.resume().map_err(harness_error("resume"))?;
-        } else if let Some(name) = step.get("release") {
-            // Only the work the gate holds back can go on once it opens: everything else runs first. Work that a new
-            // process recovers may reach the gate only after a timer, so timers fire until something waits at the
-            // gate or none is armed.
-            let name = name.as_str().unwrap_or_default();
-            loop {
-                self.run_until_idle().await?;
-                if self.state.gates.held(name) || !self.fire_next().await {
-                    break;
+                    .map_err(harness_error("submit"))?;
+                if let Some(name) = name {
+                    named.push((name.clone(), submission.clone()));
+                }
+                if *wait {
+                    self.settle(submission.wait(context))
+                        .await?
+                        .map_err(harness_error("submission.wait"))?;
                 }
             }
-            let gates = self.state.gates.clone();
-            let name = name.to_owned();
-            self.caller(move || gates.release(&name)).await;
-        } else {
-            return Err(failed(format!("unknown step {step}")).into());
+            StepAction::Wait(name) => {
+                let submission = named
+                    .iter()
+                    .find(|(other, _)| other == name)
+                    .map(|(_, submission)| submission.clone())
+                    .ok_or_else(|| Stop::Problem(failed(format!("no submission {name}"))))?;
+                self.settle(submission.wait(context))
+                    .await?
+                    .map_err(harness_error("wait"))?;
+            }
+            StepAction::Idle => {
+                self.settle(harness.wait_for_idle(context))
+                    .await?
+                    .map_err(harness_error("waitForIdle"))?;
+            }
+            StepAction::Advance(ms) => {
+                let until = self.time.now() + ms;
+                loop {
+                    self.run_until_idle().await?;
+                    match self.time.next() {
+                        Some(at) if at <= until => {
+                            self.fire_next().await;
+                        }
+                        _ => break,
+                    }
+                }
+                self.time.set_now(until);
+            }
+            StepAction::Signal(signal) => {
+                let call_id = signal.call_id.as_str();
+                let name = signal.name.as_str();
+                let token = self
+                    .signals
+                    .iter()
+                    .find(|(other, _)| other == name)
+                    .map(|(_, token)| token.clone())
+                    .ok_or_else(|| Stop::Problem(failed(format!("no signal {name}"))))?;
+                // A tool that a new process recovers may start only after a timer, such as a retry's backoff before
+                // the model request that calls it, so without a live tool task the run goes on and timers fire until
+                // there is one or none is armed.
+                let mut task_id = self.find_tool_task(harness, call_id).await?;
+                while task_id.is_none() {
+                    self.run_until_idle().await?;
+                    task_id = self.find_tool_task(harness, call_id).await?;
+                    if task_id.is_none() && !self.fire_next().await {
+                        break;
+                    }
+                }
+                let task_id = task_id.ok_or_else(|| {
+                    Stop::Problem(failed(format!("no live tool task for call {call_id}")))
+                })?;
+                let result = self
+                    .settle(harness.signal(
+                        task_id,
+                        &token,
+                        &signal.key,
+                        signal.value.clone(),
+                        context,
+                    ))
+                    .await?
+                    .map_err(harness_error("signal"))?;
+                self.state.push(json!({
+                    "type": "signal",
+                    "callId": call_id,
+                    "result": serde_json::to_value(result).unwrap_or(Value::Null),
+                }));
+            }
+            StepAction::Compact(compact) => {
+                let target = self.conversation(state, step).await?;
+                let id = self
+                    .settle(target.compact(compact.instructions.clone(), context))
+                    .await?
+                    .map_err(harness_error("compact"))?;
+                self.settle(harness.wait_for_task(id, context))
+                    .await?
+                    .map_err(harness_error("waitForTask"))?;
+            }
+            StepAction::Reset(reset) => {
+                let target = self.conversation(state, step).await?;
+                self.settle(target.reset(reset.handoff.clone(), context))
+                    .await?
+                    .map_err(harness_error("reset"))?;
+            }
+            StepAction::Configure(agent) => {
+                let target = self.conversation(state, step).await?;
+                self.settle(target.configure(agent.change(), context))
+                    .await?
+                    .map_err(harness_error("configure"))?;
+            }
+            StepAction::Abort => {
+                let target = self.conversation(state, step).await?;
+                self.settle(target.abort(context, None))
+                    .await?
+                    .map_err(harness_error("abort"))?;
+            }
+            StepAction::Fork(fork) => {
+                let target = self.conversation(state, step).await?;
+                let forked = self
+                    .settle(target.fork(
+                        EntryId(fork.at),
+                        ConversationCreateOptions {
+                            ownership: fork.ownership.unwrap_or(ConversationOwnership::Ownerless),
+                            agent: fork.agent.as_ref().map(Agent::change),
+                            init: None,
+                        },
+                        context,
+                    ))
+                    .await?
+                    .map_err(harness_error("fork"))?;
+                if let Some(draft) = &fork.submit {
+                    let submission = self
+                        .settle(forked.submit(draft.clone(), context))
+                        .await?
+                        .map_err(harness_error("fork submit"))?;
+                    self.settle(submission.wait(context))
+                        .await?
+                        .map_err(harness_error("fork submission.wait"))?;
+                }
+            }
+            StepAction::Respond(responses) => {
+                let more = self.faux_responses(responses, &state.now);
+                let faux = state.faux.clone();
+                self.caller(move || faux.respond(more)).await;
+            }
+            StepAction::Resume => {
+                harness.resume().map_err(harness_error("resume"))?;
+            }
+            StepAction::Release(name) => {
+                // Only the work the gate holds back can go on once it opens: everything else runs first. Work that a
+                // new process recovers may reach the gate only after a timer, so timers fire until something waits at
+                // the gate or none is armed.
+                loop {
+                    self.run_until_idle().await?;
+                    if self.state.gates.held(name) || !self.fire_next().await {
+                        break;
+                    }
+                }
+                let gates = self.state.gates.clone();
+                let name = name.clone();
+                self.caller(move || gates.release(&name)).await;
+            }
         }
         Ok(())
     }
 
     /// The faux responses: a response with `gate` waits for that gate before its message is built and streamed.
-    fn faux_responses(
-        &self,
-        responses: &Value,
-        now: &Now,
-    ) -> Result<Vec<FauxResponseStep>, Problem> {
-        let steps = stage_provider::faux_responses(responses, now)?;
-        Ok(steps
-            .into_iter()
-            .zip(responses.as_array().into_iter().flatten())
-            .map(|(step, response)| match (response["gate"].as_str(), step) {
-                (Some(gate), FauxResponseStep::Factory(factory)) => {
-                    gated_response(factory, gate.to_owned(), self.state.gates.clone())
+    fn faux_responses(&self, responses: &[Response], now: &Now) -> Vec<FauxResponseStep> {
+        responses
+            .iter()
+            .map(|response| {
+                match (
+                    response.gate(),
+                    stage_provider::faux_response(response, now),
+                ) {
+                    (Some(gate), FauxResponseStep::Factory(factory)) => {
+                        gated_response(factory, gate.to_owned(), self.state.gates.clone())
+                    }
+                    (_, step) => step,
                 }
-                (_, step) => step,
             })
-            .collect())
+            .collect()
     }
 
     /// The live `pi.tool` task of a model call or a nested call with this call ID, or `None`.
@@ -1599,84 +1566,6 @@ fn gated_response(
             factory(&context, options.as_ref(), &state, &model).await
         }
     })
-}
-
-/// `faux.tokenSize`, default `{min: 3, max: 3}`. Random chunk sizes draw from the runner's generator here.
-fn faux_token_size(value: &Value) -> Result<pi_durable_rs_ai::FauxTokenSize, Problem> {
-    if value.is_null() {
-        return stage_provider::token_size(value);
-    }
-    Ok(pi_durable_rs_ai::FauxTokenSize {
-        min: value["min"].as_f64(),
-        max: value["max"].as_f64(),
-    })
-}
-
-fn submission_draft(value: &Value) -> Result<SubmissionDraft, Problem> {
-    serde_json::from_value(value.clone())
-        .map_err(|error| failed(format!("submission {value}: {error}")))
-}
-
-/// An `AgentChange` from JSON: the fields scenarios use.
-fn agent_change(value: &Value) -> Result<AgentChange, Problem> {
-    let mut change = AgentChange::default();
-    for (key, field) in value.as_object().into_iter().flatten() {
-        match key.as_str() {
-            "model" => {
-                change.model = Some(match field {
-                    Value::Null => None,
-                    // The scenario's object as it is, as `{ ...change.model }` copies it.
-                    field => Some(
-                        serde_json::from_value::<ModelRef>(field.clone())
-                            .map_err(|error| failed(format!("model {field}: {error}")))?,
-                    ),
-                })
-            }
-            "instructions" => change.instructions = Some(field.as_str().map(str::to_owned)),
-            "maxTurns" => change.max_turns = Some(field.as_f64()),
-            "cacheRetention" => {
-                change.cache_retention = Some(
-                    serde_json::from_value(field.clone())
-                        .map_err(|error| failed(format!("cacheRetention {field}: {error}")))?,
-                )
-            }
-            key => {
-                return Err(Problem::Unsupported(format!(
-                    "agent field {key} is not mapped"
-                )));
-            }
-        }
-    }
-    Ok(change)
-}
-
-/// `HarnessSettings` from JSON: the fields scenarios use.
-fn harness_settings(value: &Value) -> Result<HarnessSettings, Problem> {
-    fn parse<T: serde::de::DeserializeOwned>(key: &str, value: &Value) -> Result<T, Problem> {
-        serde_json::from_value(value.clone())
-            .map_err(|error| failed(format!("settings.{key}: {error}")))
-    }
-    let mut settings = HarnessSettings::default();
-    for (key, field) in value.as_object().into_iter().flatten() {
-        match key.as_str() {
-            "compaction" => {
-                settings.compaction = Some(parse::<HarnessCompactionSettings>(key, field)?)
-            }
-            "retry" => settings.retry = Some(parse::<PartialRetryPolicy>(key, field)?),
-            "stream" => settings.stream = Some(parse::<ConversationStreamOptions>(key, field)?),
-            "toolExecution" => {
-                settings.tool_execution = Some(parse::<ToolExecutionMode>(key, field)?)
-            }
-            "steeringMode" => settings.steering_mode = Some(parse::<QueueMode>(key, field)?),
-            "followUpMode" => settings.follow_up_mode = Some(parse::<QueueMode>(key, field)?),
-            key => {
-                return Err(Problem::Unsupported(format!(
-                    "settings.{key} is not mapped"
-                )));
-            }
-        }
-    }
-    Ok(settings)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1993,105 +1882,67 @@ fn put<T: serde::Serialize>(
 // Extensions and tools
 
 fn build_extension(
-    spec: &Value,
+    spec: &spec::Extension,
     signals: &Arc<Vec<(String, SignalToken<JsonValue>)>>,
     gates: &Arc<Gates>,
-) -> Result<Extension, Problem> {
-    let mut extension = Extension::new(spec["name"].as_str().unwrap_or_default());
-    if let Some(sections) = spec["sections"].as_array() {
+) -> Extension {
+    let mut extension = Extension::new(spec.name.as_str());
+    if let Some(sections) = &spec.sections {
         extension.sections = Some(
             sections
                 .iter()
                 .map(|spec| {
-                    let text = spec["text"].as_str().unwrap_or_default().to_owned();
+                    let text = spec.text.clone();
                     section(
-                        spec["name"].as_str().unwrap_or_default(),
+                        spec.name.as_str(),
                         Arc::new(move |_, _| {
                             let text = text.clone();
                             async move { Ok(Some(text)) }.boxed()
                         }),
-                        spec["tag"]
-                            .as_bool()
-                            .map(|tag| SectionOptions { tag: Some(tag) }),
+                        spec.tag.map(|tag| SectionOptions { tag: Some(tag) }),
                     )
                 })
                 .collect(),
         );
     }
-    if let Some(tools) = spec["tools"].as_array() {
+    if let Some(tools) = &spec.tools {
         extension.tools = Some(
             tools
                 .iter()
                 .map(|tool| build_tool(tool, signals, gates))
-                .collect::<Result<_, _>>()?,
+                .collect(),
         );
     }
-    Ok(define_extension(extension))
+    define_extension(extension)
 }
 
 fn build_tool(
-    spec: &Value,
+    spec: &spec::Tool,
     signals: &Arc<Vec<(String, SignalToken<JsonValue>)>>,
     gates: &Arc<Gates>,
-) -> Result<ToolRegistration, Problem> {
-    fn field<T: serde::de::DeserializeOwned>(
-        spec: &Value,
-        key: &str,
-    ) -> Result<Option<T>, Problem> {
-        match &spec[key] {
-            Value::Null => Ok(None),
-            value => serde_json::from_value(value.clone())
-                .map(Some)
-                .map_err(|error| failed(format!("tool {key}: {error}"))),
-        }
-    }
-    for key in spec
-        .as_object()
-        .into_iter()
-        .flat_map(|object| object.keys())
-    {
-        if ![
-            "name",
-            "description",
-            "parameters",
-            "replay",
-            "executionMode",
-            "callers",
-            "structuredOutputSchema",
-            "outputLimits",
-            "run",
-        ]
-        .contains(&key.as_str())
-        {
-            return Err(Problem::Unsupported(format!(
-                "tool field {key} is not mapped"
-            )));
-        }
-    }
-    let name = spec["name"].as_str().unwrap_or_default().to_owned();
-    let run: Arc<Vec<Value>> = Arc::new(spec["run"].as_array().cloned().unwrap_or_default());
+) -> ToolRegistration {
+    let name = spec.name.clone();
+    let run: Arc<Vec<Action>> = Arc::new(spec.run.clone());
     let signals = signals.clone();
     let gates = gates.clone();
     let tool_name = name.clone();
-    Ok(define_tool(ToolRegistration {
-        description: spec["description"]
-            .as_str()
-            .map_or_else(|| format!("The {name} tool"), str::to_owned),
-        parameters: match &spec["parameters"] {
-            Value::Null => {
-                json!({ "type": "object", "properties": {}, "additionalProperties": true })
-            }
-            parameters => parameters.clone(),
-        },
+    define_tool(ToolRegistration {
+        description: spec
+            .description
+            .clone()
+            .unwrap_or_else(|| format!("The {name} tool")),
+        parameters: spec.parameters.clone().unwrap_or_else(
+            || json!({ "type": "object", "properties": {}, "additionalProperties": true }),
+        ),
         name,
         constrained_sampling: None,
-        replay: field(spec, "replay")?,
-        execution_mode: field(spec, "executionMode")?,
+        replay: spec.replay,
+        execution_mode: spec.execution_mode,
         prepare_arguments: None,
-        structured_output_schema: field(spec, "structuredOutputSchema")?,
-        callers: field(spec, "callers")?,
+        structured_output_schema: spec.structured_output_schema.clone(),
+        callers: spec.callers.clone(),
         deferred: false,
-        output_limits: field(spec, "outputLimits")?,
+        output_limits: spec.output_limits,
         execute: Arc::new(move |args, api, context| {
             let run = run.clone();
             let signals = signals.clone();
@@ -2100,12 +1951,12 @@ fn build_tool(
             async move { execute(&name, &run, &signals, &gates, args, api, context).await }.boxed()
         }),
         cancel: None,
-    }))
+    })
 }
 
 async fn execute(
     name: &str,
-    run: &[Value],
+    run: &[Action],
     signals: &[(String, SignalToken<JsonValue>)],
     gates: &Gates,
     args: JsonValue,
@@ -2129,91 +1980,71 @@ async fn execute(
     }
     let thrown = |message: String| AbortReason::error(ThrownError(message));
     for (index, action) in run.iter().enumerate().skip(start) {
-        if let Some(output) = action.get("output") {
-            api.output(OutputChunk::Text(output.as_str().unwrap_or_default()), None)?;
-        } else if let Some(details) = action.get("details") {
-            api.details(details.clone(), &context).await?;
-        } else if let Some(diagnostic) = action.get("diagnostic") {
-            let diagnostic: ToolDiagnostic = serde_json::from_value(diagnostic.clone())
-                .map_err(|error| thrown(format!("diagnostic: {error}")))?;
-            api.diagnostic(diagnostic)?;
-        } else if let Some(call) = action.get("call") {
-            let calls: Vec<Value> = match call {
-                Value::Array(calls) => calls.clone(),
-                call => vec![call.clone()],
-            };
-            let results = futures::future::join_all(calls.iter().map(|call| {
-                let options = call["key"].as_str().map(|key| ExecuteToolOptions {
-                    key: Some(key.to_owned()),
-                    progress: None,
-                });
-                let args = match &call["args"] {
-                    Value::Null => json!({}),
-                    args => args.clone(),
-                };
-                let api = api.clone();
-                let context = context.clone();
-                let name = call["name"].as_str().unwrap_or_default().to_owned();
-                async move { api.execute_tool(&name, args, &context, options).await }
-            }))
-            .await;
-            for result in results {
-                let result = result?;
-                lines.push(format!(
-                    "nested {} {}",
-                    pi_durable_rs_js::stringify(
-                        result.structured_output.as_ref().unwrap_or(&Value::Null)
-                    ),
-                    result.is_error
-                ));
-            }
-        } else if let Some(sleep) = action.get("sleep") {
-            return Ok(ToolReturn::park(ToolPark::Sleep {
-                until: Some(api.now()? + sleep.as_f64().unwrap_or(0.0)),
-                signals: None,
-                checkpoint: Some(json!({ "next": index + 1, "lines": lines }).into()),
-            }));
-        } else if let Some(wait) = action.get("waitSignal") {
-            let signal_name = wait["name"].as_str().unwrap_or_default();
-            let key = wait["key"].as_str().unwrap_or_default();
-            let token = signals
-                .iter()
-                .find(|(other, _)| other == signal_name)
-                .map(|(_, token)| token)
-                .ok_or_else(|| thrown(format!("no signal {signal_name}")))?;
-            match api.read_signal(token, key, &context).await? {
-                None => {
-                    let until = match wait["timeoutMs"].as_f64() {
-                        Some(timeout) => Some(api.now()? + timeout),
-                        None => None,
-                    };
-                    return Ok(ToolReturn::park(ToolPark::Sleep {
-                        signals: Some(vec![
-                            token.key(key).map_err(|error| thrown(error.to_string()))?,
-                        ]),
-                        until,
-                        checkpoint: Some(json!({ "next": index, "lines": lines }).into()),
-                    }));
+        match action {
+            Action::Output(output) => api.output(OutputChunk::Text(output), None)?,
+            Action::Details(details) => api.details(details.clone(), &context).await?,
+            Action::Diagnostic(diagnostic) => api.diagnostic(diagnostic.clone())?,
+            Action::Call(calls) => {
+                let results = futures::future::join_all(calls.calls().iter().map(|call| {
+                    let options = call.key.as_ref().map(|key| ExecuteToolOptions {
+                        key: Some(key.clone()),
+                        progress: None,
+                    });
+                    let args = call.args.clone().unwrap_or_else(|| json!({}));
+                    let api = api.clone();
+                    let context = context.clone();
+                    async move { api.execute_tool(&call.name, args, &context, options).await }
+                }))
+                .await;
+                for result in results {
+                    let result = result?;
+                    lines.push(format!(
+                        "nested {} {}",
+                        pi_durable_rs_js::stringify(
+                            result.structured_output.as_ref().unwrap_or(&Value::Null)
+                        ),
+                        result.is_error
+                    ));
                 }
-                Some(state) => lines.push(format!(
-                    "signal {}",
-                    pi_durable_rs_js::stringify(
-                        &serde_json::to_value(&state).unwrap_or(Value::Null)
-                    )
-                )),
             }
-        } else if let Some(gate) = action.get("gate") {
-            gates
-                .wait(gate.as_str().unwrap_or_default(), &context)
-                .await?;
-        } else if let Some(message) = action.get("throw") {
-            return Err(thrown(message.as_str().unwrap_or_default().to_owned()));
-        } else if let Some(result) = action.get("return") {
-            let result: ToolExecutionResult = serde_json::from_value(result.clone())
-                .map_err(|error| thrown(format!("return: {error}")))?;
-            return Ok(ToolReturn::Result(result));
-        } else {
-            return Err(thrown(format!("unknown tool action {action}")));
+            Action::Sleep(ms) => {
+                return Ok(ToolReturn::park(ToolPark::Sleep {
+                    until: Some(api.now()? + ms),
+                    signals: None,
+                    checkpoint: Some(json!({ "next": index + 1, "lines": lines }).into()),
+                }));
+            }
+            Action::WaitSignal(wait) => {
+                let token = signals
+                    .iter()
+                    .find(|(other, _)| *other == wait.name)
+                    .map(|(_, token)| token)
+                    .ok_or_else(|| thrown(format!("no signal {}", wait.name)))?;
+                match api.read_signal(token, &wait.key, &context).await? {
+                    None => {
+                        let until = match wait.timeout_ms {
+                            Some(timeout) => Some(api.now()? + timeout),
+                            None => None,
+                        };
+                        return Ok(ToolReturn::park(ToolPark::Sleep {
+                            signals: Some(Vec::from([token
+                                .key(&wait.key)
+                                .map_err(|error| thrown(error.to_string()))?])),
+                            until,
+                            checkpoint: Some(json!({ "next": index, "lines": lines }).into()),
+                        }));
+                    }
+                    Some(state) => lines.push(format!(
+                        "signal {}",
+                        pi_durable_rs_js::stringify(
+                            &serde_json::to_value(&state).unwrap_or(Value::Null)
+                        )
+                    )),
+                }
+            }
+            Action::Gate(gate) => gates.wait(gate, &context).await?,
+            Action::Throw(message) => return Err(thrown(message.clone())),
+            Action::Return(result) => return Ok(ToolReturn::Result((**result).clone())),
         }
     }
     let text: TextOrImageContent =
@@ -2233,7 +2064,7 @@ async fn execute(
 /// text block `<tool name> <arguments JSON>`. A tool with a `gate` answers a call only once that gate is open. Every
 /// message the server receives goes to `mcp.jsonl`. The client has the options of the app's McpServer.
 async fn connect_mcp_server(
-    spec: &Value,
+    spec: &McpServer,
     state: &Arc<RunState>,
 ) -> Result<Arc<McpClient>, Problem> {
     let pair = create_in_memory_transport_pair();
@@ -2246,7 +2077,7 @@ async fn connect_mcp_server(
             let message = serde_json::to_value(&message).unwrap_or(Value::Null);
             run.mcp
                 .lock()
-                .push(json!({ "server": spec_for_server["name"], "message": message }));
+                .push(json!({ "server": spec_for_server.name, "message": message }));
             let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
                 return;
             };
@@ -2259,12 +2090,11 @@ async fn connect_mcp_server(
             };
             let gate = (method == "tools/call")
                 .then(|| {
-                    spec_for_server["tools"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|tool| tool["name"] == message["params"]["name"])
-                        .and_then(|tool| tool["gate"].as_str())
+                    spec_for_server
+                        .tools
+                        .iter()
+                        .find(|tool| tool.name() == message["params"]["name"].as_str())
+                        .and_then(|tool| tool.gate.as_deref())
                 })
                 .flatten();
             let server = server.clone();
@@ -2307,52 +2137,38 @@ async fn connect_mcp_server(
 const MCP_REQUEST_TIMEOUT_MS: f64 = 60_000.0;
 
 /// The answer of the runner's MCP server to one request: its result, or the JSON-RPC error object.
-fn answer_mcp_request(spec: &Value, method: &str, params: &Value) -> Result<Value, Value> {
+fn answer_mcp_request(spec: &McpServer, method: &str, params: &Value) -> Result<Value, Value> {
     let error = |code: i64, message: String| json!({ "code": code, "message": message });
-    let tools = spec["tools"].as_array().cloned().unwrap_or_default();
     match method {
         "initialize" => {
             let mut result = json!({
                 "protocolVersion": LATEST_PROTOCOL_VERSION,
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": spec["name"], "version": "1.0.0" },
+                "serverInfo": { "name": spec.name, "version": "1.0.0" },
             });
-            if let Some(instructions) = spec.get("instructions") {
-                result["instructions"] = instructions.clone();
+            if let Some(instructions) = &spec.instructions {
+                result["instructions"] = json!(instructions);
             }
             Ok(result)
         }
         "tools/list" => {
-            let listed: Vec<Value> = tools
-                .iter()
-                .map(|tool| {
-                    let mut tool = tool.clone();
-                    if let Some(object) = tool.as_object_mut() {
-                        object.remove("result");
-                        object.remove("error");
-                        object.remove("gate");
-                    }
-                    tool
-                })
-                .collect();
+            let listed: Vec<&Map<String, Value>> =
+                spec.tools.iter().map(|tool| &tool.tool).collect();
             Ok(json!({ "tools": listed }))
         }
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
-            let Some(tool) = tools.iter().find(|tool| tool["name"] == name) else {
+            let Some(tool) = spec.tools.iter().find(|tool| tool.name() == Some(name)) else {
                 return Err(error(-32602, format!("Unknown tool: {name}")));
             };
-            if let Some(failure) = tool.get("error") {
-                let mut object = error(
-                    failure["code"].as_i64().unwrap_or(-32603),
-                    failure["message"].as_str().unwrap_or_default().to_owned(),
-                );
-                if let Some(data) = failure.get("data") {
+            if let Some(failure) = &tool.error {
+                let mut object = error(failure.code, failure.message.clone());
+                if let Some(data) = &failure.data {
                     object["data"] = data.clone();
                 }
                 return Err(object);
             }
-            if let Some(result) = tool.get("result") {
+            if let Some(result) = &tool.result {
                 return Ok(result.clone());
             }
             let args = match &params["arguments"] {
@@ -2383,15 +2199,22 @@ async fn mcp_server_tools(client: &McpClient) -> Result<Vec<McpTool>, Problem> {
 
 /// The extension the app's McpServers makes of a server: one `exposure` for the whole server, `direct` (the default),
 /// `codemode` or `deferred`, the latter two deferred.
-fn mcp_server_extension(spec: &Value, client: &Arc<McpClient>, tools: Vec<McpTool>) -> Extension {
-    let server_name = spec["name"].as_str().unwrap_or_default();
+fn mcp_server_extension(
+    spec: &McpServer,
+    client: &Arc<McpClient>,
+    tools: Vec<McpTool>,
+) -> Extension {
+    let server_name = spec.name.as_str();
     let namespace = mcp_namespace(server_name);
-    let deferred = matches!(spec["exposure"].as_str(), Some("codemode" | "deferred"));
+    let deferred = match spec.exposure {
+        McpExposure::Direct => false,
+        McpExposure::Codemode | McpExposure::Deferred => true,
+    };
     let instructions = client
         .instructions()
         .map(|instructions| pi_durable_rs_js::trim(&instructions).to_owned())
         .filter(|instructions| !instructions.is_empty());
-    let summary = mcp_server_summary(spec["description"].as_str(), instructions.as_deref());
+    let summary = mcp_server_summary(spec.description.as_deref(), instructions.as_deref());
     let mut taken: Vec<String> = Vec::new();
     let mut registrations = Vec::new();
     for tool in tools {

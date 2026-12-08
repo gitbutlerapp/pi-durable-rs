@@ -1,6 +1,8 @@
 //! Loads the vendored JSON-Schema-Test-Suite: its test files, the remote documents and the official meta-schemas.
 //!
-//! The fixtures are in `crates/pi-durable-rs-schema/tests/fixtures/`.
+//! The fixtures in `crates/pi-durable-rs-schema/tests/fixtures/` are unmodified copies. `json-schema-test-suite/` holds
+//! `tests/draft2020-12/`, `tests/draft7/` and `remotes/` of github.com/json-schema-org/JSON-Schema-Test-Suite at
+//! commit 3f05891cac5d51ffa068d7076d1372130e00c829. `meta-schemas/` holds the documents of `META_SCHEMA_URIS`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,6 +34,47 @@ pub struct SuiteTest {
     pub data: Value,
     pub valid: bool,
 }
+
+/// The official meta-schemas some suite tests reference, as file name under `meta-schemas/` and URI. The URI is where
+/// the file was downloaded from and the ID the tests reference it by.
+pub const META_SCHEMA_URIS: [(&str, &str); 9] = [
+    (
+        "draft-07-schema.json",
+        "http://json-schema.org/draft-07/schema",
+    ),
+    (
+        "draft2020-12-schema.json",
+        "https://json-schema.org/draft/2020-12/schema",
+    ),
+    (
+        "draft2020-12-meta-core.json",
+        "https://json-schema.org/draft/2020-12/meta/core",
+    ),
+    (
+        "draft2020-12-meta-applicator.json",
+        "https://json-schema.org/draft/2020-12/meta/applicator",
+    ),
+    (
+        "draft2020-12-meta-unevaluated.json",
+        "https://json-schema.org/draft/2020-12/meta/unevaluated",
+    ),
+    (
+        "draft2020-12-meta-validation.json",
+        "https://json-schema.org/draft/2020-12/meta/validation",
+    ),
+    (
+        "draft2020-12-meta-meta-data.json",
+        "https://json-schema.org/draft/2020-12/meta/meta-data",
+    ),
+    (
+        "draft2020-12-meta-format-annotation.json",
+        "https://json-schema.org/draft/2020-12/meta/format-annotation",
+    ),
+    (
+        "draft2020-12-meta-content.json",
+        "https://json-schema.org/draft/2020-12/meta/content",
+    ),
+];
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -77,27 +120,8 @@ pub fn suite_schemas() -> IndexMap<String, JsonSchema> {
         );
     }
     let meta = fixtures().join("meta-schemas");
-    schemas.insert(
-        "http://json-schema.org/draft-07/schema".to_string(),
-        read_json(&meta.join("draft-07-schema.json")),
-    );
-    schemas.insert(
-        "https://json-schema.org/draft/2020-12/schema".to_string(),
-        read_json(&meta.join("draft2020-12-schema.json")),
-    );
-    for vocabulary in [
-        "core",
-        "applicator",
-        "unevaluated",
-        "validation",
-        "meta-data",
-        "format-annotation",
-        "content",
-    ] {
-        schemas.insert(
-            format!("https://json-schema.org/draft/2020-12/meta/{vocabulary}"),
-            read_json(&meta.join(format!("draft2020-12-meta-{vocabulary}.json"))),
-        );
+    for (file, uri) in META_SCHEMA_URIS {
+        schemas.insert(uri.to_string(), read_json(&meta.join(file)));
     }
     schemas
 }

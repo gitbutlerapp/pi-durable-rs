@@ -1,7 +1,7 @@
 //! - A `CodemodeWasmModule` is a `wasmtime::Module` compiled on one engine shared by every VM (`engine()`). The engine
 //!   has epoch interruption on, which stops a run that spins inside wasm.
 //! - The default module is `crates/pi-durable-rs-codemode/wasm/quickjs.wasm`, embedded in the binary. It is the file of the
-//!   `quickjs-wasi` npm package (`wasm/SOURCE.md`).
+//!   `quickjs-wasi` npm package the TypeScript pi uses, so the engine and the codemode VM fingerprint are the same.
 //! - Loading is synchronous: compiling takes about a second of CPU, and a caller on an async runtime runs it with
 //!   `spawn_blocking`.
 
@@ -11,7 +11,17 @@ use std::sync::{Mutex, OnceLock};
 
 use wasmtime::{Config, Engine, Module};
 
-/// `quickjs-wasi/quickjs.wasm` 3.6.2, byte for byte (`wasm/SOURCE.md`).
+/// The npm package `QUICKJS_WASM` comes from, as `quickjs.wasm` in its root.
+pub const QUICKJS_WASM_PACKAGE: &str = "quickjs-wasi";
+
+/// The version of `QUICKJS_WASM_PACKAGE` that `QUICKJS_WASM` comes from.
+pub const QUICKJS_WASM_VERSION: &str = "3.6.2";
+
+/// The sha256 of `QUICKJS_WASM`, as hex.
+pub const QUICKJS_WASM_SHA256: &str =
+    "d4c9375f2b1ca4dc95f72c8aa2982a7a9951ac8011490d79c6582df732b4bbd9";
+
+/// `quickjs-wasi/quickjs.wasm` of `QUICKJS_WASM_VERSION`, byte for byte.
 pub const QUICKJS_WASM: &[u8] = include_bytes!("../wasm/quickjs.wasm");
 
 /// The key the embedded module is cached under, the specifier the `quickjs-wasi` package resolves by default.
@@ -116,8 +126,15 @@ mod tests {
         assert_eq!(QUICKJS_WASM.len(), 637_405);
         assert_eq!(
             hex::encode(Sha256::digest(QUICKJS_WASM)),
-            "d4c9375f2b1ca4dc95f72c8aa2982a7a9951ac8011490d79c6582df732b4bbd9"
+            QUICKJS_WASM_SHA256
         );
+    }
+
+    #[test]
+    fn third_party_notices_name_the_embedded_quickjs_wasi_version() {
+        let notices = include_str!("../THIRD-PARTY-NOTICES");
+        let entry = format!("\n{QUICKJS_WASM_PACKAGE} {QUICKJS_WASM_VERSION} (");
+        assert!(notices.contains(&entry), "no notice for {entry:?}");
     }
 
     #[test]

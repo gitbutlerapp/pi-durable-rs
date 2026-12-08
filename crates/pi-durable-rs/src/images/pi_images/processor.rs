@@ -1,5 +1,5 @@
-//! The library is `pi-images.wasm` of `@earendil-works/pi-images` 0.1.1, embedded byte for byte
-//! (`crates/pi-durable-rs/wasm/SOURCE.md`) and run under wasmtime. [`compile_images`], [`WasmImageModule::open`] and
+//! The library is `pi-images.wasm` of `@earendil-works/pi-images` 0.1.1 ([`PI_IMAGES_WASM`]), the version the
+//! TypeScript pi uses, embedded byte for byte and run under wasmtime. [`compile_images`], [`WasmImageModule::open`] and
 //! [`ImageJob`], at the end of this file, are the part of the library's JavaScript wrapper this file needs. A trap
 //! fails a job's call with a [`RuntimeError`] with V8's message.
 //!
@@ -398,7 +398,17 @@ fn js_to_uint32(value: f64) -> u32 {
 
 // ---- The library's wrapper (pi-images 0.1.1) ----
 
-/// `pi-images.wasm` of `@earendil-works/pi-images` 0.1.1, byte for byte (`crates/pi-durable-rs/wasm/SOURCE.md`).
+/// The npm package `PI_IMAGES_WASM` comes from, as `pi-images.wasm` in its root.
+pub const PI_IMAGES_WASM_PACKAGE: &str = "@earendil-works/pi-images";
+
+/// The version of `PI_IMAGES_WASM_PACKAGE` that `PI_IMAGES_WASM` comes from.
+pub const PI_IMAGES_WASM_VERSION: &str = "0.1.1";
+
+/// The sha256 of `PI_IMAGES_WASM`, as hex.
+pub const PI_IMAGES_WASM_SHA256: &str =
+    "6c11f3c933d8888b09388d7ab1e5255bdcf2b3b834f662f2a4abb375b94bab70";
+
+/// `pi-images.wasm` of `@earendil-works/pi-images` `PI_IMAGES_WASM_VERSION`, byte for byte.
 pub const PI_IMAGES_WASM: &[u8] = include_bytes!("../../../wasm/pi-images.wasm");
 
 /// The engine every pi-images module is compiled on and every job runs in: wasmtime's defaults, as the module has no
@@ -687,8 +697,15 @@ mod tests {
         assert_eq!(PI_IMAGES_WASM.len(), 560_566);
         assert_eq!(
             hex::encode(Sha256::digest(PI_IMAGES_WASM)),
-            "6c11f3c933d8888b09388d7ab1e5255bdcf2b3b834f662f2a4abb375b94bab70"
+            PI_IMAGES_WASM_SHA256
         );
+    }
+
+    #[test]
+    fn third_party_notices_name_the_embedded_pi_images_version() {
+        let notices = include_str!("../../../THIRD-PARTY-NOTICES");
+        let entry = format!("\n{PI_IMAGES_WASM_PACKAGE} {PI_IMAGES_WASM_VERSION} (");
+        assert!(notices.contains(&entry), "no notice for {entry:?}");
     }
 
     /// The CRC-32 of PNG chunks.

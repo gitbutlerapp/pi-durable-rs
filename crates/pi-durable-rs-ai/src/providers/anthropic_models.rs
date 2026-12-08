@@ -1,4 +1,4 @@
-//! The anthropic model catalog, loaded from crates/pi-durable-rs-ai/data/anthropic.json (see crates/pi-durable-rs-ai/data/SOURCE.md).
+//! The anthropic model catalog, loaded from crates/pi-durable-rs-ai/data/anthropic.json.
 //! The catalogs are maps from model id to model, built on first use.
 
 use std::sync::LazyLock;

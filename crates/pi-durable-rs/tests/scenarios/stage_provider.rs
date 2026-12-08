@@ -48,12 +48,12 @@ use pi_durable_rs_ai::types::{
 };
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use pi_durable_rs_ai::{
-    FauxAssistantContent, FauxAssistantMessageOptions, FauxCore, FauxModelDefinition,
-    FauxResponseStep, FauxTokenSize, RegisterFauxProviderOptions, create_faux_core,
-    faux_assistant_message,
+    FauxAssistantContent, FauxAssistantMessageOptions, FauxCore, FauxResponseStep,
+    RegisterFauxProviderOptions, create_faux_core, faux_assistant_message,
 };
 use serde_json::Value;
 
+use crate::spec::{Response, ResponseContent, Step, StepAction};
 use crate::{Outcome, Scenario};
 
 /// Recorded options the faux provider doesn't read.
@@ -88,17 +88,23 @@ pub(crate) type Now = Arc<dyn Fn() -> f64 + Send + Sync>;
 /// Replays every recorded request and returns the first difference.
 fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
     let spec = &scenario.spec;
-    let token_size = token_size(&spec["faux"]["tokenSize"])?;
-    let models = model_definitions(&spec["faux"]["models"])?;
+    let token_size = spec.faux.token_size();
+    if token_size.min.is_none() || token_size.min != token_size.max {
+        return Err(Problem::Unsupported(format!(
+            "faux.tokenSize {:?} to {:?}: random chunk sizes need the runner's mulberry32",
+            token_size.min, token_size.max
+        )));
+    }
+    let models = spec.faux.model_definitions();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| failed(format!("tokio runtime: {error}")))?;
 
-    let incarnations = [
-        (&spec["responses"], &spec["steps"]),
-        (&spec["crash"]["responses"], &spec["crash"]["steps"]),
-    ];
+    let mut incarnations = Vec::from([(spec.responses.as_slice(), spec.steps.as_slice())]);
+    if let Some(crash) = &spec.crash {
+        incarnations.push((crash.responses.as_slice(), crash.steps.as_slice()));
+    }
     for (incarnation, (responses, steps)) in incarnations.into_iter().enumerate() {
         let requests: Vec<&Value> = scenario
             .requests
@@ -120,7 +126,7 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
             ..RegisterFauxProviderOptions::default()
         });
         let gates = Arc::new(ReplayGates::default());
-        core.set_responses(gated_responses(responses, &now, &gates)?);
+        core.set_responses(gated_responses(responses, &now, &gates));
         let mut respond_steps = respond_steps(steps).into_iter();
         let mut responded = 0;
         // The requests whose responses wait at a gate, in the order they were made.
@@ -141,7 +147,7 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
                         request["index"]
                     ))
                 })?;
-                core.append_responses(gated_responses(step, &now, &gates)?);
+                core.append_responses(gated_responses(step, &now, &gates));
                 responded += 1;
             }
             let started = runtime.block_on(start(&core, &clock, request, &gates))?;
@@ -215,34 +221,34 @@ impl ReplayGates {
 /// The scenario's responses as faux response steps, a response with `gate` waiting at the replay's gate before the
 /// faux core builds its message.
 fn gated_responses(
-    responses: &Value,
+    responses: &[Response],
     now: &Now,
     gates: &Arc<ReplayGates>,
-) -> Result<Vec<FauxResponseStep>, Problem> {
-    let steps = faux_responses(responses, now)?;
-    Ok(steps
-        .into_iter()
-        .zip(responses.as_array().into_iter().flatten())
-        .map(|(step, response)| match (response["gate"].as_str(), step) {
-            (Some(gate), FauxResponseStep::Factory(factory)) => {
-                let (gate, gates) = (gate.to_owned(), Arc::clone(gates));
-                FauxResponseStep::async_factory(move |context, options, state, model| {
-                    let (context, options, state, model) = (
-                        context.clone(),
-                        options.cloned(),
-                        state.clone(),
-                        model.clone(),
-                    );
-                    let (factory, gate, gates) = (factory.clone(), gate.clone(), gates.clone());
-                    async move {
-                        gates.wait(&gate).await;
-                        factory(&context, options.as_ref(), &state, &model).await
-                    }
-                })
-            }
-            (_, step) => step,
-        })
-        .collect())
+) -> Vec<FauxResponseStep> {
+    responses
+        .iter()
+        .map(
+            |response| match (response.gate(), faux_response(response, now)) {
+                (Some(gate), FauxResponseStep::Factory(factory)) => {
+                    let (gate, gates) = (gate.to_owned(), Arc::clone(gates));
+                    FauxResponseStep::async_factory(move |context, options, state, model| {
+                        let (context, options, state, model) = (
+                            context.clone(),
+                            options.cloned(),
+                            state.clone(),
+                            model.clone(),
+                        );
+                        let (factory, gate, gates) = (factory.clone(), gate.clone(), gates.clone());
+                        async move {
+                            gates.wait(&gate).await;
+                            factory(&context, options.as_ref(), &state, &model).await
+                        }
+                    })
+                }
+                (_, step) => step,
+            },
+        )
+        .collect()
 }
 
 /// Opens `gate` and finishes the requests that wait at it, in the order they were made.
@@ -268,153 +274,46 @@ async fn open(
     Ok(None)
 }
 
-/// `faux.tokenSize`, default `{min: 3, max: 3}`; the check needs `min` equal to `max` (module docs).
-pub(crate) fn token_size(value: &Value) -> Result<FauxTokenSize, Problem> {
-    if value.is_null() {
-        return Ok(FauxTokenSize {
-            min: Some(3.0),
-            max: Some(3.0),
-        });
-    }
-    let (min, max) = (value["min"].as_f64(), value["max"].as_f64());
-    if min.is_none() || min != max {
-        return Err(Problem::Unsupported(format!(
-            "faux.tokenSize {value}: random chunk sizes need the runner's mulberry32"
-        )));
-    }
-    Ok(FauxTokenSize { min, max })
-}
-
-/// `faux.models` as `createFauxCore` takes them.
-pub(crate) fn model_definitions(
-    value: &Value,
-) -> Result<Option<Vec<FauxModelDefinition>>, Problem> {
-    if value.is_null() {
-        return Ok(None);
-    }
-    let models = value
-        .as_array()
-        .ok_or_else(|| failed("faux.models is not a list"))?;
-    models
-        .iter()
-        .map(|model| {
-            for key in model
-                .as_object()
-                .into_iter()
-                .flat_map(|object| object.keys())
-            {
-                if ![
-                    "id",
-                    "name",
-                    "reasoning",
-                    "input",
-                    "inputLimits",
-                    "cost",
-                    "contextWindow",
-                    "maxTokens",
-                ]
-                .contains(&key.as_str())
-                {
-                    return Err(failed(format!("faux.models: unknown field {key}")));
-                }
-            }
-            Ok(FauxModelDefinition {
-                id: model["id"]
-                    .as_str()
-                    .ok_or_else(|| failed("faux.models: a model without id"))?
-                    .to_owned(),
-                name: parse(model, "name")?,
-                reasoning: parse(model, "reasoning")?,
-                input: parse(model, "input")?,
-                input_limits: parse(model, "inputLimits")?,
-                cost: parse(model, "cost")?,
-                context_window: parse(model, "contextWindow")?,
-                max_tokens: parse(model, "maxTokens")?,
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
-}
-
-/// A field of a model definition, absent when missing or null.
-fn parse<T: serde::de::DeserializeOwned>(model: &Value, key: &str) -> Result<Option<T>, Problem> {
-    match &model[key] {
-        Value::Null => Ok(None),
-        value => serde_json::from_value(value.clone())
-            .map(Some)
-            .map_err(|error| failed(format!("faux.models {key}: {error}"))),
-    }
-}
-
 /// The response lists of an incarnation's `respond` steps, in the order the runner runs them.
-pub(crate) fn respond_steps(steps: &Value) -> Vec<&Value> {
+pub(crate) fn respond_steps(steps: &[Step]) -> Vec<&[Response]> {
     steps
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|step| step.get("respond"))
+        .iter()
+        .filter_map(|step| match &step.action {
+            StepAction::Respond(responses) => Some(responses.as_slice()),
+            _ => None,
+        })
         .collect()
 }
 
-/// A list of scenario responses as faux response steps, absent meaning none.
-pub(crate) fn faux_responses(
-    responses: &Value,
-    now: &Now,
-) -> Result<Vec<FauxResponseStep>, Problem> {
-    responses
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|response| faux_response(response, now))
-        .collect()
-}
-
-/// A step that builds its message when its request is made, so its
-/// timestamp is the clock then.
-fn faux_response(response: &Value, now: &Now) -> Result<FauxResponseStep, Problem> {
+/// A step that builds its message when its request is made, so its timestamp is the clock then.
+pub(crate) fn faux_response(response: &Response, now: &Now) -> FauxResponseStep {
     let (content, options) = match response {
-        Value::String(text) => (
-            Content::Text(text.clone()),
+        Response::Text(text) => (
+            ResponseContent::Text(text.clone()),
             FauxAssistantMessageOptions::default(),
         ),
-        Value::Object(object) => {
-            let content = match &response["content"] {
-                Value::String(text) => Content::Text(text.clone()),
-                Value::Array(blocks) => Content::Blocks(
-                    blocks
-                        .iter()
-                        .map(|block| {
-                            serde_json::from_value::<AssistantContent>(block.clone())
-                                .map_err(|error| failed(format!("response block {block}: {error}")))
-                        })
-                        .collect::<Result<_, _>>()?,
-                ),
-                other => return Err(failed(format!("response content {other}"))),
-            };
-            let has_tool_call = matches!(&content, Content::Blocks(blocks)
+        Response::Message(message) => {
+            let has_tool_call = matches!(&message.content, ResponseContent::Blocks(blocks)
                 if blocks.iter().any(|block| matches!(block, AssistantContent::ToolCall(_))));
-            let stop_reason = match object.get("stopReason") {
-                Some(reason) => serde_json::from_value(reason.clone())
-                    .map_err(|error| failed(format!("response stopReason: {error}")))?,
+            let stop_reason = match message.stop_reason {
+                Some(reason) => reason,
                 None if has_tool_call => StopReason::ToolUse,
                 None => StopReason::Stop,
             };
-            let string = |key: &str| object.get(key).and_then(Value::as_str).map(str::to_owned);
             let options = FauxAssistantMessageOptions {
                 stop_reason: Some(stop_reason),
-                error_message: string("errorMessage"),
-                response_id: string("responseId"),
+                error_message: message.error_message.clone(),
+                response_id: message.response_id.clone(),
                 ..FauxAssistantMessageOptions::default()
             };
-            (content, options)
+            (message.content.clone(), options)
         }
-        other => return Err(failed(format!("response {other}"))),
     };
     let now = Arc::clone(now);
-    Ok(FauxResponseStep::factory(move |_, _, _, _| {
+    FauxResponseStep::factory(move |_, _, _, _| {
         let content = match &content {
-            Content::Text(text) => FauxAssistantContent::Text(text.clone()),
-            Content::Blocks(blocks) => FauxAssistantContent::Blocks(blocks.clone()),
+            ResponseContent::Text(text) => FauxAssistantContent::Text(text.clone()),
+            ResponseContent::Blocks(blocks) => FauxAssistantContent::Blocks(blocks.clone()),
         };
         Ok(faux_assistant_message(
             content,
@@ -423,13 +322,7 @@ fn faux_response(response: &Value, now: &Now) -> Result<FauxResponseStep, Proble
                 ..options.clone()
             },
         ))
-    }))
-}
-
-/// A response's content, kept to build a fresh message per request.
-enum Content {
-    Text(String),
-    Blocks(Vec<AssistantContent>),
+    })
 }
 
 /// The events of a started request.

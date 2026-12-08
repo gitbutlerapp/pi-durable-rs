@@ -1,4 +1,4 @@
-//! Checks the model catalog data in `crates/pi-durable-rs-ai/data/` (see `data/SOURCE.md`).
+//! Checks the model catalog data in `crates/pi-durable-rs-ai/data/`, pi-ai's files copied unchanged from the pi repository.
 
 use std::collections::BTreeSet;
 use std::fs;
