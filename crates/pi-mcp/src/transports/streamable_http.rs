@@ -13,6 +13,7 @@
 
 use std::error::Error;
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
@@ -26,6 +27,7 @@ use pi_js::{AbortController, AbortSignal, Utf8Decoder};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 use serde_json::Value;
+use sse_stream::SseByteStream;
 use url::Url;
 
 use crate::auth_provider::{AuthProvider, McpFetch, UnauthorizedContext};
@@ -84,204 +86,95 @@ impl<'a> ConsumeSseOptions<'a> {
     }
 }
 
-#[cfg(feature = "test-hooks")]
-thread_local! {
-    static SSE_BYTES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+fn event_too_large(max_event_bytes: usize) -> McpTransportError {
+    McpTransportError::message(format!("MCP SSE event exceeds {max_event_bytes} bytes"))
 }
 
-/// Bytes the SSE parsers on this thread read so far: each chunk scanned for line ends, then each complete line.
-#[cfg(feature = "test-hooks")]
-#[doc(hidden)]
-pub fn sse_bytes_read() -> usize {
-    SSE_BYTES_READ.with(std::cell::Cell::get)
+fn from_sse_error(error: sse_stream::Error) -> McpTransportError {
+    match error {
+        sse_stream::Error::Body(error) => match error.downcast::<McpTransportError>() {
+            Ok(error) => *error,
+            Err(error) => McpTransportError::Other(Arc::from(error)),
+        },
+        error => McpTransportError::Other(Arc::new(error)),
+    }
 }
 
-fn count_bytes_read(_bytes: usize) {
-    #[cfg(feature = "test-hooks")]
-    SSE_BYTES_READ.with(|read| read.set(read.get() + _bytes));
-}
-
-/// The parser state of `consumeSseStream`.
-struct SseParser<'o, 'a> {
-    options: &'o mut ConsumeSseOptions<'a>,
+/// The text of `stream`, decoded as UTF-8, so invalid UTF-8 becomes U+FFFD and a leading BOM is
+/// dropped. It ends with a blank line, so the parser also dispatches an event the stream ended without one.
+///
+/// `unread` counts the bytes handed to the parser since it last returned a block, which the reader resets. The
+/// parser asks for more only once it has read everything it was given, so more than `max_event_bytes` unread
+/// bytes at that point means the pending event is too large, and the next read fails. Comments count too, and the
+/// rest of the chunk that ended the last block doesn't.
+fn decoded_text(
+    stream: ByteStream,
+    unread: Arc<AtomicUsize>,
     max_event_bytes: usize,
-    // The incomplete last line. Only new text is scanned and the line is read once when it ends, so a large
-    // line arriving in many chunks costs time linear in its size.
-    pending_line: String,
-    pending_line_bytes: usize,
-    event_name: Option<String>,
-    event_id: Option<String>,
-    data_lines: Vec<String>,
-    // Bytes of the pending event's data, including the "\n" joins, so events streamed as many
-    // short `data:` lines without a terminating blank line cannot grow without bound.
-    data_bytes: usize,
-    skip_leading_lf: bool,
-}
-
-impl SseParser<'_, '_> {
-    fn exceeds(&self) -> McpTransportError {
-        McpTransportError::message(format!(
-            "MCP SSE event exceeds {} bytes",
-            self.max_event_bytes
-        ))
+) -> ByteStream {
+    struct State {
+        stream: Option<ByteStream>,
+        decoder: Utf8Decoder,
+        unread: Arc<AtomicUsize>,
+        max_event_bytes: usize,
     }
-
-    fn dispatch(&mut self) {
-        if self.data_lines.is_empty() {
-            self.event_name = None;
-            self.event_id = None;
-            return;
+    let state = State {
+        stream: Some(stream),
+        decoder: Utf8Decoder::new(),
+        unread,
+        max_event_bytes,
+    };
+    futures::stream::unfold(state, |mut state| async move {
+        let stream = state.stream.as_mut()?;
+        if state.unread.load(Ordering::Relaxed) > state.max_event_bytes {
+            return Some((Err(event_too_large(state.max_event_bytes)), state));
         }
-        let data = self.data_lines.join("\n");
-        let event = SseEvent {
-            event: self.event_name.take().filter(|name| !name.is_empty()),
-            data,
-            id: self.event_id.take().filter(|id| !id.is_empty()),
+        let text = match stream.next().await {
+            Some(Ok(chunk)) => state.decoder.decode(&chunk),
+            Some(Err(error)) => return Some((Err(error), state)),
+            None => {
+                state.stream = None;
+                let mut tail = state.decoder.finish();
+                tail.push_str("\n\n");
+                return Some((Ok(Bytes::from(tail)), state));
+            }
         };
-        (self.options.on_event)(event);
-        self.data_lines = Vec::new();
-        self.data_bytes = 0;
-    }
-
-    fn process_line(&mut self, line: &str) -> Result<(), McpTransportError> {
-        count_bytes_read(line.len());
-        if line.is_empty() {
-            self.dispatch();
-            return Ok(());
-        }
-        if line.starts_with(':') {
-            return Ok(());
-        }
-        let colon = line.find(':');
-        let field = match colon {
-            Some(colon) => &line[..colon],
-            None => line,
-        };
-        let mut value = match colon {
-            Some(colon) => &line[colon + 1..],
-            None => "",
-        };
-        if let Some(rest) = value.strip_prefix(' ') {
-            value = rest;
-        }
-        if field == "data" {
-            self.data_bytes += value.len() + usize::from(!self.data_lines.is_empty());
-            if self.data_bytes > self.max_event_bytes {
-                return Err(self.exceeds());
-            }
-            self.data_lines.push(value.to_string());
-        } else if field == "event" {
-            self.event_name = Some(value.to_string());
-        } else if field == "id" && !value.contains('\0') {
-            self.event_id = Some(value.to_string());
-            if let Some(on_id) = self.options.on_id.as_mut() {
-                on_id(value);
-            }
-        } else if field == "retry"
-            && !value.is_empty()
-            && value.bytes().all(|byte| byte.is_ascii_digit())
-            && let Some(on_retry) = self.options.on_retry.as_mut()
-        {
-            on_retry(pi_js::string_to_number(value));
-        }
-        Ok(())
-    }
-
-    // SSE lines end with CRLF, LF, or a lone CR.
-    fn consume_lines(&mut self, text: &str) -> Result<(), McpTransportError> {
-        let bytes = text.as_bytes();
-        count_bytes_read(bytes.len());
-        let mut start = 0;
-        let mut i = 0;
-        while i < bytes.len() {
-            let char = bytes[i];
-            if char != b'\r' && char != b'\n' {
-                i += 1;
-                continue;
-            }
-            let line = if self.pending_line.is_empty() {
-                self.process_line(&text[start..i])
-            } else {
-                let mut line = std::mem::take(&mut self.pending_line);
-                line.push_str(&text[start..i]);
-                self.process_line(&line)
-            };
-            line?;
-            self.pending_line = String::new();
-            self.pending_line_bytes = 0;
-            if char == b'\r' {
-                if i + 1 < bytes.len() {
-                    if bytes[i + 1] == b'\n' {
-                        i += 1;
-                    }
-                } else {
-                    self.skip_leading_lf = true;
-                }
-            }
-            i += 1;
-            start = i;
-        }
-        let rest = &text[start..];
-        self.pending_line.push_str(rest);
-        self.pending_line_bytes += rest.len();
-        Ok(())
-    }
-
-    fn consume_chunk(&mut self, mut text: &str) -> Result<(), McpTransportError> {
-        // A CRLF split across chunks: the CR already ended the line, so drop the LF.
-        if self.skip_leading_lf && !text.is_empty() {
-            if let Some(rest) = text.strip_prefix('\n') {
-                text = rest;
-            }
-            self.skip_leading_lf = false;
-        }
-        self.consume_lines(text)?;
-        if self.pending_line_bytes > self.max_event_bytes {
-            return Err(self.exceeds());
-        }
-        Ok(())
-    }
-
-    fn finish(&mut self, mut tail: &str) -> Result<(), McpTransportError> {
-        if self.skip_leading_lf
-            && let Some(rest) = tail.strip_prefix('\n')
-        {
-            tail = rest;
-        }
-        self.consume_lines(tail)?;
-        if !self.pending_line.is_empty() {
-            let line = std::mem::take(&mut self.pending_line);
-            self.process_line(&line)?;
-        }
-        self.dispatch();
-        Ok(())
-    }
+        state.unread.fetch_add(text.len(), Ordering::Relaxed);
+        Some((Ok(Bytes::from(text)), state))
+    })
+    .boxed()
 }
 
 /// Reads server-sent events from `stream` until it ends. On an error, `stream` is dropped, which cancels it.
 pub async fn consume_sse_stream(
-    mut stream: ByteStream,
+    stream: ByteStream,
     mut options: ConsumeSseOptions<'_>,
 ) -> Result<(), McpTransportError> {
-    let mut decoder = Utf8Decoder::new();
     let max_event_bytes = options.max_event_bytes.unwrap_or(DEFAULT_MAX_MESSAGE_BYTES);
-    let mut parser = SseParser {
-        options: &mut options,
-        max_event_bytes,
-        pending_line: String::new(),
-        pending_line_bytes: 0,
-        event_name: None,
-        event_id: None,
-        data_lines: Vec::new(),
-        data_bytes: 0,
-        skip_leading_lf: false,
-    };
-    while let Some(chunk) = stream.next().await {
-        let text = decoder.decode(&chunk?);
-        parser.consume_chunk(&text)?;
+    let unread = Arc::new(AtomicUsize::new(0));
+    let mut blocks = SseByteStream::new(decoded_text(stream, unread.clone(), max_event_bytes));
+    while let Some(block) = blocks.next().await {
+        unread.store(0, Ordering::Relaxed);
+        let block = block.map_err(from_sse_error)?;
+        if let (Some(id), Some(on_id)) = (&block.id, options.on_id.as_mut()) {
+            on_id(id);
+        }
+        if let (Some(retry), Some(on_retry)) = (block.retry, options.on_retry.as_mut()) {
+            on_retry(retry as f64);
+        }
+        let Some(data) = block.data else {
+            continue;
+        };
+        if data.len() > max_event_bytes {
+            return Err(event_too_large(max_event_bytes));
+        }
+        (options.on_event)(SseEvent {
+            event: block.event.filter(|name| !name.is_empty()),
+            data,
+            id: block.id.filter(|id| !id.is_empty()),
+        });
     }
-    let tail = decoder.finish();
-    parser.finish(&tail)
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

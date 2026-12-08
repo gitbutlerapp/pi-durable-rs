@@ -76,16 +76,12 @@ impl UuidV7Generator {
             self.last_ordinary_timestamp = effective_timestamp;
         }
 
-        let mut bytes = [0u8; 16];
-        (self.fill_random)(&mut bytes);
+        let mut random = [0u8; 16];
+        (self.fill_random)(&mut random);
         let sequence = match self.sequence {
-            None => {
-                (u64::from(bytes[1]) << 32)
-                    | (u64::from(bytes[2]) << 24)
-                    | (u64::from(bytes[3]) << 16)
-                    | (u64::from(bytes[4]) << 8)
-                    | u64::from(bytes[5])
-            }
+            None => u64::from_be_bytes([
+                0, 0, 0, random[1], random[2], random[3], random[4], random[5],
+            ]),
             Some(sequence) => {
                 if sequence == MAX_SEQUENCE {
                     return Err(UuidV7Error::SequenceExhausted);
@@ -95,26 +91,27 @@ impl UuidV7Generator {
         };
         self.sequence = Some(sequence);
 
-        let timestamp = effective_timestamp as u64;
-        for index in (0..=5).rev() {
-            bytes[index] = ((timestamp >> ((5 - index) * 8)) & 0xff) as u8;
-        }
-        bytes[6] = 0x70 | ((sequence >> 37) & 0x0f) as u8;
-        bytes[7] = ((sequence >> 29) & 0xff) as u8;
-        bytes[8] = 0x80 | ((sequence >> 23) & 0x3f) as u8;
-        bytes[9] = ((sequence >> 15) & 0xff) as u8;
-        bytes[10] = ((sequence >> 7) & 0xff) as u8;
-        bytes[11] = (((sequence & 0x7f) << 1) as u8) | (bytes[11] & 0x01);
-
-        let hex: Vec<String> = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        Ok(format!(
-            "{}-{}-{}-{}-{}",
-            hex[0..4].concat(),
-            hex[4..6].concat(),
-            hex[6..8].concat(),
-            hex[8..10].concat(),
-            hex[10..].concat()
-        ))
+        // The 41-bit sequence fills the bits after the timestamp, the version and the variant, from its high 4, 8, 6,
+        // 8, 8 and 7 bits, and the bits after it are random. The builder writes the version and variant over the
+        // high bits of the first and third byte.
+        let counter_random_bytes = [
+            (sequence >> 37) as u8,
+            (sequence >> 29) as u8,
+            (sequence >> 23) as u8,
+            (sequence >> 15) as u8,
+            (sequence >> 7) as u8,
+            ((sequence & 0x7f) << 1) as u8 | (random[11] & 0x01),
+            random[12],
+            random[13],
+            random[14],
+            random[15],
+        ];
+        let uuid = uuid::Builder::from_unix_timestamp_millis(
+            effective_timestamp as u64,
+            &counter_random_bytes,
+        )
+        .into_uuid();
+        Ok(uuid.to_string())
     }
 }
 

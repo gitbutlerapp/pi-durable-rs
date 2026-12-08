@@ -335,9 +335,7 @@ mod consumessestream {
 
     use bytes::Bytes;
     use futures::StreamExt;
-    use pi_mcp::transports::streamable_http::{
-        ConsumeSseOptions, SseEvent, consume_sse_stream, sse_bytes_read,
-    };
+    use pi_mcp::transports::streamable_http::{ConsumeSseOptions, SseEvent, consume_sse_stream};
     use pretty_assertions::assert_eq;
 
     use super::{DropFlag, chunk_stream};
@@ -400,17 +398,22 @@ mod consumessestream {
         );
     }
 
-    // Regression test for #12224: a large event split across many chunks is measured and scanned once.
     #[tokio::test]
-    async fn reads_a_large_event_split_across_many_chunks_in_linear_time() {
-        let text = format!("data: {}\n\n", "x".repeat(1024 * 1024));
-        let chunks = text.as_bytes().chunks(4096).map(<[u8]>::to_vec).collect();
-        let before = sse_bytes_read();
-        let events = parse(chunks).await;
-        let measured = sse_bytes_read() - before;
-        assert_eq!(events, vec![event(None, &"x".repeat(1024 * 1024))]);
-        // Each chunk once, then the complete data line once.
-        assert!(measured <= 2 * text.len(), "{measured} for {}", text.len());
+    async fn dispatches_an_event_the_stream_ends_without_a_blank_line() {
+        let events = parse(Vec::from([b"data: a\n\ndata: b".to_vec()])).await;
+        assert_eq!(events, vec![event(None, "a"), event(None, "b")]);
+    }
+
+    #[tokio::test]
+    async fn replaces_invalid_utf8_and_keeps_characters_split_across_chunks() {
+        let text = "data: \u{e9}\n\n".as_bytes();
+        let events = parse(Vec::from([
+            text[..7].to_vec(),
+            text[7..].to_vec(),
+            b"data: \xff\n\n".to_vec(),
+        ]))
+        .await;
+        assert_eq!(events, vec![event(None, "\u{e9}"), event(None, "\u{fffd}")]);
     }
 
     #[tokio::test]

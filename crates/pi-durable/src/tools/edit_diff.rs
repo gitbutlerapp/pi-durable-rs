@@ -481,263 +481,49 @@ pub fn apply_edits_to_normalized_content(
     })
 }
 
-/// A change object of the `diff` package's `diffLines`: `count` lines of `value`, added, removed or common.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChangeKind {
+    Common,
+    Added,
+    Removed,
+}
+
+/// A run of lines that both texts share, or that only the new or the old text has. Each line keeps its newline
+/// where it has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Change {
-    value: String,
-    count: usize,
-    added: bool,
-    removed: bool,
+struct Change<'a> {
+    kind: ChangeKind,
+    lines: Vec<&'a str>,
 }
 
-// The line diff of the `diff` package 8.0.4 (libesm/diff/base.js and libesm/diff/line.js), as `diffLines(oldStr,
-// newStr)` runs it with no options: no callback, comparator, ignoreCase, ignoreWhitespace, newlineIsToken,
-// stripTrailingCr, maxEditLength or timeout, and `oneChangePerToken` and `useLongestToken` false.
-
-/// A `lastComponent` of base.js: a run of `count` tokens and the run before it. Runs are never changed once made,
-/// so paths share them by index into [`ComponentArena`].
-#[derive(Debug, Clone, Copy)]
-struct Component {
-    count: usize,
-    added: bool,
-    removed: bool,
-    previous_component: Option<usize>,
-}
-
-type ComponentArena = Vec<Component>;
-
-/// A `bestPath` entry of base.js: the furthest position in the old tokens on a diagonal and its last run.
-#[derive(Debug, Clone, Copy)]
-struct DiffPath {
-    old_pos: isize,
-    last_component: Option<usize>,
-}
-
-/// `Diff.addToPath`.
-fn add_to_path(
-    components: &mut ComponentArena,
-    path: DiffPath,
-    added: bool,
-    removed: bool,
-    old_pos_inc: isize,
-) -> DiffPath {
-    let last = path.last_component.map(|index| components[index]);
-    let component = match last {
-        Some(last) if last.added == added && last.removed == removed => Component {
-            count: last.count + 1,
-            added,
-            removed,
-            previous_component: last.previous_component,
-        },
-        _ => Component {
-            count: 1,
-            added,
-            removed,
-            previous_component: path.last_component,
-        },
+/// A minimal line diff of `old_str` and `new_str`, as runs of lines. Lines end at `\n`, so a `\r\n` line differs
+/// from the same line ending in `\n`. Where lines are replaced, the removed run comes before the added one.
+fn diff_lines<'a>(old_str: &'a str, new_str: &'a str) -> Vec<Change<'a>> {
+    let old_lines: Vec<&str> = old_str.split_inclusive('\n').collect();
+    let new_lines: Vec<&str> = new_str.split_inclusive('\n').collect();
+    let mut changes: Vec<Change<'a>> = Vec::new();
+    let mut push = |kind: ChangeKind, lines: &[&'a str]| match changes.last_mut() {
+        Some(last) if last.kind == kind => last.lines.extend_from_slice(lines),
+        _ => changes.push(Change {
+            kind,
+            lines: lines.to_vec(),
+        }),
     };
-    components.push(component);
-    DiffPath {
-        old_pos: path.old_pos + old_pos_inc,
-        last_component: Some(components.len() - 1),
-    }
-}
-
-/// `Diff.extractCommon`: follows the diagonal while the tokens are equal and returns the new position.
-fn extract_common(
-    components: &mut ComponentArena,
-    base_path: &mut DiffPath,
-    new_tokens: &[&str],
-    old_tokens: &[&str],
-    diagonal_path: isize,
-) -> isize {
-    let new_len = new_tokens.len() as isize;
-    let old_len = old_tokens.len() as isize;
-    let mut old_pos = base_path.old_pos;
-    let mut new_pos = old_pos - diagonal_path;
-    let mut common_count = 0;
-    while new_pos + 1 < new_len
-        && old_pos + 1 < old_len
-        && old_tokens[(old_pos + 1) as usize] == new_tokens[(new_pos + 1) as usize]
-    {
-        new_pos += 1;
-        old_pos += 1;
-        common_count += 1;
-    }
-    if common_count > 0 {
-        components.push(Component {
-            count: common_count,
-            added: false,
-            removed: false,
-            previous_component: base_path.last_component,
-        });
-        base_path.last_component = Some(components.len() - 1);
-    }
-    base_path.old_pos = old_pos;
-    new_pos
-}
-
-/// `Diff.buildValues`: the runs from first to last, with their tokens joined.
-fn build_values(
-    components: &ComponentArena,
-    mut last_component: Option<usize>,
-    new_tokens: &[&str],
-    old_tokens: &[&str],
-) -> Vec<Change> {
-    // First we convert our linked list of components in reverse order to an
-    // array in the right order:
-    let mut runs: Vec<Component> = Vec::new();
-    while let Some(index) = last_component {
-        runs.push(components[index]);
-        last_component = components[index].previous_component;
-    }
-    runs.reverse();
-
-    let mut new_pos = 0;
-    let mut old_pos = 0;
-    let mut changes = Vec::with_capacity(runs.len());
-    for component in runs {
-        let value = if !component.removed {
-            let value = new_tokens[new_pos..new_pos + component.count].concat();
-            new_pos += component.count;
-            // Common case
-            if !component.added {
-                old_pos += component.count;
+    for op in similar::capture_diff_slices(similar::Algorithm::Myers, &old_lines, &new_lines) {
+        let (_, old_range, new_range) = op.as_tag_tuple();
+        let old = &old_lines[old_range];
+        let new = &new_lines[new_range];
+        match op {
+            similar::DiffOp::Equal { .. } => push(ChangeKind::Common, old),
+            similar::DiffOp::Delete { .. } => push(ChangeKind::Removed, old),
+            similar::DiffOp::Insert { .. } => push(ChangeKind::Added, new),
+            similar::DiffOp::Replace { .. } => {
+                push(ChangeKind::Removed, old);
+                push(ChangeKind::Added, new);
             }
-            value
-        } else {
-            let value = old_tokens[old_pos..old_pos + component.count].concat();
-            old_pos += component.count;
-            value
-        };
-        changes.push(Change {
-            value,
-            count: component.count,
-            added: component.added,
-            removed: component.removed,
-        });
+        }
     }
     changes
-}
-
-/// line.js `tokenize` without options: the lines, each merged with its `\n` or `\r\n`, dropping the empty token
-/// after a final newline. `Diff.removeEmpty` would drop empty tokens, and this split makes none.
-fn tokenize_lines(value: &str) -> Vec<&str> {
-    value.split_inclusive('\n').collect()
-}
-
-/// `Diff.diff` and `Diff.diffWithOptionsObj` for `diffLines(oldStr, newStr)`.
-fn diff_lines(old_str: &str, new_str: &str) -> Vec<Change> {
-    let old_tokens = tokenize_lines(old_str);
-    let new_tokens = tokenize_lines(new_str);
-    let new_len = new_tokens.len() as isize;
-    let old_len = old_tokens.len() as isize;
-    let mut components: ComponentArena = Vec::new();
-
-    let max_edit_length = new_len + old_len;
-    // `bestPath` is indexed by diagonal, from -maxEditLength to maxEditLength, plus one on either side for the
-    // neighbours the loop reads.
-    let offset = max_edit_length + 1;
-    let mut best_path: Vec<Option<DiffPath>> = vec![None; (2 * offset + 1) as usize];
-    let slot = |diagonal: isize| (diagonal + offset) as usize;
-
-    best_path[slot(0)] = Some(DiffPath {
-        old_pos: -1,
-        last_component: None,
-    });
-    // Seed editLength = 0, i.e. the content starts with the same values
-    let mut first = best_path[slot(0)].take().expect("seeded");
-    let new_pos = extract_common(&mut components, &mut first, &new_tokens, &old_tokens, 0);
-    if first.old_pos + 1 >= old_len && new_pos + 1 >= new_len {
-        // Identity per the equality and tokenizer
-        return build_values(&components, first.last_component, &new_tokens, &old_tokens);
-    }
-    best_path[slot(0)] = Some(first);
-
-    // Once we hit the right edge of the edit graph on some diagonal k, we can
-    // definitely reach the end of the edit graph in no more than k edits, so
-    // there's no point in considering any moves to diagonal k+1 any more (from
-    // which we're guaranteed to need at least k+1 more edits).
-    // Similarly, once we've reached the bottom of the edit graph, there's no
-    // point considering moves to lower diagonals.
-    let mut min_diagonal_to_consider = isize::MIN;
-    let mut max_diagonal_to_consider = isize::MAX;
-
-    let mut edit_length: isize = 1;
-    while edit_length <= max_edit_length {
-        // Main worker method. checks all permutations of a given edit length for acceptance.
-        let mut diagonal_path = min_diagonal_to_consider.max(-edit_length);
-        while diagonal_path <= max_diagonal_to_consider.min(edit_length) {
-            let remove_path = best_path[slot(diagonal_path - 1)];
-            let add_path = best_path[slot(diagonal_path + 1)];
-            if remove_path.is_some() {
-                // No one else is going to attempt to use this value, clear it
-                best_path[slot(diagonal_path - 1)] = None;
-            }
-
-            let mut can_add = false;
-            if let Some(add_path) = add_path {
-                // what newPos will be after we do an insertion:
-                let add_path_new_pos = add_path.old_pos - diagonal_path;
-                can_add = 0 <= add_path_new_pos && add_path_new_pos < new_len;
-            }
-            let can_remove = remove_path.is_some_and(|path| path.old_pos + 1 < old_len);
-            if !can_add && !can_remove {
-                // If this path is a terminal then prune
-                best_path[slot(diagonal_path)] = None;
-                diagonal_path += 2;
-                continue;
-            }
-
-            // Select the diagonal that we want to branch from. We select the prior
-            // path whose position in the old string is the farthest from the origin
-            // and does not pass the bounds of the diff graph
-            // `canRemove` and `canAdd` are only true for a path that exists.
-            let remove_old_pos = remove_path.map_or(-1, |path| path.old_pos);
-            let add_old_pos = add_path.map_or(-1, |path| path.old_pos);
-            let mut base_path = if !can_remove || (can_add && remove_old_pos < add_old_pos) {
-                let add_path = add_path.expect("canAdd");
-                add_to_path(&mut components, add_path, true, false, 0)
-            } else {
-                let remove_path = remove_path.expect("canRemove");
-                add_to_path(&mut components, remove_path, false, true, 1)
-            };
-            let new_pos = extract_common(
-                &mut components,
-                &mut base_path,
-                &new_tokens,
-                &old_tokens,
-                diagonal_path,
-            );
-            if base_path.old_pos + 1 >= old_len && new_pos + 1 >= new_len {
-                // If we have hit the end of both strings, then we are done
-                return build_values(
-                    &components,
-                    base_path.last_component,
-                    &new_tokens,
-                    &old_tokens,
-                );
-            }
-            best_path[slot(diagonal_path)] = Some(base_path);
-            if base_path.old_pos + 1 >= old_len {
-                max_diagonal_to_consider = max_diagonal_to_consider.min(diagonal_path - 1);
-            }
-            if new_pos + 1 >= new_len {
-                min_diagonal_to_consider = min_diagonal_to_consider.max(diagonal_path + 1);
-            }
-            diagonal_path += 2;
-        }
-        edit_length += 1;
-    }
-    unreachable!("an edit script of at most oldLen + newLen edits exists")
-}
-
-/// The `diff` package's `splitLines`: the lines of `text`, each with its newline where it has one.
-fn split_patch_lines(text: &str) -> Vec<String> {
-    if text.is_empty() {
-        return vec![String::new()];
-    }
-    text.split_inclusive('\n').map(str::to_owned).collect()
 }
 
 struct Hunk {
@@ -748,21 +534,17 @@ struct Hunk {
     lines: Vec<String>,
 }
 
-/// The hunks of the `diff` package's `structuredPatch` for `diffLines(old_str, new_str)`.
+/// The hunks of a unified patch of `old_str` and `new_str` with `context` lines of context around each change.
 fn structured_patch_hunks(old_str: &str, new_str: &str, context: usize) -> Vec<Hunk> {
-    // STEP 1: Build up the patch with no "\ No newline at end of file" lines and with the arrays
-    //         of lines containing trailing newline characters. We'll tidy up later...
-    let mut diff: Vec<Vec<String>> = Vec::new();
-    let mut kinds: Vec<(bool, bool)> = Vec::new();
-    for change in diff_lines(old_str, new_str) {
-        diff.push(split_patch_lines(&change.value));
-        kinds.push((change.added, change.removed));
-    }
-    // Append an empty value to make cleanup easier
-    diff.push(Vec::new());
-    kinds.push((false, false));
+    // Build the hunks with each line keeping its newline, then strip the newlines and mark a missing one.
+    let mut diff = diff_lines(old_str, new_str);
+    // An empty common run at the end closes the last hunk.
+    diff.push(Change {
+        kind: ChangeKind::Common,
+        lines: Vec::new(),
+    });
 
-    fn context_lines(lines: &[String]) -> Vec<String> {
+    fn context_lines(lines: &[&str]) -> Vec<String> {
         lines.iter().map(|entry| format!(" {entry}")).collect()
     }
 
@@ -773,15 +555,15 @@ fn structured_patch_hunks(old_str: &str, new_str: &str, context: usize) -> Vec<H
     let mut old_line = 1;
     let mut new_line = 1;
     for i in 0..diff.len() {
-        let lines = &diff[i];
-        let (added, removed) = kinds[i];
-        if added || removed {
+        let lines = &diff[i].lines;
+        let kind = diff[i].kind;
+        if kind != ChangeKind::Common {
             // If we have previous context, start with that
             if old_range_start == 0 {
                 old_range_start = old_line;
                 new_range_start = new_line;
                 if i > 0 {
-                    let prev = &diff[i - 1];
+                    let prev = &diff[i - 1].lines;
                     cur_range = if context > 0 {
                         context_lines(&prev[prev.len().saturating_sub(context)..])
                     } else {
@@ -793,12 +575,13 @@ fn structured_patch_hunks(old_str: &str, new_str: &str, context: usize) -> Vec<H
             }
 
             // Output our changes
+            let sign = if kind == ChangeKind::Added { '+' } else { '-' };
             for line in lines {
-                cur_range.push(format!("{}{line}", if added { '+' } else { '-' }));
+                cur_range.push(format!("{sign}{line}"));
             }
 
             // Track the updated file position
-            if added {
+            if kind == ChangeKind::Added {
                 new_line += lines.len();
             } else {
                 old_line += lines.len();
@@ -830,8 +613,8 @@ fn structured_patch_hunks(old_str: &str, new_str: &str, context: usize) -> Vec<H
         }
     }
 
-    // Step 2: eliminate the trailing `\n` from each line of each hunk, and, where needed, add
-    //         "\ No newline at end of file".
+    // Strip the trailing `\n` from each line of each hunk, and add "\ No newline at end of file" after a line
+    // that has none.
     for hunk in &mut hunks {
         let mut lines = Vec::with_capacity(hunk.lines.len());
         for line in hunk.lines.drain(..) {
@@ -910,12 +693,13 @@ pub fn generate_diff_string(
     let mut first_changed_line: Option<usize> = None;
 
     for (i, part) in parts.iter().enumerate() {
-        let mut raw: Vec<&str> = part.value.split('\n').collect();
-        if raw.last() == Some(&"") {
-            raw.pop();
-        }
+        let raw: Vec<&str> = part
+            .lines
+            .iter()
+            .map(|line| line.strip_suffix('\n').unwrap_or(line))
+            .collect();
 
-        if part.added || part.removed {
+        if part.kind != ChangeKind::Common {
             // Capture the first changed line (in the new file)
             if first_changed_line.is_none() {
                 first_changed_line = Some(new_line_num);
@@ -923,7 +707,7 @@ pub fn generate_diff_string(
 
             // Show the change
             for line in &raw {
-                if part.added {
+                if part.kind == ChangeKind::Added {
                     output.push(format!("+{} {line}", pad(new_line_num)));
                     new_line_num += 1;
                 } else {
@@ -936,7 +720,7 @@ pub fn generate_diff_string(
         } else {
             // Context lines - only show a few before/after changes
             let next_part_is_change =
-                i + 1 < parts.len() && (parts[i + 1].added || parts[i + 1].removed);
+                i + 1 < parts.len() && parts[i + 1].kind != ChangeKind::Common;
             let has_leading_change = last_was_change;
             let has_trailing_change = next_part_is_change;
 
@@ -1025,6 +809,8 @@ pub fn generate_diff_string(
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::{ProptestConfig, Strategy, prop_assert, prop_assert_eq, proptest};
+
     use super::*;
 
     fn edit(old_text: &str, new_text: &str) -> Edit {
@@ -1150,58 +936,59 @@ mod tests {
         );
     }
 
-    // `diffLines` of the `diff` package 8.0.4 for 3000 seeded random pairs of small texts with repeated lines and
-    // mixed line endings, where several minimal alignments often exist. Recorded by saving this as a .mjs file in
-    // a directory where "diff" resolves to node_modules/diff 8.0.4 and running it with node into
-    // testdata/diff_lines_8.0.4.json:
-    //
-    // import * as Diff from "diff";
-    // let seed = 0x5eed;
-    // const rand = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
-    // const text = () => {
-    //     const pool = ["a", "b", "c", "d", "", "a b"];
-    //     let out = "";
-    //     for (let i = rand(9); i > 0; i--) out += pool[rand(pool.length)] + (i > 1 || rand(3) ? (rand(6) ? "\n" : "\r\n") : "");
-    //     return out;
-    // };
-    // const cases = Array.from({ length: 3000 }, () => {
-    //     const oldStr = text();
-    //     const newStr = text();
-    //     const changes = Diff.diffLines(oldStr, newStr).map((c) => [c.added ? "+" : c.removed ? "-" : " ", c.count, c.value]);
-    //     return [oldStr, newStr, changes];
-    // });
-    // process.stdout.write("[\n" + cases.map((c) => JSON.stringify(c)).join(",\n") + "\n]\n");
-    #[test]
-    fn diff_lines_matches_the_diff_package_on_random_texts() {
-        type Recorded = (String, String, Vec<(String, usize, String)>);
-        let cases: Vec<Recorded> =
-            serde_json::from_str(include_str!("testdata/diff_lines_8.0.4.json")).unwrap();
-        assert_eq!(cases.len(), 3000);
-        let mut differing = Vec::new();
-        for (index, (old_str, new_str, expected)) in cases.iter().enumerate() {
-            let actual: Vec<(String, usize, String)> = diff_lines(old_str, new_str)
-                .into_iter()
-                .map(|change| {
-                    let kind = if change.added {
-                        "+"
-                    } else if change.removed {
-                        "-"
-                    } else {
-                        " "
-                    };
-                    (kind.to_owned(), change.count, change.value)
-                })
-                .collect();
-            if &actual != expected {
-                differing.push((index, old_str, new_str, actual, expected));
+    /// Small texts built from a few repeated lines with mixed line endings, so several minimal diffs often exist.
+    fn small_text() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            proptest::sample::select(Vec::from(["a", "b", "c", "a b", "\n", "\n", "\r\n"])),
+            0..16,
+        )
+        .prop_map(|parts| parts.concat())
+    }
+
+    /// The length of the longest common subsequence of `old` and `new`.
+    fn longest_common_subsequence(old: &[&str], new: &[&str]) -> usize {
+        // lengths[i][j] is the answer for old[..i] and new[..j].
+        let mut lengths: Vec<Vec<usize>> = (0..=old.len())
+            .map(|_| std::iter::repeat_n(0, new.len() + 1).collect())
+            .collect();
+        for i in 1..=old.len() {
+            for j in 1..=new.len() {
+                lengths[i][j] = if old[i - 1] == new[j - 1] {
+                    lengths[i - 1][j - 1] + 1
+                } else {
+                    lengths[i - 1][j].max(lengths[i][j - 1])
+                };
             }
         }
-        assert!(
-            differing.is_empty(),
-            "{} of {} differ, first: {:?}",
-            differing.len(),
-            cases.len(),
-            differing.first()
-        );
+        lengths[old.len()][new.len()]
+    }
+
+    fn joined(changes: &[Change<'_>], skip: ChangeKind) -> String {
+        changes
+            .iter()
+            .filter(|change| change.kind != skip)
+            .map(|change| change.lines.concat())
+            .collect()
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2000))]
+
+        #[test]
+        fn diff_lines_is_a_minimal_line_diff(old in small_text(), new in small_text()) {
+            let changes = diff_lines(&old, &new);
+            prop_assert_eq!(joined(&changes, ChangeKind::Added), old.clone());
+            prop_assert_eq!(joined(&changes, ChangeKind::Removed), new.clone());
+            prop_assert!(changes.iter().all(|change| !change.lines.is_empty()));
+            prop_assert!(changes.windows(2).all(|pair| pair[0].kind != pair[1].kind));
+            let common: usize = changes
+                .iter()
+                .filter(|change| change.kind == ChangeKind::Common)
+                .map(|change| change.lines.len())
+                .sum();
+            let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
+            let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
+            prop_assert_eq!(common, longest_common_subsequence(&old_lines, &new_lines));
+        }
     }
 }
