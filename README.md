@@ -1,4 +1,4 @@
-Experimental port of pi-durable to Rust
+🚧 Experimental port of pi-durable to Rust. Entirely maintained by agents 🚧
 
 ---
 
