@@ -1,24 +1,16 @@
-//! End-to-end scenarios against TypeScript's recorded runs (RUNBOOK.md, "Score"; fixtures/scenarios/README.md).
+//! End-to-end scenarios checked against recorded runs of the TypeScript pi-durable, so the Rust crate reads and writes
+//! the same data. `fixtures/README.md` describes the files.
 //!
-//! Every scenario in `fixtures/scenarios/` gets five checks:
+//! Every scenario in `tests/scenarios/fixtures/` gets five checks, and every check must pass:
 //! - `fixture`: the scenario and its expected files parse, and each expected file is already in normal form.
 //! - `provider` (`stage_provider.rs`): the Rust faux provider streams the recorded events for each recorded request.
 //! - `storage` (`stage_storage.rs`): Rust storage applies the recorded commits to a fresh file and its dump equals
 //!   `dump.json`.
 //! - `harness` (`stage_harness.rs`): Rust runs the whole scenario; its requests, commits, events and dump equal.
-//! - `harness-mt`: the `harness` check with the runner on a multi-threaded runtime (`stage_harness::Mode`). It is
-//!   gated with its scenario's `harness` check: required when `harness` is, and protected when `harness` is, so a
-//!   scenario that matches on one thread must match from several. `scripts/score.py` counts only `provider`, `storage`
-//!   and `harness`, so the score and `protected.txt` stay as they were.
+//! - `harness-mt`: the `harness` check with the runner on a multi-threaded runtime (`stage_harness::Mode`).
 //!
-//! A check that can't run yet or differs is reported and doesn't fail the target. Two things fail it: a check listed
-//! in `fixtures/scenarios/protected.txt` that is not ok, and, when `PI_SCENARIOS_REQUIRE` names check kinds
-//! (comma-separated, or `all`), a check of those kinds that is not ok. A `protected.txt` entry that names no
-//! scenario's check and a `PI_SCENARIOS_REQUIRE` name that is no check kind fail it too, so a renamed scenario or a
-//! misspelled kind can't drop a check from the gate.
-//!
-//! The output is libtest's, so `scripts/score.py` and `scripts/check-task.py` read it like any test target. A plain
-//! argument filters scenarios by substring, `--list` lists the checks, other flags are ignored.
+//! The output is libtest's. A plain argument filters scenarios by substring, `--list` lists the checks, other flags
+//! are ignored.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -43,11 +35,11 @@ const FLAGS_WITH_VALUE: [&str; 6] = [
     "-Z",
 ];
 
-/// One scenario: its file and TypeScript's recorded run, parsed.
+/// One scenario: its file and its recorded run, parsed.
 pub struct Scenario {
     pub name: String,
     pub dir: PathBuf,
-    /// `fixtures/scenarios/<name>.json`.
+    /// `crates/pi-durable/tests/scenarios/fixtures/<name>.json`.
     pub spec: Value,
     /// `expected/<name>/requests.jsonl`, one value per line.
     pub requests: Vec<Value>,
@@ -64,22 +56,16 @@ pub struct Scenario {
 /// What one check found.
 pub enum Outcome {
     Ok,
-    /// The check can't run yet: what is missing, such as the task that fills it in.
-    NotYet(String),
-    /// Rust ran and its result differs from TypeScript's: the first difference.
+    /// The scenario uses something the runner doesn't support: what it is.
+    Unsupported(String),
+    /// Rust ran and its result differs from the recorded run: the first difference.
     Differs(String),
     /// The check itself is broken, such as an expected file that does not parse.
     Failed(String),
 }
 
-impl Outcome {
-    fn is_ok(&self) -> bool {
-        matches!(self, Outcome::Ok)
-    }
-}
-
 fn scenarios_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/scenarios")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/scenarios/fixtures")
 }
 
 /// Every `<name>.json` in the scenarios directory, by name.
@@ -127,7 +113,7 @@ fn parse_lines(text: &str, what: &str) -> Result<Vec<Value>, String> {
         .collect()
 }
 
-/// Loads `<dir>/<name>.json` and TypeScript's run of it from `<dir>/expected/<name>/`.
+/// Loads `<dir>/<name>.json` and its recorded run from `<dir>/expected/<name>/`.
 pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
     let spec = parse(
         &read(&dir.join(format!("{name}.json")))?,
@@ -159,8 +145,8 @@ pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
     })
 }
 
-/// Sorts what has no order of its own, as `normalizeDump` in the TypeScript runner does: tables by name, and schema
-/// rows and table rows by the bytes of their JSON text.
+/// Sorts what has no order of its own: tables by name, and schema rows and table rows by the bytes of their JSON
+/// text.
 pub fn normalize_dump(dump: &Value) -> Value {
     fn sorted(rows: &Value) -> Value {
         let mut rows: Vec<Value> = rows.as_array().cloned().unwrap_or_default();
@@ -260,14 +246,6 @@ fn fixture_problem(scenario: &Scenario) -> Option<String> {
     None
 }
 
-/// The check whose requirement and protection also hold for `kind`: `harness` for `harness-mt`, else `kind` itself.
-fn gated_as(kind: &'static str) -> &'static str {
-    match kind {
-        "harness-mt" => "harness",
-        kind => kind,
-    }
-}
-
 fn run_check(kind: &str, scenario: &Scenario) -> Outcome {
     match kind {
         "fixture" => check_fixture(scenario),
@@ -302,51 +280,6 @@ fn parse_args() -> Args {
     args
 }
 
-/// `PI_SCENARIOS_REQUIRE`: the check kinds that must be ok, and a problem for each name in it that is no check kind.
-fn required_kinds() -> (BTreeSet<&'static str>, Vec<String>) {
-    let value = std::env::var("PI_SCENARIOS_REQUIRE").unwrap_or_default();
-    let mut kinds = BTreeSet::new();
-    let mut problems = Vec::new();
-    for name in value
-        .split(',')
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-    {
-        if name == "all" {
-            kinds.extend(CHECKS);
-        } else if let Some(kind) = CHECKS.iter().find(|kind| **kind == name) {
-            kinds.insert(*kind);
-        } else {
-            problems.push(format!(
-                "PI_SCENARIOS_REQUIRE: {name:?} is not a check kind (all, {})",
-                CHECKS.join(", ")
-            ));
-        }
-    }
-    (kinds, problems)
-}
-
-fn protected_checks(dir: &Path) -> BTreeSet<String> {
-    std::fs::read_to_string(dir.join("protected.txt"))
-        .unwrap_or_default()
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
-}
-
-/// A problem for each protected check that names no scenario in the directory or no check kind, filters or not.
-fn unknown_protected(protected: &BTreeSet<String>, scenarios: &[String]) -> Vec<String> {
-    protected
-        .iter()
-        .filter(|id| {
-            !id.split_once("::").is_some_and(|(name, kind)| {
-                scenarios.iter().any(|scenario| scenario == name) && CHECKS.contains(&kind)
-            })
-        })
-        .map(|id| format!("protected.txt: {id} names no scenario check"))
-        .collect()
-}
-
 fn main() -> ExitCode {
     let args = parse_args();
     let dir = scenarios_dir();
@@ -372,11 +305,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let (required, mut failures) = required_kinds();
-    let protected = protected_checks(&dir);
-    failures.extend(unknown_protected(&protected, &all));
-    // Problems of the gate itself fail the target without a test line of their own, so the scores count only checks.
-    let (mut passed, mut failed, mut ignored) = (0, failures.len(), 0);
+    let mut failures = Vec::new();
+    let (mut passed, mut failed) = (0, 0);
     println!("\nrunning {} tests", names.len() * CHECKS.len());
     for name in names {
         let loaded = load(&dir, name);
@@ -386,44 +316,22 @@ fn main() -> ExitCode {
                 Ok(scenario) => run_check(kind, scenario),
                 Err(problem) => Outcome::Failed(problem.clone()),
             };
-            let gate = format!("{name}::{}", gated_as(kind));
-            let must = required.contains(kind)
-                || required.contains(gated_as(kind))
-                || protected.contains(&id)
-                || protected.contains(&gate);
-            let fails = match &outcome {
-                Outcome::Ok => false,
-                Outcome::NotYet(_) | Outcome::Differs(_) => must,
-                Outcome::Failed(_) => true,
+            let problem = match &outcome {
+                Outcome::Ok => None,
+                Outcome::Unsupported(what) => Some(format!("unsupported: {what}")),
+                Outcome::Differs(what) => Some(format!("differs: {what}")),
+                Outcome::Failed(what) => Some(what.clone()),
             };
-            let line = match &outcome {
-                Outcome::Ok => "ok".to_owned(),
-                Outcome::NotYet(what) => format!("ignored, not yet: {}", what.replace('\n', " ")),
-                Outcome::Differs(what) => format!("ignored, differs: {}", what.replace('\n', " ")),
-                Outcome::Failed(what) => {
-                    failures.push(format!("{id}: {what}"));
-                    "FAILED".to_owned()
+            match problem {
+                None => {
+                    passed += 1;
+                    println!("test {id} ... ok");
                 }
-            };
-            if fails && !matches!(outcome, Outcome::Failed(_)) {
-                let why = if protected.contains(&id) {
-                    "protected"
-                } else if protected.contains(&gate) {
-                    "protected with its harness check"
-                } else {
-                    "required by PI_SCENARIOS_REQUIRE"
-                };
-                failures.push(format!("{id}: {why}, but {line}"));
-                println!("test {id} ... FAILED");
-            } else {
-                println!("test {id} ... {line}");
-            }
-            if outcome.is_ok() {
-                passed += 1;
-            } else if fails {
-                failed += 1;
-            } else {
-                ignored += 1;
+                Some(problem) => {
+                    failed += 1;
+                    failures.push(format!("{id}: {problem}"));
+                    println!("test {id} ... FAILED");
+                }
             }
         }
     }
@@ -435,7 +343,7 @@ fn main() -> ExitCode {
     }
     let status = if failed == 0 { "ok" } else { "FAILED" };
     println!(
-        "\ntest result: {status}. {passed} passed; {failed} failed; {ignored} ignored; 0 measured; {filtered_out} filtered out\n"
+        "\ntest result: {status}. {passed} passed; {failed} failed; 0 ignored; 0 measured; {filtered_out} filtered out\n"
     );
     if failed == 0 {
         ExitCode::SUCCESS

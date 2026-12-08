@@ -1,12 +1,7 @@
-//! Port of packages/ai/src/api/constrained-sampling.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Schemas are `serde_json::Value`s. A key is "defined" when it is present: JSON has no `undefined`.
-//! - Upstream throws an `UnsupportedStrictJsonSchemaError` from `makeStrictJsonSchema` and plain `Error`s from the
-//!   rest. In Rust these are [`UnsupportedStrictJsonSchemaError`] and [`ConstrainedSamplingError`], with the same
-//!   messages. `resolveJsonSchemaStrictSampling` rethrows any other error; only a keyword check could throw one
-//!   upstream, and a Rust check returns a bool.
-//! - `ReadonlyMap<string, string>` is an `IndexMap`, which keeps insertion order as a JavaScript `Map` does.
+//! - Schemas are `serde_json::Value`s. A key is defined when it is present.
+//! - [`make_strict_json_schema`] fails with an [`UnsupportedStrictJsonSchemaError`], and the rest of the module with a
+//!   [`ConstrainedSamplingError`].
+//! - [`create_grammar_tool_input_properties`] returns an `IndexMap`, which keeps insertion order.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -22,7 +17,7 @@ use crate::types::{
 #[error("{0}")]
 pub struct UnsupportedStrictJsonSchemaError(pub String);
 
-/// The plain `Error`s this module throws.
+/// The other errors of this module.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ConstrainedSamplingError(pub String);
@@ -284,14 +279,14 @@ pub fn get_grammar_tool_input(
     }
 }
 
-/// `JSON.stringify(text).slice(1, -1)`: the escaped text without its quotes.
+/// The text escaped as a JSON string, without its quotes.
 fn json_string_body(text: &str) -> String {
     let quoted = pi_js::stringify(&Value::String(text.to_owned()));
     quoted[1..quoted.len() - 1].to_owned()
 }
 
-/// Append `inputDelta` to a streaming grammar tool input and return the matching piece of its JSON arguments text, or
-/// `undefined` for an empty delta. Costs time linear in the delta, never in the input so far.
+/// Append `input_delta` to a streaming grammar tool input and return the matching piece of its JSON arguments text, or
+/// `None` for an empty delta. Costs time linear in the delta, never in the input so far.
 pub fn append_grammar_tool_input_json_delta(
     buffer: &mut GrammarToolInputJsonBuffer,
     input_property: &str,
@@ -311,9 +306,9 @@ pub fn append_grammar_tool_input_json_delta(
     ))
 }
 
-/// Close a streaming grammar tool input and return the rest of its JSON arguments text. `finalInput` is the complete
+/// Close a streaming grammar tool input and return the rest of its JSON arguments text. `final_input` is the complete
 /// input when the provider sends one; it must continue the input streamed so far. Closing again with the same input
-/// returns `undefined`.
+/// returns `None`.
 pub fn close_grammar_tool_input_json(
     buffer: &mut GrammarToolInputJsonBuffer,
     input_property: &str,
@@ -408,7 +403,7 @@ fn infer_grammar_input_property(tool: &Tool) -> Result<String, String> {
     Ok(input_property)
 }
 
-/// Decide whether a JSON-schema tool is sent in strict mode. `isUnsupportedKeyword` lets a provider
+/// Decide whether a JSON-schema tool is sent in strict mode. `is_unsupported_keyword` lets a provider
 /// reject extra keywords its strict mode does not accept, so "prefer" tools fall back to non-strict.
 pub fn resolve_json_schema_strict_sampling(
     tool: &Tool,
@@ -567,8 +562,6 @@ mod tests {
         );
     }
 
-    // The schemas of upstream's "falls back or rejects schemas that cannot be safely converted", whose
-    // convertResponsesTools assertions wait for task ai-responses-shared.
     #[test]
     fn falls_back_or_rejects_schemas_that_cannot_be_safely_converted() {
         let cases = [

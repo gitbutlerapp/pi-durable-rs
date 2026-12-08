@@ -1,12 +1,9 @@
-//! Port of packages/mcp/src/auth-provider.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `McpFetch` has the shape of pi-ai's `FetchFunction`: it sends a `reqwest::Request` and resolves to its
 //!   `reqwest::Response`. The request carries no signal; callers race the fetch against their signal and drop the
 //!   response to cancel its body.
-//! - `AuthProvider` is a struct of callbacks, as upstream's object literal with an optional `onUnauthorized`.
+//! - `AuthProvider` is a struct of callbacks, with an optional `onUnauthorized`.
 //! - `UnauthorizedContext` owns the response: the provider may read it, and dropping it discards it, which the
-//!   transport does after `onUnauthorized` upstream.
+//!   transport does after `onUnauthorized`.
 
 use std::error::Error;
 use std::sync::Arc;

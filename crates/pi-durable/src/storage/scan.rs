@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/storage/scan.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The requested order is a typed [`ScanOrder`], so upstream's `Invalid scan order` check of a value that is
-//!   neither `ascending` nor `descending` happens where the query is decoded; it cannot reach `scan_start`.
-//! - `after` is an `i64`: a cursor is JSON that callers only round-trip, and upstream accepts any safe integer in it,
-//!   negative ones included.
-
 use chord::json::JsonValue;
 
 use crate::errors::StorageRequestError;

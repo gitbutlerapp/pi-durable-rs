@@ -1,6 +1,5 @@
-//! Port of yaml 2.9.0 dist/doc/directives.js, the parts parsing uses.
-//!
-//! Not ported: `clone`, `tagString`, `toString`: only stringifying documents uses them.
+//! The parts of directives that parsing uses. `clone`, `tagString` and `toString` are left out: only stringifying
+//! documents uses them.
 
 use indexmap::IndexMap;
 

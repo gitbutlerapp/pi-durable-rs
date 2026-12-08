@@ -1,15 +1,10 @@
-//! Port of packages/ai/src/api/system-one-shared.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `SystemOneTransport` is a struct of function pointers, as upstream's is an object of functions. `url` and
-//!   `output` return a `Result` where upstream's throw.
-//! - The wire request is JSON: [`SystemOneWireRequest`] serializes as upstream's object, with `state`, `questions`,
-//!   and `assets` or `images` when set.
-//! - `model.compat` is a JSON object (types.rs): `imageInput` and `sendImageOptInHeader` are read from it as
-//!   upstream reads them, `null` and a missing key falling back to the detected value. An `imageInput` of another
-//!   string takes the `assets` branch, as upstream's `addImages` does.
-//! - An image block read without `data` (types.rs) is written as `undefined` in a data URL, as upstream's template
-//!   writes it, and leaves `data_base64` out of its asset, as `JSON.stringify` drops `undefined`.
+//! - `SystemOneTransport` is a struct of function pointers. `url` and `output` return a `Result`.
+//! - The wire request is JSON: [`SystemOneWireRequest`] serializes with `state`, `questions`, and `assets` or
+//!   `images` when set.
+//! - `model.compat` is a JSON object (types.rs): `imageInput` and `sendImageOptInHeader` are read from it, `null` and
+//!   a missing key falling back to the detected value. An `imageInput` of another string takes the `assets` branch.
+//! - An image block read without `data` (types.rs) is written as `undefined` in a data URL, as the TypeScript pi-ai
+//!   writes it, and leaves `data_base64` out of its asset.
 
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -314,7 +309,7 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// `model.compat?.[key]`, `None` for `undefined` and `null` (what `??` replaces).
+/// The value of `key` in `model.compat`, `None` when it is missing or `null`.
 fn compat_value<'a>(model: &'a ClassifierModel, key: &str) -> Option<&'a Value> {
     model
         .compat

@@ -1,5 +1,3 @@
-//! Port of packages/mcp/src/result-schema.ts at upstream 0b251093e.
-//!
 //! The output schema of an MCP tool for programs that call it: the whole `CallToolResult`, with the tool's own output
 //! schema as `structuredContent`.
 

@@ -1,13 +1,11 @@
-//! Port of packages/codemode/src/runtime/host.ts at upstream 0b251093e.
-//!
-//! Upstream runs `quickjs-wasi`'s `quickjs.wasm` through that package's JavaScript glue (`dist/index.js` and
+//! The TypeScript pi runs `quickjs-wasi`'s `quickjs.wasm` through that package's JavaScript glue (`dist/index.js` and
 //! `dist/wasi-shim.js`, 3.6.2) on a Node worker thread. This file is the Rust replacement of that glue: the same wasm
 //! (`crate::wasm`) under wasmtime, with the part of the glue's API that codemode uses, under the glue's names in Rust
 //! casing (`QuickJS::create`, `evalCode` is `eval_code`, `JSValueHandle`, `JSException`). It implements all 6 host
 //! imports (`env.host_*`) and all 6 WASI imports the module has, so the engine, and the VM fingerprint, is the same as
-//! TypeScript's. `runtime::worker` is the thread one execution runs on.
+//! the TypeScript pi's. `runtime::worker` is the thread one execution runs on.
 //!
-//! Deviations from the glue:
+//! Where it differs from the glue:
 //! - Handles take the VM as an argument (`handle.to_string(vm)`), since a Rust handle cannot hold a reference to a
 //!   store that host callbacks also borrow. Inside a host callback the VM is the `Vm` the callback receives.
 //! - Strings are Rust strings: a lone surrogate read out of the VM becomes U+FFFD (the glue keeps it as a lone UTF-16
@@ -15,16 +13,15 @@
 //! - A wasm trap (stack overflow in wasm, `unreachable`, a stopped run) is `QuickJSError::Trap`, with the error name
 //!   and message V8 gives the same trap (`RangeError: Maximum call stack size exceeded`). The VM refuses every later
 //!   call, as a JavaScript host would have no instance left to call.
-//! - `QuickJSOptions::terminate` is new: a `runtime::worker::Interrupt` whose `set` stops wasm at the next epoch tick,
-//!   which is what `worker.terminate()` does to a Node worker that spins in wasm.
+//! - `QuickJSOptions::terminate` is a `runtime::worker::Interrupt` whose `set` stops wasm at the next epoch tick, which
+//!   is what `worker.terminate()` does to a Node worker that spins in wasm.
 //!
-//! `default_worker_url`, `worker_launcher` and `CodemodeSandbox`, the code of host.ts itself, are at the end of the
-//! file. A worker is a thread from `runtime::worker`; the worker's `exit` event is the thread's end, `error` its panic,
-//! and `workerUrl` is the function the thread runs (`CodemodeWorkerUrl`). Its exit code is 0 when that function
-//! returns and 1 when it panics, as Node's is 1 after an uncaught exception.
-//! Not ported from the glue: snapshots, extensions, the module loader (the module hooks keep the glue's behaviour
-//! without one), bytecode, promises, symbols, BigInt, array buffers, property enumeration and `dump`, none of which
-//! codemode uses.
+//! `default_worker_url`, `worker_launcher` and `CodemodeSandbox` are at the end of the file. A worker is a thread from
+//! `runtime::worker`; the worker's `exit` event is the thread's end, `error` its panic, and `workerUrl` is the function
+//! the thread runs (`CodemodeWorkerUrl`). Its exit code is 0 when that function returns and 1 when it panics, as Node's
+//! is 1 after an uncaught exception. Left out of the glue: snapshots, extensions, the module loader (the module hooks
+//! keep the glue's behaviour without one), bytecode, promises, symbols, BigInt, array buffers, property enumeration and
+//! `dump`, none of which codemode uses.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -1730,7 +1727,7 @@ impl JSValueHandle {
     }
 }
 
-// ---- host.ts: workerLauncher and CodemodeSandbox ----
+// ---- workerLauncher and CodemodeSandbox ----
 
 /// `defaultWorkerUrl()`: this crate's own worker (runtime/worker.rs), which starts a VM (runtime/vm.rs) with the
 /// worker's data and hands it the host's messages.
@@ -1862,8 +1859,7 @@ fn worker_launcher(options: CodemodeSandboxOptions) -> VmLauncher {
                 }
             };
             let exited = worker.exited();
-            // `onWorkerStarted`'s promise resolves after the release, as upstream registers `releaseWorker` on the
-            // `exit` event before it.
+            // `onWorkerStarted`'s promise resolves after the release.
             let (reported_exit, started_exited) = tokio::sync::oneshot::channel::<()>();
             tokio::spawn(async move {
                 let exit = exited.await;
@@ -2265,9 +2261,8 @@ mod tests {
         });
     }
 
-    /// The deterministic WASI of upstream's runtime/vm.ts (`deterministicWasi`), which runtime/vm.rs ports: the clock
-    /// reads a seed-derived value while the context is created, then virtual time; randomness is mulberry32 over the
-    /// seed.
+    /// The deterministic WASI of runtime/vm.rs: the clock reads a seed-derived value while the context is created, then
+    /// virtual time; randomness is mulberry32 over the seed.
     struct DeterministicWasi {
         clock: Rc<RefCell<VirtualClock>>,
         state: u32,
@@ -2378,7 +2373,7 @@ mod tests {
     fn deterministic_date_and_math_random() {
         run_on_execution_thread(|| {
             let (first, second) = deterministic_run(42, 1_700_000_000_000.0, 1_700_000_001_500.0);
-            // Recorded from quickjs-wasi 3.6.2 on Node with the same WASI functions (runtime/vm.ts).
+            // Recorded from quickjs-wasi 3.6.2 on Node with the same WASI functions.
             assert_eq!(first, DETERMINISTIC_SEED_42_FIRST);
             assert_eq!(second, DETERMINISTIC_SEED_42_SECOND);
             // The same seed reproduces the run; another seed draws other numbers at the same times.

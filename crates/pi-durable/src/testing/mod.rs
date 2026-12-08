@@ -1,10 +1,3 @@
-//! Port of packages/durable/src/testing/index.ts at upstream 0b251093e.
-//!
-//! Not ported: the `storage-benchmark.ts` exports (`STORAGE_MEMORY_SCALES`, `STORAGE_READ_BENCHMARKS`,
-//! `STORAGE_WRITE_BENCHMARKS`, `StorageBenchmarkDataset`, `StorageBenchmarkScale`, `StorageReadBenchmark`,
-//! `StorageWriteBenchmark`, `seedStorageBenchmark`, `seedStorageWriteBenchmark`, `storageBenchmarkPrimaryRecordCount`,
-//! `TIMING_SCALE`): the benchmark file is out of the port's scope (`sync/paths.toml`).
-
 pub mod assertions;
 pub mod commit_writes;
 pub mod env_conformance;

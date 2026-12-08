@@ -1,5 +1,3 @@
-//! Port of packages/chord/src/sqlite/index.ts at upstream 0b251093e.
-
 pub mod database;
 pub mod migrations;
 pub mod node;

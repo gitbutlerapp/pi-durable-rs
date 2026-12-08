@@ -1,22 +1,10 @@
-//! Port of packages/coding-agent/src/core/settings-schema.ts at upstream 0b251093e.
+//! The types of the fields settings_manager.rs reads (`skills`, `defaultTools`, `extensions`, `packages`, `theme`,
+//! `defaultModel`, `defaultProjectTrust`, `notices`, and the legacy fields its migration rewrites).
 //!
-//! Partly ported: the types of the fields settings_manager.rs reads (`skills`, `defaultTools`, `extensions`,
-//! `packages`, `theme`, `defaultModel`, `defaultProjectTrust`, `notices`, and the legacy fields its migration
-//! rewrites).
-//!
-//! Not ported: `SettingsSchema` and the TypeBox schemas of its members: they publish the settings JSON Schema and
-//! give the TypeScript types; nothing validates a settings file against them.
-//! Not ported: `CompactionModelOverride`, `CompactionSettings`, `BranchSummarySettings`, `ProviderRetrySettings`,
-//! `RetrySettings`, `TerminalSettings`, `ImageSettings`, `ThinkingBudgetsSettings`, `MermaidRenderingMode`,
-//! `MarkdownSettings`, `WarningSettings`, `NoticeSettings`, `CodemodeMode`, `CodemodeSettings`, `QuietStartup`,
-//! `TransportSetting`, `SessionShareDestination`, `FullscreenExitOutput`, `TuiMode`, `CacheWarmingMode`: the
-//! settings that use them have no ported getter.
-//!
-//! Deviations from upstream: settings files are not validated (`additionalProperties: true`, and the manager casts
-//! what `JSON.parse` returns), so [`Settings`] is the JSON object itself, in the key order of the file, and the
-//! getters in settings_manager.rs read the fields they need from it. [`PackageSource`] is the JSON value of a
-//! `packages` entry for the same reason, held in a `pi_js::DropDeep` since it may nest deeper than `Value`'s own drop
-//! fits on the stack.
+//! Settings files are not validated (`additionalProperties: true`, and the manager casts what `JSON.parse` returns), so
+//! [`Settings`] is the JSON object itself, in the key order of the file, and the getters in settings_manager.rs read
+//! the fields they need from it. [`PackageSource`] is the JSON value of a `packages` entry for the same reason, held in
+//! a `pi_js::DropDeep` since it may nest deeper than `Value`'s own drop fits on the stack.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -51,7 +39,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_project_trust_serializes_as_upstream_literals() {
+    fn default_project_trust_serializes_as_typescript_literals() {
         for trust in [
             DefaultProjectTrust::Ask,
             DefaultProjectTrust::Always,

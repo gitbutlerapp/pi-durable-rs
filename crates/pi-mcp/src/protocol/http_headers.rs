@@ -1,9 +1,6 @@
-//! Port of packages/mcp/src/protocol/http-headers.ts at upstream 0b251093e.
-//!
 //! HTTP headers that MCP 2026-07-28 mirrors from the request body: `Mcp-Method`, `Mcp-Name`, and
 //! `Mcp-Param-*` for tool arguments a tool's input schema marks with `x-mcp-header`.
 //!
-//! Deviations:
 //! - Header records are `IndexMap<String, String>` in insertion order, as a JavaScript object keeps them.
 //! - `toolHeaderBindings`'s `visit` closure and its state are the `BindingCollector` struct.
 

@@ -1,4 +1,4 @@
-//! Port of yaml 2.9.0 dist/compose/util-map-includes.js with the default `uniqueKeys: true`.
+//! `mapIncludes` with the default `uniqueKeys: true`.
 
 use crate::nodes::node::{NodeId, Nodes, Pair, ScalarValue};
 

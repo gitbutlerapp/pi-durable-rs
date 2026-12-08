@@ -1,27 +1,22 @@
-//! Port of packages/ai/src/api/openai-responses-shared.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - The OpenAI SDK types are JSON: input items, tools and stream events are `serde_json::Value`s with the SDK's field
-//!   names, built in upstream's key order. Stored text (`thinkingSignature`, `textSignature`, function call
-//!   `arguments`) comes from `pi_js::stringify`, as `JSON.stringify` writes it.
-//! - `processResponsesStream` mutates the `output` it borrows, as upstream mutates the object it is passed; events
-//!   carry a clone of it as `partial`, which shares the streamed text and arguments with it (types.rs, `SharedText`
-//!   and `ToolCallArguments`). The source stream yields `Result`s, so a transport error ends
-//!   the processing as a throwing async iterator does. A wire field upstream reads from a missing `response` reads as
-//!   absent instead of throwing a `TypeError`.
-//! - The output slots are keyed by the `output_index` as JavaScript's `Map` compares it (an absent index is one key,
-//!   `undefined`), and they name content blocks by their index in `output.content`, since Rust can't hold references
-//!   into it. Unfinished tool calls are content indexes, in insertion order like upstream's `Set`.
-//! - Errors are [`OpenAIResponsesError`]; `throw new Error(message)` is its `Error` variant with the same message.
-//! - Upstream's object writes the keys it is given (`responseId`, `rawStopReason`, `errorMessage`, `diagnostics`) in
-//!   the order they are first set. The output's `MessageJson` records each assignment and deletion with `set_key` and
-//!   `delete_key`, so an output that started with a key order (read from JSON, or built with
-//!   `MessageJson::with_keys`) writes upstream's order; one without writes declaration order (types.rs).
-//! - Rust only: [`OpenAIResponsesStreamOptions::source_writes`] stands for a source stream that writes to `output`
-//!   while yielding an event (Codex sets `endTurn`), since Rust can't lend `output` to the source and to this function.
+//!   names, built in the key order of the TypeScript pi-ai. Stored text (`thinkingSignature`, `textSignature`,
+//!   function call `arguments`) comes from `pi_js::stringify`, so it reads as `JSON.stringify` writes it.
+//! - [`process_responses_stream`] mutates the `output` it borrows. Events carry a clone of it as `partial`, which
+//!   shares the streamed text and arguments with it (types.rs, `SharedText` and `ToolCallArguments`). The source
+//!   stream yields `Result`s, so a transport error ends the processing. A wire field read from a missing `response`
+//!   reads as absent.
+//! - The output slots are keyed by the `output_index` (an absent index is one key, `undefined`), and they name content
+//!   blocks by their index in `output.content`, since Rust can't hold references into it. Unfinished tool calls are
+//!   content indexes, in insertion order.
+//! - Errors are [`OpenAIResponsesError`].
+//! - The output writes the keys it is given (`responseId`, `rawStopReason`, `errorMessage`, `diagnostics`) in the
+//!   order they are first set, as the TypeScript pi-ai stores them. The output's `MessageJson` records each assignment
+//!   and deletion with `set_key` and `delete_key`, so an output that started with a key order (read from JSON, or built
+//!   with `MessageJson::with_keys`) writes that order; one without writes declaration order (types.rs).
+//! - [`OpenAIResponsesStreamOptions::source_writes`] stands for a source stream that writes to `output` while yielding
+//!   an event (Codex sets `endTurn`), since Rust can't lend `output` to the source and to this function.
 //! - A custom tool call's arguments hold its input as a `SharedText` that grows by each delta, so a partial shares the
-//!   input streamed so far instead of copying it, and streaming costs time and memory linear in its length, as
-//!   upstream's assignment of the same string does.
+//!   input streamed so far instead of copying it, and streaming costs time and memory linear in its length.
 
 use std::collections::{HashMap, HashSet};
 use std::pin::pin;
@@ -245,7 +240,7 @@ pub struct OpenAIResponsesStreamOptions {
     pub grammar_tool_input_properties: Option<IndexMap<String, String>>,
     pub resolve_service_tier: Option<ResolveServiceTier>,
     pub apply_service_tier_pricing: Option<ApplyServiceTierPricing>,
-    /// Rust only: the writes the source stream makes to `output` as it yields `event`, run before the event is
+    /// The writes the source stream makes to `output` as it yields `event`, run before the event is
     /// handled.
     pub source_writes: Option<SourceWrites>,
 }
@@ -666,8 +661,9 @@ fn render_responses_transcript(
                                 "detail": "auto",
                                 "image_url": format!("data:{};base64,{}", image.mime_type, image_data(image)),
                             }),
-                            // Upstream sends every block that is not text as an image, such as the agent app's
-                            // `file` blocks, which have no `data`: `data:text/csv;base64,undefined`.
+                            // Every block that is not text goes out as an image, as the TypeScript pi-ai sends it,
+                            // such as the agent app's `file` blocks, which have no `data`:
+                            // `data:text/csv;base64,undefined`.
                             TextOrImageContent::Unknown(block) => json!({
                                 "type": "input_image",
                                 "detail": "auto",
@@ -703,11 +699,10 @@ fn render_responses_transcript(
                                 .filter(|signature| !signature.is_empty())
                             {
                                 let reasoning_item = json_parse(signature)?;
-                                // Rust-only: upstream's `JSON.stringify` of the request body throws its RangeError
-                                // for an item nested deeper than V8's stack holds, after `onPayload` got the body.
-                                // Past `MAX_DEPTH` levels the item fails the request here instead, dropped without
-                                // recursion: `onPayload` and the transports clone and drop the body recursively.
-                                // The turn fails with upstream's error; the codex tests compare them.
+                                // Past `MAX_DEPTH` levels a reasoning item fails the request with the `RangeError`
+                                // that Node's `JSON.stringify` gives for a body nested too deep, and is dropped
+                                // without recursion: `on_payload` and the transports clone and drop the body
+                                // recursively. The codex tests check the error.
                                 if let Err(overflow) = pi_js::depth::check_depth(&reasoning_item) {
                                     pi_js::drop_deep(reasoning_item);
                                     return Err(overflow.into());
@@ -829,7 +824,7 @@ fn render_responses_transcript(
                             }
                             output.push(Value::Object(replayed_call));
                         }
-                        // A block of another type matches none of upstream's `if`s and is not replayed.
+                        // A block of another type is not replayed.
                         AssistantContent::Unknown(_) => {}
                     }
                 }
@@ -990,7 +985,7 @@ impl ResponsesOutputSlot {
     }
 }
 
-/// The key of a slot in `outputSlots`: the `output_index` as a `Map` key, where an absent index is `undefined`.
+/// The key of a slot in `output_slots`: the `output_index` as a string, where an absent index is `undefined`.
 fn output_index_key(event: &Value) -> String {
     match event.get("output_index") {
         None => "undefined".to_owned(),
@@ -1818,8 +1813,8 @@ fn send_custom_input(
     Some(sent)
 }
 
-/// `block.arguments = { [property]: input }`. Upstream's assignment shares the input string, so the arguments get a
-/// `SharedText` that grows by what the input gained: the grammar buffer only ever extends its input.
+/// `block.arguments = { [property]: input }`. The arguments get a `SharedText` that grows by what the input gained:
+/// the grammar buffer only ever extends its input.
 fn set_custom_input_arguments(block: &mut ToolCall, input: &mut CustomInput) {
     input
         .shown
@@ -1878,8 +1873,8 @@ mod tests {
     use super::*;
     use crate::utils::transcript::normalize_context;
 
-    /// Canned inputs. `EXPECTED` holds what upstream at the pin returns for each, recorded with Node from upstream's
-    /// build (`processResponsesStream` events without their `partial`, the output as `JSON.stringify` writes it, with
+    /// Canned inputs. `EXPECTED` holds what the TypeScript pi-ai returns for each, recorded with Node
+    /// (`processResponsesStream` events without their `partial`, the output as `JSON.stringify` writes it, with
     /// diagnostic timestamps set to 0).
     const CASES: &str = r#"{
  "messages": {
@@ -1971,8 +1966,8 @@ mod tests {
         })
     }
 
-    /// Runs a `messages` case as upstream's recorder does: `prepareResponsesPrompt` when it says `prepare`, otherwise
-    /// `convertResponsesMessages`.
+    /// Runs a `messages` case: `prepare_responses_prompt` when it says `prepare`, otherwise
+    /// `convert_responses_messages`.
     fn run_messages_case(name: &str) -> Value {
         let case = case("messages", name);
         let model: Model = pi_js::from_value(case["model"].clone()).unwrap();
@@ -2133,8 +2128,7 @@ mod tests {
 
     #[tokio::test]
     async fn maps_other_incomplete_reasons_to_errors() {
-        // Upstream appends `rawStopReason` and then `errorMessage` to the message object; a Rust message writes the
-        // fields it did not read in declaration order, `errorMessage` first. The values are the same.
+        // A message writes the fields it did not read in declaration order, `errorMessage` before `rawStopReason`.
         let name = "maps_other_incomplete_reasons_to_errors";
         let actual = run_stream_case(name).await;
         let expected = expected(name);
@@ -2191,7 +2185,7 @@ mod tests {
     }
 
     /// Partials share the text and arguments their stream grows: every delta's partial shows a prefix of one buffer,
-    /// so streaming costs time and memory linear in the length (upstream's events share one message object).
+    /// so streaming costs time and memory linear in the length.
     #[tokio::test]
     async fn partials_share_the_text_and_tool_input_they_stream() {
         let model: Model = pi_js::from_value(json!({

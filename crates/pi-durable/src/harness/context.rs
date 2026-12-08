@@ -1,14 +1,3 @@
-//! Port of packages/durable/src/harness/context.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `freezeJson()` is not ported: Rust values cannot be mutated through a shared range, and the returned view is its
-//!   own copy.
-//! - A range's baseline is compared with the leading system message by value (`leadWithSystem()` compares identity):
-//!   the baseline is a copy of the message the range contributes.
-//! - Session reads take `&SessionImpl`; the Session line job holds the Session through its own `Arc`.
-//! - `readContext` is a plain function that puts its capture on the Session line at the call and returns the rest as
-//!   a future, so it takes the off-line `storage` as an `Arc`.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -52,7 +41,7 @@ pub struct ContextBounds {
 }
 
 impl ContextBounds {
-    /// `head.id`, upstream's `bounds.head?.id`.
+    /// `head.id`.
     fn head_id(&self) -> Option<EntryId> {
         self.head.as_ref().map(|head| head.id)
     }
@@ -106,10 +95,7 @@ pub async fn capture_context_bounds(
 
 /// A baseline's system message, `Unknown` while a later entry may be one, or `None` when the range cannot have one.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "values are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "values are passed by value")]
 pub enum Baseline {
     Message(Message),
     None,
@@ -218,7 +204,7 @@ fn capture_on_line(
 }
 
 /// Committed context of one conversation: bounds captured on the Session line, entries derived off it. The capture
-/// takes its place on the line at the call, as upstream's `readOnLine` does before the function's first `await`.
+/// takes its place on the line at the call.
 pub fn read_context(
     session: &crate::session::session::SessionImpl,
     storage: Arc<dyn Storage>,

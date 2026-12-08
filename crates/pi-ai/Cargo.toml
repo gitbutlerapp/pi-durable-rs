@@ -54,8 +54,8 @@ proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [[test]]
-name = "pi_ai_upstream"
-path = "tests/upstream/main.rs"
+name = "integration"
+path = "tests/integration/main.rs"
 
 [[test]]
 name = "catalog_data"

@@ -1,6 +1,3 @@
-//! Port of packages/chord/src/context/index.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - `Context` is an interface implemented by the classes `EmptyContext` and `ContextValue`. Rust has one cheap
 //!   handle, [`Context`], over a private enum of the two; clones are the same context, and
 //!   [`Context::ptr_eq`] is `===`.
@@ -9,10 +6,10 @@
 //! - `AbortSignal` and `AbortController` come from `pi_js::abort`. A reason is a `pi_js::AbortReason`.
 //! - `traceIn`'s callback returns `Result<T, E>`: an `Err` is what TypeScript throws or rejects with
 //!   (pi-telemetry's `TelemetryContextExt::start_span`).
-//! - `awaitWithContext` takes a future, which Rust runs only while it is polled. Upstream's promise runs on its own,
-//!   so pass work that does too (a spawned task's handle, a shared future, a channel): dropping the future on
-//!   cancellation then leaves the work running, as upstream's "rejects only this waiter" says. An abort reaches the
-//!   caller as `E: From<AbortReason>`.
+//! - `awaitWithContext` takes a future, which Rust runs only while it is polled. TypeScript chord's promise runs on its
+//!   own, so pass work that does too (a spawned task's handle, a shared future, a channel): dropping the future on
+//!   cancellation then leaves the work running, as TypeScript chord's "rejects only this waiter" says. An abort reaches
+//!   the caller as `E: From<AbortReason>`.
 
 pub mod abort_origin;
 
@@ -74,7 +71,7 @@ static ABORT_SIGNAL_CONTEXT_KEY: LazyLock<ContextKey<Option<AbortSignal>>> =
 static TELEMETRY_CONTEXT_KEY: LazyLock<ContextKey<Arc<dyn TelemetrySpan>>> =
     LazyLock::new(|| create_context_key("chord.telemetry"));
 
-/// Upstream's `BaseContext`: what every context derives from its values.
+/// TypeScript chord's `BaseContext`: what every context derives from its values.
 impl Context {
     pub fn abort_signal(&self) -> Option<&AbortSignal> {
         self.value(&ABORT_SIGNAL_CONTEXT_KEY)?.as_ref()
@@ -220,7 +217,7 @@ pub fn without_abort_signal(context: &Context) -> Context {
     with_context_value(&ABORT_SIGNAL_CONTEXT_KEY, None, context)
 }
 
-/// What [`with_cancel`] returns: upstream's `{ context, cancel }`.
+/// What [`with_cancel`] returns: TypeScript chord's `{ context, cancel }`.
 #[derive(Clone, Debug)]
 pub struct WithCancel {
     pub context: Context,

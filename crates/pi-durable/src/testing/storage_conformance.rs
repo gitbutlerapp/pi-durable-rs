@@ -1,24 +1,3 @@
-//! Port of packages/durable/src/testing/storage-conformance.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Records, writes, queries and addresses are written as JSON (`serde_json::json!`) in upstream's shape and read
-//!   into the storage types with serde, so each case reads as upstream's. Values a case checks are made JSON with
-//!   `serde_json::to_value`; `undefined` is JSON `null` (testing/types.rs).
-//! - `assertionFacade` returns [`Expect`]: `expect(actual).toBe(x)` is `expect.that(actual).to_be(x)`, and
-//!   `expect(promise).rejects.toThrow(text)` is `expect.rejects(future, text).await`. Each case gets the facade as its
-//!   second argument instead of closing over it.
-//! - `checkReceipts` wraps the storage in [`ReceiptCheck`] instead of a Proxy. Rust's borrow of `receive` ends when
-//!   `commit()` returns, so a receipt after the call settled cannot happen and is not checked at run time.
-//! - A read a `receive` callback starts (`read = storage.entry(...)`) is polled once at once by [`start`], since Rust
-//!   futures do nothing until polled, then runs as a task of its own, as upstream's promise runs on its own, and is
-//!   awaited later. A storage that closes after its commit (sqlite-storage.test.ts's `ReopeningStorage`) waits for
-//!   that read to finish.
-//! - `String(refused.refused)` is `Error: ` and the refusal's message: Rust errors have no `name`, and every refusal
-//!   upstream checks is a plain `Error`.
-//! - The JavaScript-only parts of two cases are left out, as comments where they were: the prototype checks of
-//!   "detaches prototype-like JSON keys without changing object prototypes" (`Object.getPrototypeOf`, a polluted
-//!   `Object.prototype`), and `instanceof Error`, which is a rejection here.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -60,7 +39,7 @@ async fn create_root(storage: &dyn Storage) -> Result<ConversationId, AbortReaso
     Ok(ROOT_CONVERSATION_ID)
 }
 
-/// Upstream's `phase` parameter defaults to `"ready"`, and no case passes another.
+/// A pending task in phase `ready`, the only phase the cases use.
 fn pending_task(id: u64, conversation_id: impl Serialize) -> JsonValue {
     let phase = "ready";
     json!({
@@ -92,7 +71,7 @@ fn spread(base: &JsonValue, extra: JsonValue) -> JsonValue {
     JsonValue::Object(object)
 }
 
-/// A storage type read from its JSON, as upstream writes it as an object literal.
+/// A storage type read from its JSON.
 fn de<T: DeserializeOwned>(value: JsonValue) -> T {
     pi_js::from_value(value.clone())
         .unwrap_or_else(|error| panic!("conformance value {value} does not parse: {error}"))
@@ -849,8 +828,6 @@ pub fn create_storage_conformance(
                         .entry
                         .data
                         .unwrap_or_default();
-                    // JavaScript only: `Object.getPrototypeOf(firstRead)` is `Object.prototype`. JSON objects have no
-                    // prototype in Rust.
                     expect
                         .that(first_read.as_object().is_some_and(|object| object.contains_key("__proto__")))
                         .to_be(true);
@@ -861,7 +838,6 @@ pub fn create_storage_conformance(
                         .that(&first_read["constructor"])
                         .to_equal(json!({ "label": "stored" }));
                     expect.that(&first_read["toString"]).to_be("value");
-                    // JavaScript only: `({}).polluted` is `undefined`, so `Object.prototype` was not changed.
 
                     first_read["__proto__"]["polluted"] = json!(true);
                     let second_read = storage

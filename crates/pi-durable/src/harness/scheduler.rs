@@ -1,60 +1,15 @@
-//! Port of packages/durable/src/harness/scheduler.ts at upstream 0b251093e.
+//! The scheduler lives in an `Arc` (`TaskScheduler::new` returns one); its mutable fields are [`State`], behind a
+//! mutex that is never held across an await or a call out of the scheduler. What a method that changes state must do
+//! at once when it calls out (a queued microtask, the sweep's line read, a pin's job-end callback, the active task
+//! metric) is collected in [`Effects`] and run as soon as the mutex is released, in the same synchronous span, before
+//! anything else runs on the line.
 //!
-//! Tasks durable-harness-scheduler-1 (upstream lines 1 to 1801, through `#countActive`) and
-//! durable-harness-scheduler-2 (from `#failSession` to the end) ported it.
+//! Records the scheduler rewrites keep their stored key order through `TaskRecord::key_order` (`with_abort_mark` moves
+//! `abortReason` last, a new `restarts` goes last).
 //!
-//! Deviations from upstream:
-//! - The scheduler lives in an `Arc` (`TaskScheduler::new` returns one); its mutable fields are [`State`], behind a
-//!   mutex that is never held across an await or a call out of the scheduler. What upstream does at once inside a
-//!   method that changes state and calls out (`queueMicrotask`, `readOnLine` for the sweep, `onJobEnd` for a pin, the
-//!   active task metric) is collected in [`Effects`] and run as soon as the mutex is released, in the same synchronous
-//!   span, before anything else runs on the line.
-//! - `queueMicrotask` is `tokio::spawn` on the current runtime, as the Session does.
-//! - Upstream's `#drain` calls `#start` in the span that delivers the reservation, and `#runAbort` checks `#closing`
-//!   before it calls the handler. After `await abortTask(id); await close()` that check sees the seal, as the
-//!   caller's continuation runs before the drain gets there. Here too: the core hands a result to a caller on another
-//!   thread one microtask after it resolved and runs only that caller's calls until it resumed
-//!   (`core_thread::Delivered`), so its `close()` seals the Harness before the drain starts the handler.
-//! - `open`, `abort`, `waitForTask` and `abortConversation` are plain functions that do what upstream does before
-//!   their first `await` at the call (subscriptions, the read or commit on the Session line) and return the rest as
-//!   a future, as a JavaScript async method runs up to its first `await` when called.
-//! - A downward-index node (`TaskId | \`c${number}\``) is [`Node`]; its `Display` is upstream's string, which
-//!   `ownedKey` keys.
-//! - The generators `#above` and `#walkDown` take a visitor that returns `ControlFlow::Break` where upstream's caller
-//!   breaks out of the loop.
-//! - A decision region's `decide` gets the state read-only; the keys it reads are recorded through a `RefCell`.
-//!   `refresh` is always `#reloadScopes` or nothing, so it is a flag.
-//! - `RegistryReader.snapshot()` and the host's `settings()` cannot throw in Rust, so the reports of their throws
-//!   (`REGISTRY` in `blockedReason` and `#runsNow`, `SETTINGS` in `#contextRetentionMs`) and `#snapshotReported` are
-//!   gone.
-//! - `waitForIdle` returns a boxed future: its checks and its registration happen at the call, as upstream's do.
-//! - JavaScript `Map`s and `Set`s whose iteration order matters are `IndexMap`s and `IndexSet`s; deleting keeps the
-//!   order (`shift_remove`). The indexes in `State` and `Overlay`, which hold an entry per task or node and delete
-//!   one at each change, are [`JsMap`]s and [`JsSet`]s (types.rs), whose deletes cost O(1) amortized as upstream's do;
-//!   `IndexMap::shift_remove` moves every later entry.
-//! - Records the scheduler rewrites keep upstream's key order through `TaskRecord::key_order` (`with_abort_mark`
-//!   moves `abortReason` last, a new `restarts` goes last).
-//! - The runtime is [`InvocationRuntime`], the erased one over JSON (upstream's `ErasedRuntime`); a phase handler
-//!   gets a [`TypedRuntime`] over it, which converts records and states, and `AnyTaskDefinition::run_phase` runs the
-//!   handler. A handler's throw is its `Err`; a panic in a handler counts as a throw too (see `start` and the phase
-//!   loop for why those `catch_unwind`s stay).
-//! - The host callbacks the scheduler guards return their throw as `Err`, which it handles as upstream's `catch` does:
-//!   `onWake`, a task's `migrate`, the registry's unsubscribe, the blocked listeners and the telemetry adapter's
-//!   `add`. The phase duration metric's `record` is not guarded upstream: its `Err` leaves the phase as a throw.
-//! - `closeSignals` and `providerSessionsByRuntime`, keyed by the runtime object upstream, are attached to the
-//!   runtime's signal (`AbortSignal::attach`): [`close_signal`] and [`provider_sessions`] take the signal.
-//! - `endedByCrashes(state, message)` marks the state object upstream; here it marks the runtime commit whose change
-//!   runs (a task-local), so the mark survives the conversion of the state to JSON.
-//! - A state whose value nests too deep for upstream's `tx.setTask` to copy (`copyJson` throws a RangeError) cannot
-//!   reach the commit in Rust, whose conversions recurse. Its change takes the value out and marks the commit
-//!   ([`too_deep_to_copy`], a task-local as for `endedByCrashes`); `commitState` then fails with
-//!   `pi_js::StackOverflow` where upstream's copy throws, after its checks of the wait or sleep.
-//! - `recordTask` and `erased` are the record conversions of [`TypedRuntime`]; `sessionMethod` is not needed, as the
-//!   runtime calls the Session's methods directly.
-//! - Upstream's timers and queued work close over the scheduler, and through it the Harness, which is the Session.
-//!   Here the Harness owns the scheduler, so the wake and expiry timers, a runtime's timers and the spawned
-//!   reconcile, wake, drain and run hold the scheduler and a `KeepAlive` of the Session and its Harness until they
-//!   end. A scheduler whose Harness is gone arms no timer.
+//! The Harness owns the scheduler, so the wake and expiry timers, a runtime's timers and the spawned reconcile, wake,
+//! drain and run hold the scheduler and a `KeepAlive` of the Session and its Harness until they end. A scheduler whose
+//! Harness is gone arms no timer.
 
 #[cfg(feature = "test-hooks")]
 use std::cell::Cell;
@@ -252,7 +207,7 @@ struct Reservation {
     invocation: Arc<Invocation>,
     task: AnyTask,
     snapshot: Arc<dyn RegistrySnapshot>,
-    /// Registry publications seen when `snapshot` was taken (`#publications`).
+    /// Registry publications seen when `snapshot` was taken (`publications`).
     publication: u64,
 }
 
@@ -266,11 +221,11 @@ struct PhaseResult {
 }
 
 /// Step decision, made in a decision region: continue with the next phase, end the invocation, or end it by writing
-/// `faulted`. Upstream's constants `CONTINUE`, `PROGRESS`, `END` and `CASCADE` are the variants without data.
+/// `faulted`.
 enum StepPlan {
     /// Continue with the next phase, the first one.
     Continue,
-    /// Rule 5: the phase made durable progress; `#progress()` decides once the decision stands.
+    /// Rule 5: the phase made durable progress; `progress()` decides once the decision stands.
     Progress,
     /// End the invocation without a write.
     End,
@@ -317,14 +272,14 @@ enum Step {
 struct Overlay {
     tasks: JsMap<TaskId, Arc<AnyTaskRecord>>,
     edges: HashMap<ConversationId, Option<TaskId>>,
-    /// Links to the staged tasks `#below` does not list, by parent node, for walks down; built at first use.
+    /// Links to the staged tasks `below` does not list, by parent node, for walks down; built at first use.
     links: OnceLock<HashMap<Node, JsSet<Node>>>,
 }
 
 /// Tasks a finalize pass has made terminal in its commit so far.
 type Finalized<'a> = &'a dyn Fn(TaskId) -> bool;
 
-/// A node of the downward index: a task, or a conversation (`c<id>` upstream).
+/// A node of the downward index: a task, or a conversation (`c<id>`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Node {
     Task(TaskId),
@@ -442,10 +397,10 @@ pub struct TaskSchedulerOptions {
     /// Task kinds whose run phases end the task themselves once it was cut off `settings.restartLimit` times (the
     /// built-in tasks, from `TaskRecord.restarts`); the scheduler ends a task of any other kind `faulted` instead.
     pub limits_restarts: Arc<dyn Fn(&str) -> bool + Send + Sync>,
-    /// Whether the `abandonOnRestart` children of `owner` are kept after a restart (spec suspendable §2.5): its record
+    /// Whether the `abandonOnRestart` children of `owner` are kept after a restart: its record
     /// says it was not cut off while running, as a tool call parked or not started yet. Wins over the child's flag.
     pub keeps_abandoned: Arc<dyn Fn(&TaskRecord) -> bool + Send + Sync>,
-    /// Whether a sleeping task is parked at gates its phase asks again on every wake (spec suspendable §5.2), as a
+    /// Whether a sleeping task is parked at gates its phase asks again on every wake, as a
     /// tool call before its intent: a registry publication, open, and a sleep committed under an outdated snapshot
     /// wake it.
     pub gated: Arc<dyn Fn(&TaskRecord) -> bool + Send + Sync>,
@@ -462,7 +417,7 @@ pub struct TaskSchedulerOptions {
     pub read_only: Option<bool>,
 }
 
-/// A reservation pass's decision (`#planReservation()`).
+/// A reservation pass's decision (`plan_reservation()`).
 struct ReservationPlan {
     dropped: Vec<TaskId>,
     cascade: bool,
@@ -505,24 +460,23 @@ pub struct SchedulerInspection {
     pub tasks: Vec<TaskInspection>,
 }
 
-/// A kept context range (`#contexts`).
+/// A kept context range (`contexts`).
 struct KeptContext {
     range: ContextRange,
     idle_since: Option<f64>,
     expires_at: Option<f64>,
     /// `range_bytes()` of `range`, set by `keep_context()`.
     bytes: usize,
-    /// The bytes of each entry of `range`, so each entry is measured once while a range that holds it is kept, as
-    /// upstream's `ENTRY_BYTES` keeps them per entry object.
+    /// The bytes of each entry of `range`, so each entry is measured once while a range that holds it is kept.
     entry_bytes: HashMap<EntryId, usize>,
 }
 
-/// An armed timer and when it fires (`#expiry`, `#timer`).
+/// An armed timer and when it fires (`expiry`, `timer`).
 struct ArmedTimer {
     at: f64,
     /// Set by the timer's firing, under the scheduler's mutex. The timer is armed with the mutex released and kept
     /// after (`keep_timer`), so it can fire before it is kept: its firing then finds no entry to clear, and the keep
-    /// sees the mark and drops it, where upstream arms and stores it in one synchronous step.
+    /// sees the mark and drops it.
     fired: Arc<AtomicBool>,
     disarm: Disarm,
 }
@@ -551,19 +505,19 @@ struct FailedMigration {
 /// What a state change asks of the world outside the scheduler's mutex, run once it is released.
 #[derive(Default)]
 struct Effects {
-    /// `#scheduleReconcile()` set its flag: queue the pass.
+    /// `schedule_reconcile()` set its flag: queue the pass.
     reconcile: bool,
-    /// `#scheduleSweep()` set its flag: queue the sweep job on the line.
+    /// `schedule_sweep()` set its flag: queue the sweep job on the line.
     sweep: bool,
-    /// `#pin()`: release on the end of the job on the line.
+    /// `pin()`: release on the end of the job on the line.
     pins: Vec<Node>,
-    /// `#countActive()`.
+    /// `count_active()`.
     counts: Vec<(f64, String)>,
     /// Run invocations of newly marked tasks to signal in a microtask.
     aborts: Vec<Arc<Invocation>>,
 }
 
-/// The scheduler's mutable fields (upstream's private members).
+/// The scheduler's mutable fields.
 #[derive(Default)]
 struct State {
     read_only: bool,
@@ -660,7 +614,7 @@ struct State {
 /// synchronous commit listener updates it on the Session line, so code running on the line reads exactly the
 /// committed state from it.
 ///
-/// Tasks and conversations form one ownership tree (spec §5.5): a task's parent is its owner task, or its
+/// Tasks and conversations form one ownership tree: a task's parent is its owner task, or its
 /// conversation; a conversation's parent is its owner task, if any. Walks up that tree decide what reaches one task: a
 /// cancelling owner, a scope. `below` lists the tree downward around live work, so what lies below one node is a walk
 /// down from it: a task's live ordinary owned work, which holds its outcome as `completing` and delays its abort
@@ -756,14 +710,14 @@ fn error(message: impl Into<String>) -> AbortReason {
 /// `{ result, run }` of `abort()`'s commit.
 type Marked = (AbortTaskResult, Option<Arc<Invocation>>);
 
-/// An abort mark `#marks()` derived, with its reason.
+/// An abort mark `marks()` derived, with its reason.
 #[derive(Clone)]
 struct Mark {
     record: Arc<AnyTaskRecord>,
     reason: Option<AbortReasonKind>,
 }
 
-/// `#planMarks()`' decision.
+/// `plan_marks()`' decision.
 enum PlannedMarks {
     Missing(Vec<TaskId>),
     Marks {
@@ -772,7 +726,7 @@ enum PlannedMarks {
     },
 }
 
-/// One finalize round's decision (`#planRound()`).
+/// One finalize round's decision (`plan_round()`).
 struct PlannedRound {
     finalized: Vec<(Arc<AnyTaskRecord>, Arc<AnyTaskRecord>)>,
     next: Vec<TaskId>,
@@ -784,7 +738,7 @@ type Faulted = (Arc<AnyTaskRecord>, String);
 /// `step()`'s plan: what to commit, given the state and the task's current record.
 type PlanStep = Box<dyn FnMut(&State, &AnyTaskRecord) -> StepPlan + Send>;
 
-/// One task a walk down reaches (`#walkDown()`'s items).
+/// One task a walk down reaches (`walk_down()`'s items).
 struct Reached {
     id: TaskId,
     node: TaskNode,
@@ -940,7 +894,7 @@ impl TaskScheduler {
                 let Some(this) = weak.upgrade() else { return };
                 this.with_state(|state| state.publications += 1);
                 this.notify_blocked();
-                // Calls parked at a gate are asked again: the gates installed now decide (spec suspendable §5.2).
+                // Calls parked at a gate are asked again: the gates installed now decide.
                 let sleeping: Vec<Arc<AnyTaskRecord>> = this.with_state(|state| {
                     state
                         .sleeping
@@ -1426,7 +1380,7 @@ impl TaskScheduler {
         .boxed()
     }
 
-    /// The ownership memberships a commit's task and conversation changes write (group commit §4.2), at its
+    /// The ownership memberships a commit's task and conversation changes write, at its
     /// admission on the line: for each task created or made terminal, every node from its parent up to and including
     /// the nearest live task, or the root conversation, and then the roots too, conservatively, as a pending end may
     /// unlist the root a creation finds listed; for each conversation created under a task, that task; and the intent
@@ -1781,8 +1735,8 @@ enum Advance {
 impl TaskScheduler {
     /// Extend each kept context range with the entries a stored commit appended to its conversation, so a later read
     /// needs no Storage scan. Entries are published in ID order. The clock and the settings are read outside the state
-    /// lock, as they are the host's, one conversation after the other, where upstream's `#advanceContexts()` reads
-    /// them: the clock for an idle range's expiry, then the byte limit for each range it keeps.
+    /// lock, as they are the host's, one conversation after the other: the clock for an idle range's expiry, then the
+    /// byte limit for each range it keeps.
     fn advance_contexts(&self, changes: &[CommitChange]) {
         let Some(appended) = self.with_state(|state| state.appended_entries(changes)) else {
             return;
@@ -1831,13 +1785,12 @@ impl TaskScheduler {
 }
 
 impl TaskScheduler {
-    /// `settings.contextRetentionMs`. Upstream reads 0 when the host's settings throw; they cannot here.
+    /// `settings.contextRetentionMs`.
     fn context_retention_ms(&self) -> f64 {
         (self.settings)().context_retention_ms
     }
 
-    /// `settings.contextRetentionBytes`. Upstream reads 0 when the host's settings throw, as for
-    /// `#contextRetentionMs()`; they cannot here.
+    /// `settings.contextRetentionBytes`.
     fn context_retention_bytes(&self) -> f64 {
         (self.settings)().context_retention_bytes
     }
@@ -1885,7 +1838,7 @@ impl TaskScheduler {
                 Some(idle_since)
             });
             let Some(idle_since) = inactive else { continue };
-            // Read outside the state lock, as they are the host's, where upstream's `#sleepsOnSignals()` reads them.
+            // Read outside the state lock, as they are the host's.
             let kept_until = (self.now)() + self.context_retention_ms();
             self.with_state(|state| {
                 if state.sleeps_on_signals(conversation_id, kept_until) {
@@ -2087,7 +2040,7 @@ impl TaskScheduler {
         }
     }
 
-    /// Keep `armed` in the slot `slot` picks, where upstream stores it in the step that arms it. It was armed with the
+    /// Keep `armed` in the slot `slot` picks. It was armed with the
     /// mutex released, so it may have fired since, a close since then disarmed nothing, and another thread may have
     /// armed one too. A fired timer is dropped: kept, it would stand for a pending timer, and the next arm for its time
     /// would be skipped. A pending timer keeps the Harness, so the one not kept is disarmed: this one once closing,
@@ -2139,8 +2092,8 @@ impl State {
 }
 
 impl TaskScheduler {
-    /// One commit that applies what committed records imply: abort marks below live owners with cancellation intent
-    /// (spec §5.4), `failFast` marks (spec §5.5), withdrawn queued inputs below cancelled owners, and the final
+    /// One commit that applies what committed records imply: abort marks below live owners with cancellation intent,
+    /// `failFast` marks, withdrawn queued inputs below cancelled owners, and the final
     /// terminal record of every `completing` task whose ordinary owned work is gone. The durable records are the
     /// intent, so this also repairs whatever a crash left unapplied. Resolves idle waiters that the loaded edges
     /// decide.
@@ -2198,7 +2151,7 @@ impl TaskScheduler {
         if cascade {
             self.with_state(|state| state.cascade_pending = false);
         }
-        // `#marks()` and `#finalize()` are async functions upstream: each caller resumes a microtask after it returns.
+        // Each caller of `marks()` and `finalize()` resumes a microtask after it returns.
         let marks = self.marks().returned().await?;
         for mark in marks.values() {
             tx.set_task(with_abort_mark(&mark.record, mark.reason))?;
@@ -2221,7 +2174,7 @@ impl TaskScheduler {
         self.finalize(tx).returned().await
     }
 
-    /// The abort marks committed records imply (spec §5.4, §5.5): every live foreground task below a live owner with
+    /// The abort marks committed records imply: every live foreground task below a live owner with
     /// cancellation intent, which is its nearest one (a walk down from each owner with intent does not enter another,
     /// whose own walk covers what is below it), and every other live task in the `on` of a `failFast` waiter one of
     /// whose tasks failed. A cascade from an abandoned owner passes its `restart` reason on; any other intent marks,
@@ -2376,7 +2329,7 @@ impl TaskScheduler {
                     TaskState::Completing { outcome } => outcome.clone(),
                     _ => unreachable!("a finalized task was completing"),
                 };
-                // REMINDER: only the scheduler writes `faulted` and `orphaned` (spec §5.4); their cleanup waits for
+                // REMINDER: only the scheduler writes `faulted` and `orphaned`; their cleanup waits for
                 // this commit.
                 if matches!(
                     outcome,
@@ -2461,7 +2414,7 @@ impl TaskScheduler {
     /// on the Session line; returns the latter. Reads through the line's Storage, so it may run inside a commit
     /// callback.
     ///
-    /// Upstream's `#loadScopes()` is an async function: its caller resumes a microtask after it returns.
+    /// Its caller resumes a microtask after it returns.
     async fn load_scopes(&self, queued: bool) -> Result<Vec<ConversationId>, AbortReason> {
         let loaded = self.load_scopes_body(queued).await;
         microtask().await;
@@ -2530,7 +2483,7 @@ impl TaskScheduler {
                 state.schedule_reconcile();
             }
         });
-        // Upstream returns from inside its `try` when a task is missing, which skips this.
+        // A missing task skips this.
         if walked? {
             self.with_state(|state| {
                 for id in &passed {
@@ -2700,14 +2653,14 @@ impl State {
 }
 
 impl TaskScheduler {
-    /// Run `decide`, a decision region (group commit §6): synchronous, reading scheduler memory and recording the keys
+    /// Run `decide`, a decision region: synchronous, reading scheduler memory and recording the keys
     /// it reads, staging nothing and changing no scheduler state. When a key it read has an unpublished writer, its
     /// result is dropped: once that writer is published, `refresh` (`reload_scopes()`) reloads what the region needs
     /// and it runs again. A waiting job holds the line, so unpublished writes only shrink, and the runs converge. What
     /// a region read that had no unpublished writer gets none for the rest of the job, so its result stands while the
     /// job applies it.
     ///
-    /// Upstream's `#region()` is an async function: its caller resumes a microtask after it returns.
+    /// Its caller resumes a microtask after it returns.
     async fn region<T>(
         &self,
         decide: impl FnMut(&State) -> T,
@@ -3137,7 +3090,7 @@ impl State {
         })
     }
 
-    /// The live ordinary owned work of `owner` (spec §5.5): the live non-background tasks below it that a walk down
+    /// The live ordinary owned work of `owner`: the live non-background tasks below it that a walk down
     /// reaches without entering a background task; with `first`, only the first. Candidates in `overlay` replace
     /// committed records; the walk does not enter tasks in `done`, which have none. Owner chains must be loaded.
     fn owned_live(
@@ -3202,7 +3155,7 @@ impl State {
     }
 
     /// Whether a live owner's cancellation intent reaches `start`: walking up finds an owner with intent before a
-    /// background owner without it. Terminal owners never cascade (spec §5.4).
+    /// background owner without it. Terminal owners never cascade.
     fn below_cancelled(&self, start: Up) -> bool {
         self.cancelling_owner(start).is_some()
     }
@@ -3233,7 +3186,7 @@ impl State {
         .flatten()
     }
 
-    /// `#countActive()`, as an effect: the metric is called once the mutex is released.
+    /// The active task count, as an effect: the metric is called once the mutex is released.
     fn count_active(&mut self, delta: f64, kind: &str) {
         self.effects.counts.push((delta, kind.to_owned()));
     }
@@ -3365,7 +3318,7 @@ impl TaskScheduler {
             disarm();
         }
         let Some(at) = arm else { return };
-        // Upstream's closure keeps the scheduler, and through it the Harness, which is the Session: the pending timer
+        // The timer's closure keeps the scheduler, and through it the Harness, which is the Session: the pending timer
         // keeps both until it fires or is disarmed, so a Harness dropped without close still wakes and runs its due
         // tasks. The Harness callbacks the scheduler runs tasks with hold the Harness weakly (harness.rs), so a
         // scheduler whose Harness is already gone, kept by a handle that holds it alone, arms nothing: its tasks'
@@ -3403,8 +3356,7 @@ impl TaskScheduler {
 
     /// Make every sleeping task whose time has come a reservation candidate.
     fn wake_due(&self) {
-        // The clock is read once per sleeping task, as upstream's loop calls `this.#now()` for each, and outside the
-        // state lock, as it is the host's.
+        // The clock is read once per sleeping task, outside the state lock, as it is the host's.
         let sleeping: Vec<TaskId> =
             self.with_state(|state| state.sleeping.iter().copied().collect());
         for id in sleeping {
@@ -3423,7 +3375,7 @@ impl TaskScheduler {
         installer_of(snapshot.as_ref(), snapshot.task(kind).as_ref())
     }
 
-    /// `settings.restartLimit`. Upstream reads the default when the host's settings throw; they cannot here.
+    /// `settings.restartLimit`.
     fn restart_limit(&self) -> f64 {
         (self.settings)().restart_limit
     }
@@ -3702,7 +3654,7 @@ impl TaskScheduler {
     /// cannot erase that. The candidates not dropped go back in front of the fresh set, unless they ended or hold
     /// meanwhile.
     async fn plan_candidates(&self, now: f64) -> Result<ReservationPlan, AbortReason> {
-        // An async function upstream: its caller resumes a microtask after it returns.
+        // Its caller resumes a microtask after it returns.
         let plan = self.plan_candidates_body(now).await;
         microtask().await;
         plan
@@ -3825,7 +3777,7 @@ impl TaskScheduler {
         })
     }
 
-    /// The live task records in the scheduler's memory (`#live`), for tests that check it mirrors committed state.
+    /// The live task records in the scheduler's memory (`live`), for tests that check it mirrors committed state.
     #[cfg(feature = "test-hooks")]
     pub fn live_records(&self) -> Vec<TaskRecord> {
         self.with_state(|state| {
@@ -3837,8 +3789,7 @@ impl TaskScheduler {
         })
     }
 
-    /// The child entries the walks down visited so far, for tests: a measure of how far ownership queries reach, which
-    /// upstream's tests take by counting `Set` iterations.
+    /// The child entries the walks down visited so far, for tests: a measure of how far ownership queries reach.
     #[cfg(feature = "test-hooks")]
     pub fn walked_entries(&self) -> usize {
         self.with_state(|state| state.walked.get())
@@ -3907,8 +3858,7 @@ impl TaskScheduler {
         let mut tasks = Vec::new();
         for record in records {
             let task = snapshot.task(&record.kind);
-            // The clock is read per record that is not running, completing or waiting, as upstream's
-            // `#inspectTask()` reads it, and outside the state lock.
+            // The clock is read per record that is not running, completing or waiting, outside the state lock.
             let settled = self.with_state(|state| state.inspect_settled(&record));
             let state = match settled {
                 Some(state) => state,
@@ -3942,7 +3892,7 @@ impl TaskScheduler {
         extension: Option<String>,
     ) -> Arc<Invocation> {
         let controller = AbortController::new();
-        // Upstream's `providerSessionsByRuntime` and `closeSignals`, kept with the runtime's signal.
+        // The provider sessions and the close signal, kept with the runtime's signal.
         controller
             .signal()
             .attach(ProviderSessions(self.provider_session_ids.clone()));
@@ -3984,13 +3934,13 @@ impl TaskScheduler {
         let this = self.arc();
         let invocation = reservation.invocation.clone();
         let keep_alive = self.session.keep_alive();
-        // Upstream's `void (async () => ...)()` runs the invocation at the call up to its first wait, so its first
-        // step's commit takes its place on the line before the drain loop's next reservation pass.
+        // The invocation runs at the call up to its first wait, so its first step's commit takes its place on the line
+        // before the drain loop's next reservation pass.
         drop(start_on_core(async move {
             let _keep_alive = keep_alive;
-            // Upstream's `try` around the invocation reports a throw as `task_error`; Rust's throws are `Err`. The
-            // `catch_unwind` stays for a panic: without it the spawned task would die before `end`, `finish` and
-            // `kick`, leaving the invocation registered, its waiters pending and the line never draining again.
+            // A throw is an `Err`, reported as `task_error`. The `catch_unwind` is for a panic: without it the spawned
+            // task would die before `end`, `finish` and `kick`, leaving the invocation registered, its waiters pending
+            // and the line never draining again.
             let ran = AssertUnwindSafe(async {
                 match invocation.mode {
                     InvocationMode::Run => this.run(reservation).returned().await,
@@ -4065,8 +4015,7 @@ impl TaskScheduler {
                 None => Ok(true),
             })
         };
-        // `#step()`, `#phase()`'s span and the handlers are async upstream: each `await` of one resumes a microtask after
-        // it settles.
+        // Each `await` of a step, a phase's span or a handler resumes a microtask after it settles.
         let mut current = self
             .step(
                 &invocation,
@@ -4091,11 +4040,10 @@ impl TaskScheduler {
                     *phase.agent.lock() = None;
                     let definition = run.lock().task.clone();
                     let name = phase_name(&checkpoint);
-                    // A handler's throw is its `Err`, which upstream's `try` around the handler takes. A panic in the
+                    // A handler's throw is its `Err`. A panic in the
                     // app's handler is caught too and counted as a throw: escaping, it would end the invocation
                     // without a fault record, so the task would stay `running` and be reserved and panic again.
-                    // Upstream's handlers are async functions: `await handler(...)` resumes a microtask after one
-                    // returns.
+                    // `await handler(...)` resumes a microtask after one returns.
                     let ran = AssertUnwindSafe(definition.definition.run_phase(
                         &name,
                         (*task).clone(),
@@ -4113,7 +4061,7 @@ impl TaskScheduler {
                             Err(panic) => Some(panic_reason(panic)),
                         },
                     };
-                    // `return this.#step(...)` from the async arrow: its promise adopts the step's.
+                    // The arrow's promise adopts the step's.
                     self.step(
                         &invocation_,
                         Box::new(move |state, next| state.rules(next, Some(&previous))),
@@ -4265,8 +4213,7 @@ impl TaskScheduler {
                 Ok(value)
             })
             .await;
-        // The starter's promise settles a microtask after the span's callback: upstream's no-op `startSpan` is an
-        // async function that returns the callback's promise, which it adopts.
+        // The starter's promise settles a microtask after the span's callback, which it adopts.
         microtask().await;
         result.map_err(|PhaseThrow(error)| error)
     }
@@ -4495,7 +4442,7 @@ impl TaskScheduler {
     }
 
     /// Write an outcome the scheduler decided. While the task's ordinary owned work is live it holds as `completing`
-    /// and its Harness cleanup waits for the final commit (spec §5.5, rule 4); otherwise it is terminal with its
+    /// and its Harness cleanup waits for the final commit; otherwise it is terminal with its
     /// cleanup.
     async fn terminate(
         &self,
@@ -4528,8 +4475,8 @@ impl TaskScheduler {
     /// owned work is live, judged on the commit's candidates, so work the same commit creates below the task counts.
     /// A wait is validated first.
     ///
-    /// Rust-only: `too_deep` is the `too_deep_to_copy()` mark of the change that returned `next`, which fails the
-    /// commit where upstream's `tx.setTask` copies the state.
+    /// `too_deep` is the `too_deep_to_copy()` mark of the change that returned `next`, which fails the commit where it
+    /// would copy the state.
     async fn commit_state(
         &self,
         tx: &Transaction,
@@ -4592,8 +4539,8 @@ impl TaskScheduler {
     }
 
     /// A wait names existing tasks, and `failFast` only tasks the waiter owns. It may not close a cycle in the
-    /// wait-for graph, whose edges run from each task to what it waits on and to its live ordinary owned work (spec
-    /// §5.5); waiting on itself or on an owner holding it are the shortest such cycles. An abort handler cannot wait.
+    /// wait-for graph, whose edges run from each task to what it waits on and to its live ordinary owned work;
+    /// waiting on itself or on an owner holding it are the shortest such cycles. An abort handler cannot wait.
     ///
     /// Invariant: the wait-for graph is acyclic. Only a wait adds an edge between existing tasks, as a new task has
     /// only incoming edges, so checking each wait maintains it.
@@ -4745,7 +4692,7 @@ impl TaskScheduler {
     }
 }
 
-/// `#progress()` bound to one run invocation.
+/// `progress()` bound to one run invocation.
 type Progress =
     Arc<dyn Fn(&Transaction, &Arc<AnyTaskRecord>) -> Result<bool, AbortReason> + Send + Sync>;
 
@@ -4764,7 +4711,7 @@ struct RunState {
     reported: ReportedTask,
 }
 
-/// `#checkWait()`'s answer when the wait cannot be stored yet.
+/// `check_wait()`'s answer when the wait cannot be stored yet.
 enum CheckedWait {
     Missing(Vec<TaskId>),
     Refused(AbortReason),
@@ -4848,7 +4795,7 @@ impl State {
         }
     }
 
-    /// How a run-mode reservation ends a record's wait or sleep (spec suspendable §2.4): a wait's wake names the
+    /// How a run-mode reservation ends a record's wait or sleep: a wait's wake names the
     /// terminal tasks of its `on` (all of them unless `any`), read as task records; a sleep's, the key that woke it,
     /// consumed, or its deadline, with the keys that hold nothing expired. None for an abort, or for a record that
     /// neither waits nor sleeps.
@@ -4908,7 +4855,6 @@ impl State {
             .collect()
     }
 
-    /// `#fit()`.
     fn fit(&self, id: TaskId, version: u32, task: Option<AnyTask>) -> Fit {
         let Some(task) = task else {
             return Fit::Blocked {
@@ -5024,7 +4970,7 @@ impl State {
         StepPlan::Progress
     }
 
-    /// `#validateWait()`'s decision region: why the wait is refused, `None` when it may be stored, or the tasks in
+    /// `validate_wait()`'s decision region: why the wait is refused, `None` when it may be stored, or the tasks in
     /// `on` it needs from Storage first, when `ended` lacks them.
     fn check_wait(
         &self,
@@ -5086,8 +5032,8 @@ impl State {
         ))))
     }
 
-    /// The path from a member of `on` back to `task` in the wait-for graph, if the wait would close a cycle (spec
-    /// §5.1). An edge X -> Y means X cannot settle before Y: Y is in the `on` of waiting X that is not abort-marked, or
+    /// The path from a member of `on` back to `task` in the wait-for graph, if the wait would close a cycle. An
+    /// edge X -> Y means X cannot settle before Y: Y is in the `on` of waiting X that is not abort-marked, or
     /// Y is live ordinary owned work of X, which holds X as `completing`. Each task is visited once and each subtree
     /// walked once, so a check is bounded by the live work it reaches. Part of a decision region: it records every
     /// record it reads. Owned work is found by walks down, which need the chains of every live task loaded.
@@ -5167,7 +5113,7 @@ impl State {
         self.quiet(conversation_id, |_| true)
     }
 
-    /// Whether a kept context's conversation is inactive (spec suspendable §8): idle, or with all its live work parked
+    /// Whether a kept context's conversation is inactive: idle, or with all its live work parked
     /// (`parked()`), which holds no invocation however long it waits.
     fn inactive(&self, conversation_id: ConversationId) -> bool {
         self.quiet(Some(conversation_id), |record| !parked(record))
@@ -5225,7 +5171,7 @@ impl State {
 
 // ─── Invocation runtime ──────────────────────────────────────────────────
 
-/// The erased runtime of one invocation (upstream's `ErasedRuntime`, built by `#runtime()`): every operation over
+/// The erased runtime of one invocation: every operation over
 /// JSON records. [`TypedRuntime`] gives a phase handler its typed `TaskRuntime` over it.
 #[derive(Clone)]
 pub struct InvocationRuntime {
@@ -5303,10 +5249,10 @@ impl InvocationRuntime {
         self.shared_agent().await
     }
 
-    /// The ended check and the phase's shared resolution happen at the call, as upstream's `agent()` does them before
-    /// it returns. The resolution is first polled by the caller, with the caller's waker: polled once at the call with
-    /// [`start_now`]'s waker, the session read under it would lose its microtask yield, and the core would run
-    /// the rest of the resolution before the tasks queued ahead of it.
+    /// The ended check and the phase's shared resolution happen at the call. The resolution is first polled by the
+    /// caller, with the caller's waker: polled once at the call with [`start_now`]'s waker, the session read under it
+    /// would lose its microtask yield, and the core would run the rest of the resolution before the tasks queued ahead
+    /// of it.
     pub fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>> {
         if let Err(error) = self.ended() {
             return futures::future::ready(Err(error)).boxed();
@@ -5332,7 +5278,7 @@ impl InvocationRuntime {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>> {
-        // `#read()` is an async function that returns the promise of `buildEnv()`: its caller resumes three microtasks
+        // The read returns the promise of `buildEnv()`: its caller resumes three microtasks
         // after the call for one built at once (`adopted`), and one that throws at the call rejects in a microtask.
         if let Err(ended) = self.ended() {
             return async move {
@@ -5349,8 +5295,7 @@ impl InvocationRuntime {
     /// extensions, in order. An ordinary error is reported and the next handler runs; once the invocation is
     /// signalled, the error propagates.
     ///
-    /// Upstream's `each` is an async function that awaits `agent()` first, a promise settled once the phase resolved its
-    /// agent (`promise`), and its caller resumes a microtask after it returns or throws.
+    /// It awaits the phase's agent first, and its caller resumes a microtask after it returns or throws.
     pub async fn each_hook(
         &self,
         invoke: ErasedHookInvoke<'_>,
@@ -5410,12 +5355,12 @@ impl InvocationRuntime {
         let committed = scheduler.gated(
             &invocation,
             Box::new(move |tx, current| {
-                // `#gated()`'s callback returns this async arrow's promise, and its own promise adopts it a microtask
+                // `gated()`'s callback returns this async arrow's promise, and its own promise adopts it a microtask
                 // after it settled.
                 let arrow = async move {
                     let mark: Arc<Mutex<Option<String>>> = Arc::default();
                     let too_deep: Arc<Mutex<Option<pi_js::StackOverflow>>> = Arc::default();
-                    // `await change(tx, current)` and `await this.#commitState(...)` resume a microtask after the call
+                    // `await change(tx, current)` and `await self.commit_state(...)` resume a microtask after the call
                     // returned.
                     let next = ENDED_BY_CRASHES
                         .scope(
@@ -5468,7 +5413,7 @@ impl InvocationRuntime {
             options,
         );
         async move {
-            // An async arrow that awaits `#gated()`'s promise: its caller resumes a microtask after the arrow returns or
+            // An async arrow that awaits `gated()`'s promise: its caller resumes a microtask after the arrow returns or
             // throws, and a refusal at the call is a rejected promise the `await` takes a microtask for (`promise`).
             let committed = promise(committed).await;
             let result = Self::committed(
@@ -5517,8 +5462,7 @@ impl InvocationRuntime {
         Ok(())
     }
 
-    /// Read at the call, as upstream's `#read()` runs its read before the first `await`. `#read()` returns the promise of
-    /// an async arrow, so the caller resumes three microtasks after the call, or one when the invocation has ended.
+    /// Read at the call. The caller resumes three microtasks after the call, or one when the invocation has ended.
     pub fn memo(
         &self,
         name: &str,
@@ -5569,7 +5513,7 @@ impl InvocationRuntime {
         )
     }
 
-    /// Read at the call, as upstream's `#read()` runs its read before the first `await`.
+    /// Read at the call.
     pub fn read_signal(
         &self,
         token: &SignalToken,
@@ -5956,12 +5900,11 @@ impl InvocationRuntime {
                 range
             });
             let ended = this.invocation.ended();
-            // The settings and the clock are read where upstream's `this.#contextRetentionMs()` and `this.#now()` read
-            // them, outside the state's lock as they are host code: the retention once when the range is kept for an
-            // idle conversation, then the clock and the retention for `#sleepsOnSignals()`, then the clock for a new
-            // idle period (`kept?.idleSince ?? this.#now()`), then the retention once more for its expiry, then the
-            // byte limit for `#keepContext()`. `Some((expiring, new_period))` when it is kept idle, `None` inside
-            // when it is kept active.
+            // The settings and the clock are read outside the state's lock, as they are host code: the retention once
+            // when the range is kept for an idle conversation, then the clock and the retention for
+            // `sleeps_on_signals()`, then the clock for a new idle period, then the retention once more for its expiry,
+            // then the byte limit for `keep_context()`. `Some((expiring, new_period))` when it is kept idle, `None`
+            // inside when it is kept active.
             let kept_idle = range.as_ref().and_then(|range| {
                 scheduler.with_state(|state| {
                     let kept = state.contexts.get(&conversation_id);
@@ -6071,7 +6014,7 @@ impl InvocationRuntime {
             state.next_timer
         };
         let weak = Arc::downgrade(&self.invocation);
-        // Upstream's runtime closes over the Harness: a pending timer, such as a tool's progress pacing, keeps the
+        // The runtime holds the Harness: a pending timer, such as a tool's progress pacing, keeps the
         // Session and the Harness until it fires or the invocation's end disarms it.
         let keep_alive = self.scheduler.session.keep_alive();
         // Set by the firing under the invocation's mutex: a timer that fires before it is kept, on another thread or
@@ -6261,7 +6204,7 @@ impl<H: Send + Sync + 'static> HookRunner<H> for TypedHooks<H> {
         invoke: ErasedHookInvoke<'a>,
         task: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), AbortReason>> {
-        // Not started at the call: nothing runs before upstream's first `await`, and a yield taken in a poll with
+        // Not started at the call: nothing runs before the first `await`, and a yield taken in a poll with
         // `start_now`'s waker would be lost.
         self.erased.each_hook(invoke, task).boxed()
     }
@@ -6463,13 +6406,12 @@ where
 
 // ─── Hooks ───────────────────────────────────────────────────────────────
 
-/// A task runtime as the `HookApi` its hooks get: its committed reads and memos. Upstream passes the runtime itself,
-/// which has every member of `HookApi`. One adapter for every task kind: generation, compaction, and tool calls.
+/// A task runtime as the `HookApi` its hooks get: its committed reads and memos. One adapter for every task kind:
+/// generation, compaction, and tool calls.
 pub struct RuntimeHookApi<I, S, R, H>(pub Arc<dyn TaskRuntime<I, S, R, H>>);
 
-/// The caller's resumption of upstream's `#read(invocation, async () => value)`, with `read` done at the call: three
-/// microtasks after the call (`adopted`), or one for a read that threw, as an async function that throws before its
-/// first `await` rejects at once.
+/// The caller's resumption of a read done at the call: three microtasks after the call (`adopted`), or one for a read
+/// that threw.
 async fn read_resumes<T>(read: Result<T, AbortReason>) -> Result<T, AbortReason> {
     match read {
         Ok(value) => adopted(futures::future::ready(Ok(value))).await,
@@ -6576,7 +6518,7 @@ impl<I, S, R, H> HookApi for RuntimeHookApi<I, S, R, H> {
 
 /// Aborted once the Harness running the task whose runtime `signal` is closes, or its Session fails, unlike the
 /// runtime's own signal, which an abort mark aborts too: for cleanup a run does after its own abort mark, such as a
-/// tool's `cancel`. Upstream keys it by the runtime object; Rust keeps it with the runtime's signal. A runtime the
+/// tool's `cancel`. It is kept with the runtime's signal. A runtime the
 /// scheduler did not make, as a test's, has a signal that never aborts.
 pub fn close_signal(signal: &AbortSignal) -> AbortSignal {
     match signal.attached::<CloseSignal>() {
@@ -6585,8 +6527,8 @@ pub fn close_signal(signal: &AbortSignal) -> AbortSignal {
     }
 }
 
-/// The provider session IDs of the Harness running the task whose runtime `signal` is (upstream's
-/// `providerSessionsByRuntime`, set where a runtime is created). A runtime the scheduler did not make records into a
+/// The provider session IDs of the Harness running the task whose runtime `signal` is, set where a runtime is
+/// created. A runtime the scheduler did not make records into a
 /// set of its own.
 pub fn provider_sessions(signal: &AbortSignal) -> Arc<Mutex<HashSet<String>>> {
     signal.attached::<ProviderSessions>().unwrap_or_default().0
@@ -6600,9 +6542,9 @@ pub fn ended_by_crashes(state: JsonValue, message: &str) -> JsonValue {
     state
 }
 
-/// Rust-only: marks the runtime commit whose change runs now as failing with `overflow` where upstream's `tx.setTask`
-/// copies the state the change returns: the change took a value nested too deep for that copy out of the state. The
-/// commit checks the state's wait or sleep first, as upstream does before its copy. Outside a runtime commit it marks
+/// Marks the runtime commit whose change runs now as failing with `overflow` where it would copy the state the change
+/// returns: the change took a value nested too deep for that copy out of the state. The commit checks the state's wait
+/// or sleep first. Outside a runtime commit it marks
 /// nothing.
 pub fn too_deep_to_copy(overflow: pi_js::StackOverflow) {
     let _ = TOO_DEEP_TO_COPY.try_with(|mark| *mark.lock() = Some(overflow));
@@ -6770,7 +6712,7 @@ fn range_bytes(
     (bytes, sizes)
 }
 
-/// About the length of a JSON value as text, counted as upstream's `jsonBytes()` counts it: strings and keys in UTF-16
+/// About the length of a JSON value as text, counted with strings and keys in UTF-16
 /// code units with no escapes, every number, boolean and null as 8.
 fn json_bytes(value: &serde_json::Value) -> usize {
     match value {

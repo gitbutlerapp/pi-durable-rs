@@ -1,4 +1,4 @@
-//! The JavaScript values `YAML.parse` returns. Not an upstream file.
+//! The JavaScript values `YAML.parse` returns.
 //!
 //! `toJS` builds plain JavaScript values: `null`, booleans, numbers, strings, arrays and objects, and for explicit
 //! yaml-1.1 tags a `Date` (`!!timestamp`), a `Buffer` (`!!binary`), a `Set` (`!!set`), a `Map` (`!!omap`) and the
@@ -12,7 +12,7 @@
 //!
 //! Strings are copied where JavaScript shares them: by an alias of a scalar, which counts against `maxAliasCount` (a
 //! scalar's alias count is 1, so at most 100 copies per anchor), and by a merge, which converts the pairs of its
-//! source again, as upstream does.
+//! source again.
 
 use indexmap::IndexMap;
 use serde_json::Map as JsonMap;
@@ -133,7 +133,7 @@ impl Parsed {
         }
     }
 
-    /// Vitest's `toEqual(expected)` against a JSON value: plain objects and arrays compare member by member, and
+    /// `toEqual(expected)` against a JSON value: plain objects and arrays compare member by member, and
     /// `Map`, `Set`, `Date`, `Buffer` and symbols equal no JSON value. It walks no further than `expected`, so a
     /// cyclic value compares in time linear in `expected`.
     pub fn equals_json(&self, expected: &serde_json::Value) -> bool {

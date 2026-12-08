@@ -1,14 +1,8 @@
-//! Port of packages/ai/src/image-models.ts at upstream 0b251093e.
+//! Compat reads of the built-in catalog restricted to image models. New code
+//! uses `Models::get_model_of_type` or `get_builtin_image_model()` from `providers::all`.
 //!
-//! Compat reads of the generated catalog restricted to image models. New code
-//! uses `Models.getModelOfType("image", ...)` or `getBuiltinImageModel()` from `providers/all`.
-//!
-//! Deviations:
-//! - `IMAGE_MODELS` of `models.generated.ts` (not ported: the generator stays upstream) is `CATALOG_FILES`, the
-//!   catalog data in `crates/pi-ai/data/` in the generated file's provider order, flattened with
-//!   `flatten_image_model_catalog` as each `<provider>.models.ts` does.
-//! - `BuiltinImageProvider` and the per-model types are strings and `ImageModel`: Rust has no types computed from
-//!   the catalog. An unknown provider or model id is `None` (upstream's `undefined`).
+//! The catalog is the data in `crates/pi-ai/data/`, flattened with `flatten_image_model_catalog`. An unknown provider
+//! or model id is `None`.
 
 use std::sync::LazyLock;
 
@@ -17,7 +11,7 @@ use indexmap::IndexMap;
 use crate::model_catalog::{ModelGroups, flatten_image_model_catalog};
 use crate::types::ImageModel;
 
-/// Every provider's catalog file, in the order of `models.generated.ts`.
+/// Every provider's catalog file, sorted by provider id.
 const CATALOG_FILES: [(&str, &str); 43] = [
     (
         "amazon-bedrock",
@@ -119,19 +113,19 @@ static IMAGE_MODELS_BY_PROVIDER: LazyLock<IndexMap<String, IndexMap<String, Imag
         image_models_by_provider
     });
 
-/// Deprecated upstream: a static catalog read. Use `getBuiltinImageModel` from "@earendil-works/pi-ai/providers/all"
-/// or `Models.getModelOfType("image", ...)`.
+/// Deprecated: a static catalog read. Use `get_builtin_image_model` from `providers::all`
+/// or `Models::get_model_of_type`.
 pub fn get_image_model(provider: &str, model_id: &str) -> Option<&'static ImageModel> {
     IMAGE_MODELS_BY_PROVIDER.get(provider)?.get(model_id)
 }
 
-/// Deprecated upstream: a static catalog read. Use `Models.getProviders()`.
+/// Deprecated: a static catalog read. Use `Models::get_providers`.
 pub fn get_image_providers() -> Vec<String> {
     IMAGE_MODELS_BY_PROVIDER.keys().cloned().collect()
 }
 
-/// Deprecated upstream: a static catalog read. Use `getBuiltinImageModels` from "@earendil-works/pi-ai/providers/all"
-/// or `Models.getModelsOfType("image")`.
+/// Deprecated: a static catalog read. Use `get_builtin_image_models` from `providers::all`
+/// or `Models::get_models_of_type`.
 pub fn get_image_models(provider: &str) -> Vec<&'static ImageModel> {
     IMAGE_MODELS_BY_PROVIDER
         .get(provider)

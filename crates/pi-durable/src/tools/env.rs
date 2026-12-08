@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/tools/env.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The tools' `throw new Error(message)` is [`ToolError`] in an [`AbortReason`], with the `cause` upstream passes as
-//!   `{ cause }`. It lives here, in the file every tool imports.
-//! - The tools' unit-test environment `testing::LocalEnv` starts commands through pi-spawn, which on macOS gives a child
-//!   only its stdio (Rust-only, PORTING.md, "Deviations from upstream").
-
 use std::sync::Arc;
 
 use pi_js::AbortReason;
@@ -37,7 +29,7 @@ impl ToolError {
         }
     }
 
-    /// Upstream's `error.name`.
+    /// The error's `name`.
     pub fn name(&self) -> &'static str {
         "Error"
     }

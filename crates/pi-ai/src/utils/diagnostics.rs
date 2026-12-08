@@ -1,8 +1,5 @@
-//! Port of packages/ai/src/utils/diagnostics.ts at upstream 0b251093e.
-//!
-//! Deviation: thrown values are Rust errors. An error's `name` is the upstream class name for the error types that
-//! have one (`ModelsError`, a `DomException`'s own name such as `AbortError`, the Codex errors) and `Error` for the
-//! rest; `stack` is always absent. The `code` comes from the error types that have one (`ModelsError`, `CodexError`).
+//! An error's `name` is the class name the TypeScript pi-ai uses for the error types that have one (`ModelsError`, a
+//! `DomException`'s own name such as `AbortError`, the Codex errors) and `Error` for the rest; `stack` is always absent. The `code` comes from the error types that have one (`ModelsError`, `CodexError`).
 
 use std::error::Error;
 

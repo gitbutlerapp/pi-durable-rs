@@ -1,14 +1,3 @@
-//! Port of packages/durable/src/tools/read.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `ReadToolInput` is a struct with `offset` and `limit` as JavaScript numbers (`f64`). The tool's `execute` reads it
-//!   from the validated arguments and calls [`execute_read`], which callers can also give numbers JSON cannot carry
-//!   (NaN), as upstream's tests pass them.
-//! - `ReadToolDetails.truncation` is [`ReadTruncation`], `TruncationResult` without `content`.
-//! - Thrown errors are [`ToolError`] or the environment's `FileError` (`getOrThrow`) in an [`AbortReason`].
-//! - `Math.min`, `Math.max`, `Math.trunc` and `Number.isSafeInteger` keep JavaScript's NaN rules (`js_min`, `js_max`,
-//!   `slice_index`, `is_safe_integer`).
-
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;

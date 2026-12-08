@@ -1,13 +1,4 @@
-//! Port of packages/durable/src/harness/partial-changes.ts at upstream 0b251093e.
-//!
 //! What a streamed answer changed in its partial message between two partial commits, so a commit costs the new text.
-//!
-//! Deviations from upstream:
-//! - `commit()` takes the draft of `pi.live.generation` as a Chord [`Draft`] and returns the draft's `TypeError` as a
-//!   failure, where upstream's Proxy draft throws.
-//! - `commit()` assigns the message as JSON whose text and thinking strings share the message's `SharedText` buffers
-//!   (`message_json`), where upstream assigns the message object: converting it through `serde_json` copied every
-//!   text on every commit.
 
 use std::sync::Arc;
 
@@ -295,8 +286,8 @@ impl PartialChanges {
     }
 }
 
-/// `message` as JSON whose text and thinking strings share the message's buffers, as upstream assigns the message
-/// object itself: serializing them would copy every text whole on every commit.
+/// `message` as JSON whose text and thinking strings share the message's buffers: serializing them would copy every
+/// text whole on every commit.
 fn message_json(message: &mut PartialMessage) -> Result<Json, AbortReason> {
     let mut texts: Vec<(usize, &'static str, SharedText)> = Vec::new();
     for (index, block) in message.content.iter_mut().enumerate() {

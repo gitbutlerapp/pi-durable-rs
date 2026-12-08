@@ -1,23 +1,18 @@
-//! Port of packages/durable/src/env/node-watch.ts at upstream 0b251093e.
+//! Native watchers are one `notify` watcher per `NodeFileWatcher` (FSEvents on macOS, inotify on Linux). Its events
+//! carry full paths: an event is relevant when its path is in scope, and an event for a watched path itself or a rescan
+//! notice schedules a rescan.
 //!
-//! Deviations from upstream:
-//! - Native watchers are one `notify` watcher per `NodeFileWatcher` with one watched path per upstream `fs.watch`
-//!   (FSEvents on macOS, inotify on Linux). Its events carry full paths, not a directory and a file name: an event is
-//!   relevant when its path is in scope, and an event for a watched path itself or a rescan notice schedules a rescan,
-//!   as upstream's event without a file name does. A `notify` error replaces upstream's watcher `error` event.
-//! - `notify` calls back on its own thread; the callback only forwards events over a channel to a task on the tokio
-//!   runtime the watcher was opened on, which owns the timers and rescans.
-//! - `notify` starts and stops an FSEvents stream synchronously, waiting for fseventsd: about a second per path when
-//!   it is busy, where `fs.watch` and `close` return at once. So the native watcher lives on a thread of its own,
-//!   which applies each reconcile's changes in one batch, in order, while the reconcile goes on as if `fs.watch` had
-//!   returned. A failure comes back from that thread: a skipped path leaves `watchers`, any other failure switches to
-//!   polling then, not during the reconcile. Once a change is applied, a rescan finds what changed while the stream
-//!   started; `notify` reports what changes after. Stopping or switching to polling closes that thread as upstream
-//!   closes every `fs.watch`: it drops the changes still queued, and events it already sent are ignored.
-//! - Timers are tokio tasks; `clearTimeout` aborts them. `schedulePoll` aborts a poll timer it replaces, so a
-//!   watcher that switched to polling while opening does not poll twice.
-//! - A watcher dropped without `stop` stops, as `stop` does without waiting for a running rescan.
-//! - `NodeWatchOptions.mode` is the `WatchMode` enum.
+//! `notify` calls back on its own thread; the callback only forwards events over a channel to a task on the tokio
+//! runtime the watcher was opened on, which owns the timers and rescans.
+//!
+//! `notify` starts and stops an FSEvents stream synchronously, waiting for fseventsd: about a second per path when it
+//! is busy. So the native watcher lives on a thread of its own, which applies each reconcile's changes in one batch, in
+//! order, while the reconcile goes on. A failure comes back from that thread: a skipped path leaves `watchers`, any
+//! other failure switches to polling then, not during the reconcile. Once a change is applied, a rescan finds what
+//! changed while the stream started; `notify` reports what changes after. Stopping or switching to polling closes that
+//! thread: it drops the changes still queued, and events it already sent are ignored.
+//!
+//! A watcher dropped without `stop` stops, as `stop` does without waiting for a running rescan.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
@@ -127,7 +122,7 @@ const UNRELIABLE_FILE_SYSTEMS: [u64; 12] = [
     0x5dca2df5, // sdcardfs
 ];
 
-/// What a scan throws: upstream's `BudgetExceeded`, or an error of `node:fs`.
+/// What a scan throws: `BudgetExceeded`, or a file system error.
 #[derive(Debug, Clone)]
 enum ScanError {
     BudgetExceeded(String),
@@ -224,7 +219,7 @@ fn excluded(target: &ResolvedTarget, name: &str) -> bool {
     (target.hidden && name.starts_with('.')) || target.names.contains(name)
 }
 
-/// `directory` joined with an entry name, as upstream builds child paths.
+/// `directory` joined with an entry name.
 fn child_path(directory: &str, name: &str) -> String {
     if directory.ends_with('/') {
         format!("{directory}{name}")
@@ -274,9 +269,9 @@ struct NativeThread {
 }
 
 impl Drop for NativeThread {
-    /// Upstream's `#stop` and `#switchToPolling` close every `fs.watch` at once. A channel hands out the updates it
-    /// holds before it reports the dropped sender, so the flag tells the thread to drop them instead of starting
-    /// streams no one listens to.
+    /// Stopping and switching to polling close every native watch at once. A channel hands out the updates it holds
+    /// before it reports the dropped sender, so the flag tells the thread to drop them instead of starting streams no
+    /// one listens to.
     fn drop(&mut self) {
         self.closed.store(true, Ordering::SeqCst);
     }
@@ -293,7 +288,7 @@ struct NativeUpdate {
 struct NativeOutcome {
     /// Paths it watches now.
     watched: Vec<String>,
-    /// Paths not watched, as upstream skips `ENOENT`, `EACCES` and `EPERM`.
+    /// Paths not watched because watching them failed with `ENOENT`, `EACCES` or `EPERM`.
     skipped: Vec<String>,
     /// Watching failed otherwise: out of watches or unsupported.
     fatal: bool,
@@ -848,7 +843,7 @@ impl Inner {
         }
     }
 
-    /// The first half of upstream's `#switchToPolling`, under the lock: the rest delivers and schedules.
+    /// The first half of switching to polling, under the lock: the rest delivers and schedules.
     fn switch_to_polling(&self, state: &mut State) {
         if state.mode == WatchMode::Polling {
             return;
@@ -870,13 +865,13 @@ impl Inner {
 
     fn on_native_event(self: &Arc<Self>, event: notify::Result<notify::Event>) {
         let mut state = self.state.lock();
-        // Events the native watcher queued before it closed: upstream's closed `fs.watch` sends none.
+        // Events the native watcher queued before it closed: a closed watcher sends none.
         if state.stopped || state.mode == WatchMode::Polling {
             return;
         }
         match event {
             Ok(event) => {
-                // A rescan notice or an event without a path is upstream's event without a file name.
+                // A rescan notice or an event without a path schedules a rescan.
                 if event.need_rescan() || event.paths.is_empty() {
                     self.schedule_flush(&mut state);
                 }
@@ -950,7 +945,7 @@ impl Inner {
     }
 }
 
-/// Whether a failed native watch is skipped, as upstream skips `ENOENT`, `EACCES` and `EPERM`.
+/// Whether a failed native watch is skipped: `ENOENT`, `EACCES` and `EPERM` are.
 fn is_skipped_watch_error(error: &notify::Error) -> bool {
     match &error.kind {
         notify::ErrorKind::PathNotFound | notify::ErrorKind::WatchNotFound => true,
@@ -1024,7 +1019,7 @@ fn update_native(native: &mut RecommendedWatcher, update: NativeUpdate) -> Nativ
     let mut probes: Option<std::vec::IntoIter<PathOp>> = None;
     while let Err(error) = native.update_paths(ops) {
         match error.origin {
-            // Upstream closes a watcher without checking.
+            // A watcher closes without checking.
             Some(PathOp::Unwatch(_)) => {}
             // A probe's path is gone: the rescan its events or the next update cause unwatches it.
             Some(PathOp::Watch(..))
@@ -1103,7 +1098,7 @@ async fn receive_events(
     }
 }
 
-/// One scan's working sets: upstream's closure variables of `#scan`.
+/// One scan's working sets.
 struct Scanner {
     max_directories: f64,
     polling: bool,
@@ -1427,7 +1422,7 @@ mod tests {
         watcher.stop(&BACKGROUND_CONTEXT).await;
     }
 
-    /// Upstream's `stop` closes every `fs.watch` at once. Here an update waits behind one the native watcher's thread
+    /// `stop` closes every native watch at once. An update waits behind one the native watcher's thread
     /// is still applying; once the watcher stops, the thread drops it rather than start another stream.
     #[tokio::test]
     async fn stop_drops_queued_native_updates() {

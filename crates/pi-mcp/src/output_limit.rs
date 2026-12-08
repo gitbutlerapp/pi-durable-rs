@@ -1,11 +1,8 @@
-//! Port of packages/mcp/src/output-limit.ts at upstream 0b251093e.
-//!
 //! The size limit of the model-facing text of MCP results. Longer text keeps its start and end with the
 //! middle cut out, like Codex does, and the caller may save the full text where the model can read it.
 //!
-//! Deviations:
 //! - `McpOutputSaver` is a shared async closure; `string | Uint8Array` is `McpOutputData`, and a thrown error is
-//!   the boxed error it returns, whose `to_string()` is upstream's `error.message`.
+//!   the boxed error it returns, whose `to_string()` is the error's message.
 //! - `limitMcpContent` takes the content by value and returns it unchanged when it fits, the Rust form of
 //!   returning the same array.
 

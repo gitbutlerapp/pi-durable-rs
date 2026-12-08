@@ -1,12 +1,6 @@
-//! Port of packages/durable/src/storage/sqlite/statements.ts at upstream 0b251093e.
-//!
 //! The multi-row statements of a commit call, few whatever the number of rows: rows as one JSON array parameter read
 //! through `json_each(?)` (one SQL text per table, no bound-parameter limit), and large rows bound column by column in
 //! multi-row `VALUES` of a few fixed sizes, so their already JSON-encoded records are not escaped a second time.
-//!
-//! Deviations from upstream:
-//! - `readRows` returns [`SqliteRow`]s, which callers read by column, instead of `T`.
-//! - Character counts are UTF-16 code units (`pi_js::utf16_len`), as JavaScript's `.length` counts them.
 
 use serde::Serialize;
 

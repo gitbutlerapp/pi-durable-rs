@@ -1,5 +1,3 @@
-//! Port of packages/mcp/src/input-schema.ts at upstream 0b251093e.
-//!
 //! An MCP tool's input schema in the shape LLM tool APIs accept.
 
 use serde_json::{Map, Value};

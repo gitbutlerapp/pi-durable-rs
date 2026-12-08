@@ -1,8 +1,3 @@
-//! Port of packages/durable/src/images/fit.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: `fit_image` takes the bytes by value, as `ImageProcessor::prepare` does; a processor's
-//! `Err` is upstream's rejected promise. The agent document is read through `HookApi`'s `DocumentReader`.
-
 // `@earendil-works/pi-durable/images/fit`: images entering a conversation, fitted to its model's limits by any
 // `ImageProcessor` before they are stored, so the transcript (and the provider's prompt cache) never changes later: a
 // host's input before it is submitted (`fitImage`, `fitImages`), and the results of the model's tool calls

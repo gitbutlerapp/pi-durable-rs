@@ -1,10 +1,7 @@
-//! Port of yaml 2.9.0 dist/compose/composer.js.
+//! The composer turns the parser's CST tokens into documents. It also holds [`ComposeContext`] and [`OnError`].
 //!
-//! The composer turns the parser's CST tokens into documents. Here it also holds what upstream passes around as
-//! `ctx` and `onError`: [`ComposeContext`] and [`OnError`].
-//!
-//! Not ported: document comments (`parsePrelude`, `decorate`'s comment handling) and warnings, which `YAML.parse` does not
-//! return. Upstream's warnings only reach `console.warn`.
+//! Left out: document comments (`parsePrelude`, `decorate`'s comment handling) and warnings, which `YAML.parse` does
+//! not return.
 
 use super::compose_doc::compose_doc;
 use super::resolve_end::resolve_end;
@@ -19,7 +16,7 @@ pub fn len(s: &str) -> usize {
     s.chars().count()
 }
 
-/// What upstream passes as the first argument of `onError`, turned into a range by `getErrorPos`.
+/// The first argument of `onError`, turned into a range by `getErrorPos`.
 pub enum ErrorSource<'a> {
     Offset(usize),
     Range(usize, usize),
@@ -43,8 +40,8 @@ impl ErrorSource<'_> {
 #[derive(Debug, Default)]
 pub struct OnError {
     pub errors: Vec<YamlError>,
-    /// Set while the composer unwinds from a stack overflow (see [`crate::STACK_SIZE`]): upstream's thrown `RangeError`
-    /// skips the rest of the collections it passes, so they report nothing.
+    /// Set while the composer unwinds from a stack overflow (see [`crate::STACK_SIZE`]): the thrown `RangeError` skips
+    /// the rest of the collections it passes, so they report nothing.
     pub unwinding: bool,
 }
 
@@ -91,7 +88,7 @@ pub struct ComposeContext {
     pub pushed_tags: Vec<&'static str>,
     /// How many collections enclose the node being composed.
     pub depth: usize,
-    /// The call stack upstream's composer would use for the collections that enclose the node; see
+    /// The call stack the `yaml` package's composer would use for the collections that enclose the node; see
     /// [`crate::STACK_SIZE`].
     pub stack_used: u64,
     /// While unwinding from a stack overflow: the depth of the collection whose `composeNode` catches it.
@@ -132,7 +129,7 @@ impl Composer {
         }
     }
 
-    /// Compose tokens into documents. `force_doc` and `end_offset` as upstream's.
+    /// Compose tokens into documents.
     pub fn compose(
         &mut self,
         tokens: &[Token],

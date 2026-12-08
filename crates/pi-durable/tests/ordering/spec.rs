@@ -1,4 +1,4 @@
-//! Guarantees of packages/durable/docs/spec.md about the Session line, publication, observers, close and failures.
+//! Guarantees about the Session line, publication, observers, close and failures.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -26,9 +26,9 @@ use crate::support::{
 
 const CALLERS: usize = 6;
 
-/// spec.md:62-64 (invariant 2), spec.md:85-86: commits are published in line order, to the Session's own observers and to
-/// host observers. Six callers, the test body one of them, each make eight commits at once to conversations of their
-/// own, so the line interleaves them and the writer stores several in one call.
+/// Commits are published in line order, to the Session's own observers and to host observers. Six callers, the test
+/// body one of them, each make eight commits at once to conversations of their own, so the line interleaves them and
+/// the writer stores several in one call.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn publishes_commits_in_line_order() {
     const PER_CALLER: usize = 8;
@@ -74,9 +74,9 @@ async fn publishes_commits_in_line_order() {
     }
 }
 
-/// spec.md:67-70 (invariant 2), spec.md:2066-2068: a deferred commit is published when memory adopts it, once the
-/// commits before it are published. Callers mix immediate and deferred commits; storage is slow, so deferred commits
-/// queue behind immediate ones in flight. The Session's own observers get them in line order.
+/// A deferred commit is published when memory adopts it, once the commits before it are published. Callers mix
+/// immediate and deferred commits; storage is slow, so deferred commits queue behind immediate ones in flight. The
+/// Session's own observers get them in line order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn publishes_a_deferred_commit_once_the_commits_before_it_are_published() {
     const PER_CALLER: usize = 8;
@@ -113,9 +113,9 @@ async fn publishes_a_deferred_commit_once_the_commits_before_it_are_published() 
     }
 }
 
-/// spec.md:82 (invariant 7), spec.md:1872-1874: the line runs one job at a time, a commit's callback and its
-/// settlement or a read on the line, also when callbacks await. Callers on several threads make commits and line reads
-/// whose bodies await several times; at no point do two of them run.
+/// The line runs one job at a time, a commit's callback and its settlement or a read on the line, also when callbacks
+/// await. Callers on several threads make commits and line reads whose bodies await several times; at no point do two
+/// of them run.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn runs_one_commit_callback_at_a_time() {
     const PER_CALLER: usize = 10;
@@ -186,10 +186,10 @@ fn leave(active: &AtomicUsize) {
     active.fetch_sub(1, Ordering::SeqCst);
 }
 
-/// spec.md:83-85 (invariant 7), spec.md:1883-1892: a callback never observes what an unpublished commit wrote; at its
-/// first read of such a key it waits until that commit is stored and published. Every caller increments one note,
-/// some commits deferred; when a callback reads `n`, exactly the `n - 1` increments before it are published. Close
-/// stores what deferred commits hold, and the reopened note has every increment.
+/// A callback never observes what an unpublished commit wrote; at its first read of such a key it waits until that
+/// commit is stored and published. Every caller increments one note, some commits deferred; when a callback reads `n`,
+/// exactly the `n - 1` increments before it are published. Close stores what deferred commits hold, and the reopened
+/// note has every increment.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_callback_never_observes_what_an_unpublished_commit_wrote() {
     const PER_CALLER: usize = 10;
@@ -263,10 +263,10 @@ enum Kind {
 /// A job's outcome, as its caller awaits it.
 type Job = BoxFuture<'static, Result<(), AbortReason>>;
 
-/// spec.md:86 (invariant 7), spec.md:1894-1897: every job's outcome (commits with and without writes, reads,
-/// deferred commits, callback errors) is delivered in line order. Callers on several threads make the jobs and hand
-/// their futures to the test body, which polls them all in one task, later jobs in line order first: a job found
-/// pending after a later job was found settled got its outcome out of order.
+/// Every job's outcome (commits with and without writes, reads, deferred commits, callback errors) is delivered in line
+/// order. Callers on several threads make the jobs and hand their futures to the test body, which polls them all in one
+/// task, later jobs in line order first: a job found pending after a later job was found settled got its outcome out of
+/// order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn delivers_every_outcome_in_line_order() {
     const PER_CALLER: usize = 10;
@@ -407,9 +407,9 @@ fn outcome_job(
     }
 }
 
-/// spec.md:86-88 (invariant 7), spec.md:1966-1967, spec.md:6307-6308: watch listeners run later, as tasks the line
-/// never waits for; commits never wait for a callback to settle. A watch's listener blocks until the end of the test;
-/// callers on several threads commit to the document it watches and to others meanwhile, and every commit resolves.
+/// Watch listeners run later, as tasks the line never waits for; commits never wait for a callback to settle. A watch's
+/// listener blocks until the end of the test; callers on several threads commit to the document it watches and to
+/// others meanwhile, and every commit resolves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_line_never_waits_for_a_watch_listener() {
     const PER_CALLER: usize = 5;
@@ -475,9 +475,9 @@ async fn the_line_never_waits_for_a_watch_listener() {
     }
 }
 
-/// spec.md:6143, spec.md:6302-6308: a watch has one serialized listener: it awaits the listener before its next call,
-/// and each call has the newest committed value, so the values it delivers only grow. Callers on several threads
-/// increment the watched note while the listener sleeps a little in each call.
+/// A watch has one serialized listener: it awaits the listener before its next call, and each call has the newest
+/// committed value, so the values it delivers only grow. Callers on several threads increment the watched note while
+/// the listener sleeps a little in each call.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn calls_a_watch_listener_one_call_at_a_time_in_commit_order() {
     const PER_CALLER: usize = 10;
@@ -539,8 +539,8 @@ async fn calls_a_watch_listener_one_call_at_a_time_in_commit_order() {
     }
 }
 
-/// spec.md:1915-1917, spec.md:1920-1922: host `observeCommits()` observers of a commit run before the next commit is
-/// published. At each host observer call, the commit it gets is the newest the Session's own observers have.
+/// Host `observeCommits()` observers of a commit run before the next commit is published. At each host observer call,
+/// the commit it gets is the newest the Session's own observers have.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn host_observers_of_a_commit_run_before_the_next_is_published() {
     host_observers(false).await;
@@ -617,13 +617,12 @@ async fn host_observers(run_on_core: bool) {
 pub enum Continuation {
     /// Host code run on the core with `run_on_core`, called from a host thread other than the core's, one per caller,
     /// each with a single-threaded runtime. A plain caller outside the core, on either kind of runtime, is promised
-    /// only that it was resumed before the core's next step (PORTING.md, "Runtime"; `rust_port`); upstream's test
-    /// body runs on the Session's event loop, and `run_on_core` is its port.
+    /// only that it was resumed before the core's next step.
     HostThreadRunOnCore,
-    /// A task spawned on the Session's core, as upstream's continuations run on the Session's event loop.
+    /// A task spawned on the Session's core.
     Core,
     /// Host code run on the core with `run_on_core`, called from tasks of the test's 4-worker runtime: the form a
-    /// multi-threaded host uses to get upstream's full order.
+    /// multi-threaded host uses to get the full order.
     RunOnCore,
 }
 
@@ -715,10 +714,9 @@ fn check_newest(
     }
 }
 
-/// spec.md:1920-1923, group-commit.md:28-29 and 217-220, writer.ts:74-75 and 239: two commits of one storage call are
-/// published a macrotask apart, so the continuation of the `commit()` the first resolves starts before the second is
-/// published. Upstream runs every continuation on the Session's event loop; here each caller is a host thread with a
-/// single-threaded runtime of its own that runs its commit and continuation through `SessionImpl::run_on_core`.
+/// Two commits of one storage call are published a macrotask apart, so the continuation of the `commit()` the first
+/// resolves starts before the second is published. Each caller is a host thread with a single-threaded runtime of its
+/// own that runs its commit and continuation through `SessionImpl::run_on_core`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published()
  {
@@ -726,7 +724,7 @@ async fn a_commit_continuation_run_on_the_core_from_a_host_thread_starts_before_
 }
 
 /// As [`a_commit_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published`], with the continuations
-/// spawned on the Session's core: the form upstream's event loop gives.
+/// spawned on the Session's core.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_continuation_on_the_core_starts_before_the_next_commit_is_published() {
     commit_continuations(Continuation::Core).await;
@@ -740,8 +738,8 @@ async fn a_commit_continuation_run_on_the_core_from_a_multi_thread_caller_starts
     commit_continuations(Continuation::RunOnCore).await;
 }
 
-/// spec.md:1953-1957: an observer detached before the dispatch of a commit does not get it. Observers are detached
-/// from host threads while callers commit; no observer gets a commit once its `detach()` returned.
+/// An observer detached before the dispatch of a commit does not get it. Observers are detached from host threads while
+/// callers commit; no observer gets a commit once its `detach()` returned.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_detached_host_observer_gets_no_commit_once_detach_returned() {
     const OBSERVERS: usize = 8;
@@ -813,9 +811,9 @@ async fn a_detached_host_observer_gets_no_commit_once_detach_returned() {
     }
 }
 
-/// spec.md:1957-1958: a host observer's `end` comes once the Session has closed, after its last publication. Callers
-/// commit from several threads while another thread closes the Session; no publication reaches the observer after
-/// `end`, and it got every commit that resolved.
+/// A host observer's `end` comes once the Session has closed, after its last publication. Callers commit from several
+/// threads while another thread closes the Session; no publication reaches the observer after `end`, and it got every
+/// commit that resolved.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_host_observer_ends_after_its_last_publication() {
     const PER_CALLER: usize = 8;
@@ -870,8 +868,8 @@ async fn a_host_observer_ends_after_its_last_publication() {
     }
 }
 
-/// spec.md:1960-1961, spec.md:1980-1981: close listeners run when close begins, after admission is sealed. A caller
-/// that saw the close listener run before it called `commit()` gets a rejection.
+/// Close listeners run when close begins, after admission is sealed. A caller that saw the close listener run before it
+/// called `commit()` gets a rejection.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_listeners_run_after_admission_is_sealed() {
     const PER_CALLER: usize = 30;
@@ -930,9 +928,9 @@ async fn close_listeners_run_after_admission_is_sealed() {
     }
 }
 
-/// spec.md:1980-1986, group-commit.md:223-226: closing lets the admitted callbacks finish, settles and publishes every
-/// pending and in-flight storage call, and then closes Storage. Callers commit from several threads while another
-/// closes; Storage closes after its last commit call ended, and every commit that resolved is stored.
+/// Closing lets the admitted callbacks finish, settles and publishes every pending and in-flight storage call, and then
+/// closes Storage. Callers commit from several threads while another closes; Storage closes after its last commit call
+/// ended, and every commit that resolved is stored.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_stores_and_publishes_every_admitted_commit_before_storage_closes() {
     const PER_CALLER: usize = 8;
@@ -996,8 +994,8 @@ async fn close_stores_and_publishes_every_admitted_commit_before_storage_closes(
     }
 }
 
-/// spec.md:1986-1989, group-commit.md:227-228: `unloadDocuments()` waits until every commit admitted before it is
-/// published. A commit is held in storage while several threads unload; no unload resolves before it is published.
+/// `unloadDocuments()` waits until every commit admitted before it is published. A commit is held in storage while
+/// several threads unload; no unload resolves before it is published.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unload_waits_until_every_admitted_commit_is_published() {
     for iteration in 0..20 {
@@ -1046,10 +1044,10 @@ async fn unload_waits_until_every_admitted_commit_is_published() {
     }
 }
 
-/// spec.md:2063-2066, group-commit.md:212-213: held operations leave their queue at a commit's logical admission, so
-/// a commit never stores a hold adopted after it in line order, and every stored document is a state memory had.
-/// Callers on several threads increment three notes, every other commit deferred; each stored revision a host observer
-/// sees of a note is higher than the one before, and after close the reopened notes have every increment.
+/// Held operations leave their queue at a commit's logical admission, so a commit never stores a hold adopted after it
+/// in line order, and every stored document is a state memory had. Callers on several threads increment three notes,
+/// every other commit deferred; each stored revision a host observer sees of a note is higher than the one before, and
+/// after close the reopened notes have every increment.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_never_stores_a_hold_adopted_after_it() {
     const PER_CALLER: usize = 12;
@@ -1145,10 +1143,10 @@ pub fn refuses(writes: &[StorageWrite]) -> bool {
         .any(|write| matches!(write, StorageWrite::Entry { value } if value.kind == "refuse"))
 }
 
-/// spec.md:6927-6935, spec.md:6952-6953, spec.md:64-66: each commit of a storage call gets its own outcome, in line
-/// order: the commits before a refused one resolve, it rejects with the refusal, and every job after it in line order
-/// gets `SessionFailed`, also when its callback ran before the failure; nothing after it is published. Callers on
-/// several threads make commits and line reads; one commit in the middle is refused.
+/// Each commit of a storage call gets its own outcome, in line order: the commits before a refused one resolve, it
+/// rejects with the refusal, and every job after it in line order gets `SessionFailed`, also when its callback ran
+/// before the failure; nothing after it is published. Callers on several threads make commits and line reads; one
+/// commit in the middle is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn outcomes_after_a_refused_commit_are_session_failed_in_line_order() {
     const PER_CALLER: usize = 8;
@@ -1236,9 +1234,9 @@ async fn outcomes_after_a_refused_commit_are_session_failed_in_line_order() {
     }
 }
 
-/// spec.md:6930-6933, spec.md:6963-6965, writer.ts:195-198 and 284-286: a refusal fails the Session once the commits
-/// before it are published and the host observers got the last of them. Close listeners run when the failure closes
-/// the Session; at that point the host observer has every commit the Session's own observers have.
+/// A refusal fails the Session once the commits before it are published and the host observers got the last of them.
+/// Close listeners run when the failure closes the Session; at that point the host observer has every commit the
+/// Session's own observers have.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_session_fails_after_host_observers_got_every_published_commit() {
     const PER_CALLER: usize = 8;
@@ -1366,10 +1364,10 @@ async fn one_call(
     (settled, session, published)
 }
 
-/// spec.md:6936-6940, spec.md:62-64, group-commit.md:138-139: a storage call that rejects after storing some of its
-/// commits does not roll them back: they are published, host observers get them, and then they reject with the
-/// storage error, as do the commits it did not store, which are not published; the Session fails with that error.
-/// Callers on several threads admit commits behind a held one; the call that stores them stores half and rejects.
+/// A storage call that rejects after storing some of its commits does not roll them back: they are published, host
+/// observers get them, and then they reject with the storage error, as do the commits it did not store, which are not
+/// published; the Session fails with that error. Callers on several threads admit commits behind a held one; the call
+/// that stores them stores half and rejects.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_call_that_rejects_after_storing_publishes_what_it_stored_then_rejects_every_commit() {
     const COUNT: usize = 6;
@@ -1414,10 +1412,9 @@ async fn a_call_that_rejects_after_storing_publishes_what_it_stored_then_rejects
 /// The error a test's adoption spy throws.
 const ADOPTION_FAILED: &str = "adoption failed";
 
-/// spec.md:6941-6945, group-commit.md:140-141: a commit whose adoption throws rejects with the adoption error and the
-/// Session fails; the commits after it in the call are durable but not published, and reject with `SessionFailed`.
-/// The commits before it are published and resolve. Callers on several threads admit commits behind a held one; the
-/// third of the call fails to adopt.
+/// A commit whose adoption throws rejects with the adoption error and the Session fails; the commits after it in the
+/// call are durable but not published, and reject with `SessionFailed`. The commits before it are published and
+/// resolve. Callers on several threads admit commits behind a held one; the third of the call fails to adopt.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_commits_after_one_whose_adoption_throws_are_durable_unpublished_and_session_failed() {
     const COUNT: usize = 6;
@@ -1454,10 +1451,9 @@ async fn the_commits_after_one_whose_adoption_throws_are_durable_unpublished_and
 /// The error a test's own observer throws.
 const OBSERVER_FAILED: &str = "observer failed";
 
-/// spec.md:6941-6945, group-commit.md:140-141: a commit whose own observer (`followCommits`) throws stands and
-/// resolves, and the Session fails; the commits after it in the call are durable but not published, and reject with
-/// `SessionFailed`. Callers on several threads admit commits behind a held one; an own observer throws at the third
-/// of the call.
+/// A commit whose own observer (`followCommits`) throws stands and resolves, and the Session fails; the commits after
+/// it in the call are durable but not published, and reject with `SessionFailed`. Callers on several threads admit
+/// commits behind a held one; an own observer throws at the third of the call.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_commits_after_one_whose_own_observer_throws_are_durable_unpublished_and_session_failed()
  {
@@ -1528,10 +1524,9 @@ fn check_failed_publication(
     );
 }
 
-/// spec.md:1896-1897, group-commit.md:203-206, session.ts:481-486: a scheduler commit (`commit_internal`) that writes
-/// nothing and waited at no gate delivers at once, ahead of the outcome of an unpublished commit before it; one that
-/// writes waits for its own publication and every earlier outcome. A commit is held in storage while callers on
-/// several threads make internal commits without writes, then with writes.
+/// A scheduler commit (`commit_internal`) that writes nothing and waited at no gate delivers at once, ahead of the
+/// outcome of an unpublished commit before it; one that writes waits for its own publication and every earlier outcome.
+/// A commit is held in storage while callers on several threads make internal commits without writes, then with writes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_internal_commit_without_writes_delivers_at_once_and_one_with_writes_after_its_publication()
  {

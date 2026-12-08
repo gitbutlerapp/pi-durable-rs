@@ -1,6 +1,4 @@
-//! Port of yaml 2.9.0 dist/compose/compose-scalar.js.
-//!
-//! Not ported: the `stringKeys` option and the `compat` schema check, both off by default.
+//! Left out: the `stringKeys` option and the `compat` schema check, both off by default.
 
 use super::composer::{ComposeContext, ErrorSource, OnError};
 use super::resolve_block_scalar::resolve_block_scalar;

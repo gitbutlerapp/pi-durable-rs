@@ -1,20 +1,13 @@
-//! Port of packages/ai/src/utils/retry.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The patterns are `regex` crate patterns that match what upstream's JavaScript patterns match, as in
+//! - The patterns are `regex` crate patterns that match what the TypeScript pi-ai's JavaScript patterns match, as in
 //!   `overflow.rs`: JavaScript `\s`, `\S` and `.` are written as explicit classes, because the `regex` crate's are
 //!   Unicode-aware and its `.` matches `\r`, U+2028 and U+2029. The `regex` crate has no lookaround, so a lookbehind
 //!   becomes the neighbouring character or the string's start, and a lookahead the neighbouring character or the
 //!   string's end; for `test()` that is the same. Case-insensitive matching follows Unicode simple case folding, which
 //!   also folds U+212A (Kelvin sign) and U+017F (long s) into ASCII letters, where JavaScript's non-Unicode `/i` does
 //!   not.
-//! - `RetryCallbacks` holds boxed async closures. `onRetryFinished`'s optional `finalError` is an `Option<String>`.
-//!   A callback's `Err` is upstream's throw: `retryAssistantCall` rejects with it at once, so it returns a `Result`.
-//! - `produce` returns a `Result`: its `Err` is upstream's rejected promise, which `retryAssistantCall` passes on at
-//!   once without retrying and without calling `onRetryFinished`, as upstream's `await produce()` throws out of the
-//!   loop.
-//! - `RetrySleepAbortError` is not a type: the Rust sleep fails only when the signal aborts, so the branch that
-//!   rethrows other errors has nothing to rethrow.
+//! - `RetryCallbacks` holds boxed async closures. `retry_assistant_call` returns a callback's `Err` at once.
+//! - `produce` returns a `Result`: `retry_assistant_call` returns its `Err` at once, without retrying and without
+//!   calling `on_retry_finished`.
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -170,10 +163,9 @@ static RETRYABLE_PROVIDER_ERROR_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
         "stream ended before a terminal response event",
         "http2 request did not get a response",
         // An OpenAI-compatible stream that ended with `finish_reason: "error"`, which OpenRouter
-        // sends when its provider fails mid-stream; see `mapStopReason` in openai-completions.ts.
+        // sends when its provider fails mid-stream.
         "provider finish_reason: error",
-        // Mistral's `finish_reason: "error"` for a transient server failure; see `mapChatStopReason`
-        // in mistral-conversations.ts (#10487).
+        // Mistral's `finish_reason: "error"` for a transient server failure (#10487).
         "provider stopped with: error",
         // Gemini's transient `MALFORMED_RESPONSE` stop on native google-generative-ai and google-vertex
         // adapters (#12622).
@@ -243,8 +235,7 @@ fn is_safe_integer(value: f64) -> bool {
     value.is_finite() && value.trunc() == value && value.abs() <= MAX_SAFE_INTEGER
 }
 
-/// The delay before retry `attempt` (1-indexed). Upstream takes `Pick<RetryPolicy, "baseDelayMs" |
-/// "maxAgentDelayMs">`; `enabled` and `maxRetries` are not read.
+/// The delay before retry `attempt` (1-indexed). `enabled` and `maxRetries` are not read.
 pub fn retry_delay_ms(policy: &RetryPolicy, attempt: f64) -> f64 {
     let delay = policy.base_delay_ms * 2f64.powf(0f64.max(attempt - 1.0));
     let safe_delay = if is_safe_integer(delay) {
@@ -298,7 +289,7 @@ impl RetryCallbacks {
     }
 }
 
-/// Waits `ms` milliseconds; `Err(())` (upstream's `RetrySleepAbortError`) when the signal aborts first or already has.
+/// Waits `ms` milliseconds; `Err(())` when the signal aborts first or already has.
 async fn sleep(ms: f64, signal: Option<&AbortSignal>) -> Result<(), ()> {
     if signal.is_some_and(AbortSignal::aborted) {
         return Err(());
@@ -469,8 +460,7 @@ mod tests {
         assert!(!retryable("request to a\u{feff}b failed, reason:"));
     }
 
-    /// Upstream's `await produce()` throws out of the loop: a rejected attempt is not retried, even after a retry was
-    /// scheduled, and `onRetryFinished` is not called.
+    /// A rejected attempt is not retried, even after a retry was scheduled, and `onRetryFinished` is not called.
     #[tokio::test(start_paused = true)]
     async fn a_rejected_produce_rejects_at_once() {
         let calls = std::sync::Arc::new(parking_lot::Mutex::new(0));

@@ -1,6 +1,3 @@
-//! Port of packages/durable/src/codemode/codemode.ts at upstream 0b251093e, with the app's patch change 1
-//! (patches/ts/01-codemode-section.patch): the `codemode` section leaves out the tools the request offers.
-//!
 //! Durable code mode: a tool that runs model-written JavaScript in a QuickJS sandbox, whose script survives a restart.
 //!
 //! Problem: a script is in-memory VM state. A restart while
@@ -38,21 +35,11 @@
 //! or when the script diverges: it makes another call, or calls in another order, than the journal says. Each ends the
 //! call with an error result.
 //!
-//! Deviations from upstream:
-//! - `CodemodeCall` runs as one loop inside `execute()`, as JavaScript's event loop runs upstream's class: the
-//!   sandbox's callbacks (`onStarted`, `onCall`, `onIdle`) arrive over a channel, each promise upstream starts with
-//!   `void` or `.then()` is a future whose completion is an event the loop handles, and continuations upstream runs
-//!   after an already resolved promise (`gate.then()`, `await this.gate`) wait in a queue the loop drains after each
-//!   event. Each callback carries the run's `finished` as it was when the sandbox made it, since the loop sees it later.
-//!   Futures still in flight when the script's result arrives are dropped, where upstream's continue and find the call
-//!   stopped.
-//! - `CodemodeToolOptions.sandbox` is any [`CodemodeSandboxStart`]: `CodemodeSandbox` or a `CodemodeSandboxBase`,
-//!   or a host's wrapper around one.
-//! - `CodemodeGlobal.execute` is a boxed async closure that gets the call's arguments (`None` for `undefined`).
-//! - The documents are read into the structs below and written through drafts with the same operations upstream's
-//!   Proxy drafts record; the stored results are built as JSON in upstream's key order.
-//! - The seed is `crypto.getRandomValues` on four bytes (`pi_js::globals`), read as a little-endian `u32` as a
-//!   `Uint32Array` reads them.
+//! `CodemodeCall` runs as one loop inside `execute()`: the sandbox's callbacks (`onStarted`, `onCall`, `onIdle`) arrive
+//! over a channel, each future the call starts is an event the loop handles when it completes, and continuations after
+//! an already resolved gate wait in a queue the loop drains after each event. Each callback carries the run's
+//! `finished` as it was when the sandbox made it, since the loop sees it later. Futures still in flight when the
+//! script's result arrives are dropped.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -387,8 +374,7 @@ pub struct CodemodeToolInput {
     pub code: String,
 }
 
-/// What runs the scripts: `CodemodeSandbox`, a `CodemodeSandboxBase`, or a host's wrapper around one
-/// (upstream's `CodemodeSandboxBase`, whose `start` a host may replace).
+/// What runs the scripts: `CodemodeSandbox`, a `CodemodeSandboxBase`, or a host's wrapper around one.
 pub trait CodemodeSandboxStart: Send + Sync {
     fn start(
         &self,
@@ -615,8 +601,8 @@ fn json_error(error: serde_json::Error) -> AbortReason {
     AbortReason::error(error)
 }
 
-/// A tool result as upstream's code mode stores it (`copyJson` with `omitUndefinedProperties`): `output`, `isError`,
-/// `diagnostics` when set, then `details`.
+/// A tool result as code mode stores it: `output`, `isError`, `diagnostics` when set, then `details`, the key order
+/// the TypeScript pi-durable writes.
 fn result_json(result: &ToolExecutionResult) -> JsonValue {
     let mut object = Map::new();
     if let Some(output) = &result.output {
@@ -741,7 +727,7 @@ enum Event {
     },
 }
 
-/// A continuation upstream runs after a resolved promise: `gate.then(...)`, or `release()` after `await this.gate`.
+/// A continuation that runs after a resolved promise: `gate.then(...)`, or `release()` after `await this.gate`.
 enum Microtask {
     ReplayTool(CodemodeHostCall),
     DeliverReplayed,
@@ -1041,7 +1027,7 @@ impl CodemodeCall {
                 .await;
         }
 
-        // Removed when the run ends or its future is dropped: upstream's `finally { removeEventListener(...) }`.
+        // Removed when the run ends or its future is dropped.
         let _listener = context.abort_signal().and_then(|signal| {
             let controller = self.controller.clone();
             let reason = signal.clone();
@@ -1170,7 +1156,7 @@ impl CodemodeCall {
                 "The code mode sandbox was closed while the script ran",
             ));
         }
-        // A replay that ends where the live run went on is a divergence (design §4.3).
+        // A replay that ends where the live run went on is a divergence.
         // Within the replayed part, the first run included: a rerun without journal entries replays that much too.
         if let Some(during) = result.during()
             && self.rerun
@@ -2819,11 +2805,11 @@ mod tests {
         opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
     }
 
-    /// Upstream's records of a script's `tools.read(a)` for a string, a number, an array and `null`, written by the
-    /// TypeScript scenario runner at the pin for a copy of fixtures/scenarios/codemode-script.json with this test's
-    /// script and a `read` tool that answers "x": per nested call its task input, its `pi.tool.nested-call` document as
-    /// created and the change that adds its result, and the `pi.live` slot it gets, as JSON text.
-    const NON_OBJECT_CALLS_UPSTREAM: [[&str; 4]; 4] = [
+    /// The records of a script's `tools.read(a)` for a string, a number, an array and `null`, written by the TypeScript
+    /// pi-durable's scenario runner for a copy of crates/pi-durable/tests/scenarios/fixtures/codemode-script.json with
+    /// this test's script and a `read` tool that answers "x": per nested call its task input, its `pi.tool.nested-call`
+    /// document as created and the change that adds its result, and the `pi.live` slot it gets, as JSON text.
+    const NON_OBJECT_CALLS_TYPESCRIPT: [[&str; 4]; 4] = [
         [
             r#"{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c1","call":{"type":"toolCall","id":"call-1/c1","name":"read","arguments":"a.txt"}}"#,
             r#"{"version":1,"kind":"base","value":{"kind":"nested","taskId":17}}"#,
@@ -2851,9 +2837,9 @@ mod tests {
     ];
 
     /// The code mode tool result's details in the same run.
-    const NON_OBJECT_CALLS_DETAILS_UPSTREAM: &str = r#"{"calls":[{"id":1,"name":"read","args":"\"a.txt\"","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got string\n\nReceived arguments:\n\"a.txt\""},{"id":2,"name":"read","args":"1","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got integer\n\nReceived arguments:\n1"},{"id":3,"name":"read","args":"[1]","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got array\n\nReceived arguments:\n[\n  1\n]"},{"id":4,"name":"read","args":"null","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - path: missing\n\nReceived arguments:\n{}"}]}"#;
+    const NON_OBJECT_CALLS_DETAILS_TYPESCRIPT: &str = r#"{"calls":[{"id":1,"name":"read","args":"\"a.txt\"","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got string\n\nReceived arguments:\n\"a.txt\""},{"id":2,"name":"read","args":"1","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got integer\n\nReceived arguments:\n1"},{"id":3,"name":"read","args":"[1]","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got array\n\nReceived arguments:\n[\n  1\n]"},{"id":4,"name":"read","args":"null","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - path: missing\n\nReceived arguments:\n{}"}]}"#;
 
-    /// Every number at key `durationMs` set to 0: upstream's scenario clock stands still, the test clock ticks per read.
+    /// Every number at key `durationMs` set to 0: the recorded run's clock stands still, the test clock ticks per read.
     fn zero_durations(value: &mut JsonValue) {
         match value {
             JsonValue::Object(map) => {
@@ -2963,7 +2949,7 @@ mod tests {
             .iter()
             .map(|write| serde_json::to_value(write).unwrap())
             .collect();
-        // The task IDs follow the order of the IDs upstream's run minted; the test maps its own onto them.
+        // The task IDs follow the order of the IDs the recorded run minted; the test maps its own onto them.
         let inputs: Vec<&JsonValue> = writes
             .iter()
             .filter(|write| write["type"] == "task" && write["value"]["input"]["kind"] == "nested")
@@ -3030,9 +3016,9 @@ mod tests {
         zero_durations(&mut details);
         assert_eq!(
             pi_js::stringify(&details),
-            NON_OBJECT_CALLS_DETAILS_UPSTREAM
+            NON_OBJECT_CALLS_DETAILS_TYPESCRIPT
         );
-        let expected: Vec<[String; 4]> = NON_OBJECT_CALLS_UPSTREAM
+        let expected: Vec<[String; 4]> = NON_OBJECT_CALLS_TYPESCRIPT
             .iter()
             .map(|records| records.map(str::to_owned))
             .collect();

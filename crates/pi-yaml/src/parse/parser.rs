@@ -1,11 +1,8 @@
-//! Port of yaml 2.9.0 dist/parse/parser.js.
+//! The parser's methods push the tokens they make to `out`. They reach the stack's top token and arrays inside its
+//! parent (`getPrevProps`) through `self.stack` by index.
 //!
-//! Upstream's generators become methods that push the tokens they yield to `out`. Upstream holds references to the
-//! stack's top token and to arrays inside its parent (`getPrevProps`); here the methods reach them through
-//! `self.stack` by index, which mutates the same tokens.
-//!
-//! Offsets count chars of the source, not UTF-16 code units. `onNewLine` is the `line_starts` field, which collects
-//! the offsets upstream passes to it. `process.env.LOG_TOKENS` is not ported.
+//! Offsets count chars of the source, not UTF-16 code units. `onNewLine` is the `line_starts` field, which collects the
+//! offsets passed to it.
 
 use super::cst::{CollectionItem, Token, TokenType, token_type};
 use super::lexer::Lexer;
@@ -14,7 +11,7 @@ fn includes_token(list: &[Token], ty: TokenType) -> bool {
     list.iter().any(|token| token.ty == ty)
 }
 
-/// Returns `None` where upstream returns -1.
+/// Returns `None` where JavaScript returns -1.
 fn find_non_empty_index(list: &[Token]) -> Option<usize> {
     list.iter().position(|token| {
         !matches!(
@@ -37,7 +34,7 @@ fn is_flow_token(token: Option<&Token>) -> bool {
     })
 }
 
-/// Returns `None` where upstream returns a fresh empty array.
+/// Returns `None` for no tokens.
 fn get_prev_props(parent: &mut Token) -> Option<&mut Vec<Token>> {
     match parent.ty {
         TokenType::Document => Some(&mut parent.start),
@@ -145,7 +142,7 @@ fn start_item(start: Vec<Token>) -> CollectionItem {
     }
 }
 
-/// An item `{ start, key, sep }`, where `key: None` is upstream's `key: null`.
+/// An item `{ start, key, sep }`, where `key: None` is `key: null`.
 fn key_item(start: Vec<Token>, key: Option<Token>, sep: Vec<Token>) -> CollectionItem {
     CollectionItem {
         start,
@@ -186,10 +183,10 @@ pub struct Parser {
     source: String,
     /// The length of `source` in chars.
     source_len: usize,
-    /// The type of the current token, set in parse(). Upstream starts with `''`; it is always set before it is read.
+    /// The type of the current token, set in parse(). It is always set before it is read.
     ty: TokenType,
     lexer: Lexer,
-    /// The start position of each new line (including the start of input), upstream's `onNewLine` calls.
+    /// The start position of each new line (including the start of input).
     pub line_starts: Vec<usize>,
     /// The tokens yielded so far.
     out: Vec<Token>,
@@ -561,7 +558,7 @@ impl Parser {
         }
     }
 
-    /// Upstream's loop that calls `onNewLine` after each `\n` in `this.source`.
+    /// Calls `onNewLine` after each `\n` in `this.source`.
     fn push_new_lines_in_source(&mut self) {
         for (i, ch) in self.source.chars().enumerate() {
             if ch == '\n' {
@@ -868,14 +865,14 @@ impl Parser {
                 }
                 return;
             }
-            // Upstream breaks out of the switch when the item has a value or the indent is not deeper.
+            // Breaks out of the switch when the item has a value or the indent is not deeper.
             TokenType::Anchor | TokenType::Tag
                 if !(seq.items[last].value.is_some() || self.indent <= seq_indent) =>
             {
                 seq.items[last].start.push(st);
                 return;
             }
-            // Upstream breaks out of the switch when the indent differs.
+            // Breaks out of the switch when the indent differs.
             TokenType::SeqItemInd if self.indent == seq_indent => {
                 let it = &mut seq.items[last];
                 if it.value.is_some() || includes_token(&it.start, TokenType::SeqItemInd) {
@@ -1130,7 +1127,7 @@ mod tests {
     use super::*;
     use serde_json::{Map, Value, json};
 
-    /// Upstream's CST for each input of a corpus, made by running yaml 2.9.0's `Parser` in Node with a
+    /// The `yaml` package's CST for each input of a corpus, made by running yaml 2.9.0's `Parser` in Node with a
     /// `LineCounter`. The script converted every offset and line start from UTF-16 code units to chars.
     const FIXTURE: &str = include_str!("testdata/cst.json");
 
@@ -1138,7 +1135,7 @@ mod tests {
         Value::Array(tokens.iter().map(token_json).collect())
     }
 
-    /// The JSON upstream's token of the same shape gives, with only the fields that shape has.
+    /// The JSON the `yaml` package's token of the same shape gives, with only the fields that shape has.
     fn token_json(token: &Token) -> Value {
         let mut obj = Map::new();
         obj.insert("type".into(), json!(token.ty.as_str()));
@@ -1207,7 +1204,7 @@ mod tests {
     }
 
     #[test]
-    fn cst_matches_upstream() {
+    fn cst_matches_typescript() {
         let cases: Vec<Value> = serde_json::from_str(FIXTURE).expect("fixture is JSON");
         assert!(cases.len() >= 150);
         let mut failures = Vec::new();

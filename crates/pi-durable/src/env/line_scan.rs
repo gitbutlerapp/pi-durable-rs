@@ -1,10 +1,3 @@
-//! Port of packages/durable/src/env/line-scan.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The constructor returns `Err(RangeError)` where upstream throws a `RangeError`. It takes JavaScript numbers and
-//!   checks them as upstream does; `end_line` `None` is upstream's default, `Number.POSITIVE_INFINITY`.
-//! - `finish` consumes the scanner; upstream calls it once.
-
 use super::LineScan;
 use super::decode::{TextDecoder, range_decoder, starts_with_bom};
 
@@ -13,7 +6,7 @@ const NEWLINE: u8 = 0x0a;
 /// The largest integer a JavaScript number holds exactly, `Number.MAX_SAFE_INTEGER`.
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
-/// What upstream throws for a line range it cannot scan.
+/// The error for a line range it cannot scan.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct RangeError {
@@ -43,7 +36,7 @@ fn decoded_bytes(text: &str) -> u64 {
 #[derive(Debug, Clone)]
 pub struct LineScanner {
     start_line: u64,
-    /// `None`: to the end, upstream's `Number.POSITIVE_INFINITY`.
+    /// `None`: to the end.
     end_line: Option<u64>,
     position: u64,
     newlines: u64,
@@ -66,7 +59,7 @@ impl LineScanner {
     /// end.
     pub fn new(start_line: f64, end_line: Option<f64>) -> Result<Self, RangeError> {
         let end_line = end_line.unwrap_or(f64::INFINITY);
-        // Upstream's `!(endLine > startLine)`, which a NaN `endLine` fails too.
+        // `!(end_line > start_line)`, which a NaN `end_line` fails too.
         if !is_safe_integer(start_line)
             || start_line < 0.0
             || end_line.is_nan()

@@ -1,8 +1,6 @@
-//! Port of packages/ai/src/auth/resolve.ts at upstream 0b251093e.
-//!
 //! Rejections are `AuthError`s: a boxed `ModelsError`, or an `AbortedError` with the signal's reason when the signal
 //! aborts.
-//! `AbortSignal.timeout()` is `timeout_signal`, a signal a tokio timer aborts with a `TimeoutError`.
+//! Timeouts use `timeout_signal`, a signal a tokio timer aborts with a `TimeoutError`.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -213,7 +211,7 @@ pub async fn refresh_stored_oauth_credential(
     let lock_wait = AbortController::new();
     let cancel = lock_wait.clone();
     let reason_signal = signal.clone();
-    // Removed when this future ends or is dropped: upstream's `finally { signal.removeEventListener(...) }`.
+    // Removed when this future ends or is dropped.
     let cancel_lock_wait_guard =
         signal.add_abort_listener_guard(move || cancel.abort(reason_signal.reason()));
     let cancel_lock_wait = cancel_lock_wait_guard.id();

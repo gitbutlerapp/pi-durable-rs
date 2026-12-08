@@ -1,32 +1,29 @@
-//! Port of packages/chord/src/delta/index.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Values are [`Json`], a persistent JSON tree whose containers sit behind `Arc` (PLAN.md, section 4,
-//!   "Chord delta"). Cloning a value is O(1), and JavaScript identity (`===` on an object) is pointer identity
-//!   ([`Json::same`]). Strings are [`pi_js::SharedText`], an append-only buffer that clones share: an append op
-//!   extends the newest revision's string in place, as a JavaScript concatenation does not copy its left side, so
-//!   streaming text into a document costs time and memory linear in its length (PORTING.md, "Streaming partials").
-//!   Upstream re-exports `JsonValue` from `json.ts`; [`Json`] converts from and to that `serde_json::Value`.
+//! - Values are [`Json`], a persistent JSON tree whose containers sit behind `Arc`. Cloning a value is O(1), and
+//!   JavaScript identity (`===` on an object) is pointer identity ([`Json::same`]). Strings are [`pi_js::SharedText`],
+//!   an append-only buffer that clones share: an append op extends the newest revision's string in place, as a
+//!   JavaScript concatenation does not copy its left side, so streaming text into a document costs time and memory
+//!   linear in its length. [`Json`] converts from and to `serde_json::Value`.
 //! - Objects are [`JsonObject`], which keeps JavaScript's own-keys order itself: array-index keys first, ascending,
 //!   then the other keys in insertion order. A `serde_json::Map` or a plain `IndexMap` keeps insertion order only.
 //! - Ops are typed ([`Op`], [`WireOp`]), so a Rust op cannot hold a negative index, a fractional count or a path that
 //!   is not an array. Untrusted ops arrive as JSON: [`assert_valid_op`] and [`assert_valid_wire_op`] check them with
-//!   upstream's rules and errors and return the typed op. [`apply`] checks what the type leaves open (an empty path
-//!   for `s`, `d`, `a`, `t`, reserved segments, a permutation that is no bijection).
-//! - Copy on write uses `Arc::make_mut`: a container is copied when anything else holds it, which is what upstream's
-//!   `owned` sets track per call. [`apply`] and [`apply_immutable`] therefore share the walk; `apply` mutates
+//!   TypeScript chord's rules and errors and return the typed op. [`apply`] checks what the type leaves open (an empty
+//!   path for `s`, `d`, `a`, `t`, reserved segments, a permutation that is no bijection).
+//! - Copy on write uses `Arc::make_mut`: a container is copied when anything else holds it, which is what TypeScript
+//!   chord's `owned` sets track per call. [`apply`] and [`apply_immutable`] therefore share the walk; `apply` mutates
 //!   containers only the caller owns, and `apply_immutable` starts from a clone of the target.
 //! - `appendCopy` is the capacity reserved when a splice copies a shared array (see `splice_array`).
 //! - `ownedSlice` exists to stop V8 sliced strings from keeping their source alive; every Rust slice owns its text.
 //! - [`Json`]'s conversions from and to `serde_json::Value` and its equality add stack as a value nests
 //!   (`pi_js::depth::grow`), where a recursion past the thread's stack would abort the process.
-//! - Errors are [`DeltaError`]: upstream's `TypeError`, [`UnsafePathError`] and [`PathError`], with the same messages.
+//! - Errors are [`DeltaError`]: TypeScript chord's `TypeError`, [`UnsafePathError`] and [`PathError`], with the same
+//!   messages.
 //! - `UnsafePathError.segment` and `PathError.path` are the offending JSON, since a Rust segment cannot be negative.
 //! - A path segment or path id is a `usize`, so one of 2^64 or more (`1e21`) is refused as unsafe or as a bad id, where
 //!   JavaScript takes it as an object key or a map key. Counts (a splice's index and remove count, a trim's count)
 //!   take any non-negative integer and saturate at `usize::MAX`, which `splice` and `slice` clamp as JavaScript does.
 //!   A saturated count is written back as `18446744073709552000` ([`Op::to_json`], [`WireOp::to_json`]), where
-//!   upstream writes the number it was given (`1e+21`).
+//!   TypeScript chord writes the number it was given (`1e+21`).
 
 pub mod apply_immutable_trusted;
 pub mod diff;
@@ -51,7 +48,7 @@ pub use crate::json::TypeError;
 /// ([`pi_js::array_index`]) first, ascending, then the other keys in insertion order. An insert puts a new index key
 /// in its sorted place among the leading index keys and appends any other new key; replacing a value keeps the key's
 /// place, and a removal keeps the order of the rest. So every iteration (`Object.keys`, `entries`, the order the
-/// tracker and `diffRevisions` visit members) matches upstream's without sorting at each read.
+/// tracker and `diffRevisions` visit members) matches TypeScript chord's without sorting at each read.
 #[derive(Clone, Default, PartialEq)]
 pub struct JsonObject {
     members: IndexMap<String, Json>,
@@ -834,7 +831,7 @@ pub fn op_at(path: &[Seg], op: &Op) -> Op {
 
 // ─── Overlap ─────────────────────────────────────────────────────────────────
 
-/// `overlap` with upstream's default `probe` (64) and `maxCandidates` (8).
+/// `overlap` with TypeScript chord's default `probe` (64) and `maxCandidates` (8).
 pub fn overlap(a: &str, b: &str, scan: usize) -> usize {
     overlap_with(a, b, scan, 64, 8)
 }
@@ -910,8 +907,8 @@ fn index_of(haystack: &[u16], needle: &[u16], from: usize) -> Option<usize> {
         .find(|&start| haystack[start..start + needle.len()] == *needle)
 }
 
-/// `text.slice(start, end)` in UTF-16 code units, as a string of its own. Upstream copies the slice so that V8 does
-/// not keep the whole source string alive through it; every Rust slice owns its text already.
+/// `text.slice(start, end)` in UTF-16 code units, as a string of its own. TypeScript chord copies the slice so that V8
+/// does not keep the whole source string alive through it; every Rust slice owns its text already.
 pub fn owned_slice(text: &str, start: usize, end: Option<usize>) -> String {
     // Past isize::MAX an offset is past the end of any string; the cast would make it negative.
     let offset = |offset: usize| offset.min(isize::MAX as usize) as isize;
@@ -926,7 +923,6 @@ pub use tracker::{Change, Prepared, Tracker, TrackerError, append_text, track};
 
 // ─── Pending ops of a slow consumer ──────────────────────────────────────────
 
-// early: needed by chord-watch, which ported pending.ts ahead of task chord-delta-pending.
 pub use pending::{PendingOps, PendingTake};
 
 // ─── Path safety ─────────────────────────────────────────────────────────────
@@ -1434,8 +1430,8 @@ fn apply_op(root: &mut Json, op: &Op) -> Result<(), DeltaError> {
                 Op::Set(_, value) => {
                     Arc::make_mut(parent).insert(key.into_owned(), value.clone());
                 }
-                // Copied even when the key is missing, as upstream's `applyImmutable` copies every container on the
-                // parent path before it deletes: the result never shares the parent with the target.
+                // Copied even when the key is missing, as TypeScript chord's `applyImmutable` copies every container on
+                // the parent path before it deletes: the result never shares the parent with the target.
                 Op::Delete(_) => {
                     Arc::make_mut(parent).shift_remove(key.as_ref());
                 }
@@ -1470,8 +1466,8 @@ fn write_index(parent: &mut Vec<Json>, index: usize, value: Json) {
 }
 
 /// `Array.prototype.splice(index, remove, ...items)` on a shared array. An array something else holds is copied into
-/// one allocation sized for the result, so an append copies once instead of copying and then growing (upstream's
-/// `appendCopy`).
+/// one allocation sized for the result, so an append copies once instead of copying and then growing (TypeScript
+/// chord's `appendCopy`).
 fn splice_array(array: &mut Arc<Vec<Json>>, index: usize, remove: usize, items: &[Json]) {
     let length = array.len();
     let start = index.min(length);
@@ -1522,8 +1518,8 @@ where
     Ok(root)
 }
 
-/// The checks upstream's `copyContainers` makes while it copies the containers on `path`. The copies themselves happen
-/// in `apply_op`, through `Arc::make_mut`.
+/// The checks TypeScript chord's `copyContainers` makes while it copies the containers on `path`. The copies themselves
+/// happen in `apply_op`, through `Arc::make_mut`.
 fn check_copy_containers(root: &Json, path: &[Seg]) -> Result<(), DeltaError> {
     if !root.is_container() {
         return Err(PathError::new(path).into());

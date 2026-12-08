@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/sleep.ts at upstream 0b251093e.
-
 use std::time::Duration;
 
 use pi_js::abort::{AbortReason, AbortSignal};

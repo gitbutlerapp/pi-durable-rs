@@ -1,18 +1,16 @@
 //! `JSON.parse` with the messages of the `SyntaxError` V8 throws.
 //!
-//! serde_json builds the value, and on an error a scanner that follows V8's `JsonParser` (Node 24) writes V8's
-//! message. V8's parser keeps its own stack and reads any nesting depth, so serde_json runs here without its
-//! recursion limit (128 levels) and on a stack that grows as the nesting deepens (serde_stacker): a text nested
-//! 100,000 levels deep parses as it does upstream. Where upstream later walks such a value recursively
-//! (`JSON.stringify`, `structuredClone`, `copyJson`) and throws, the Rust walk refuses it with
-//! [`crate::StackOverflow`] (`depth.rs`). A value that may nest that deeply is dropped with [`crate::drop_deep`],
-//! since `Value`'s own drop recurses.
+//! serde_json builds the value, and on an error a scanner that follows V8's `JsonParser` (Node 24) writes V8's message.
+//! V8's parser keeps its own stack and reads any nesting depth, so serde_json runs here without its recursion limit
+//! (128 levels) and on a stack that grows as the nesting deepens (serde_stacker): a text nested 100,000 levels deep
+//! parses as it does in JavaScript. Where JavaScript later walks such a value recursively (`JSON.stringify`,
+//! `structuredClone`, `copyJson`) and throws, the Rust walk refuses it with [`crate::StackOverflow`] (`depth.rs`). A
+//! value that may nest that deeply is dropped with [`crate::drop_deep`], since `Value`'s own drop recurses.
 //!
 //! Two differences remain. V8 accepts unpaired surrogate escapes (`"\ud800"`), serde_json rejects them and its own
-//! message is used. An unexpected character that is half of a surrogate pair, or a context excerpt that cuts one,
-//! shows U+FFFD where V8 shows the lone half. And a number beyond f64's range, such as `1e400`, fails with serde_json's
-//! "number out of range at line 1 column 5", where V8 reads it as `Infinity`, which a `Value` cannot hold (David's
-//! decision of 2026-12-03, PORTING.md "Deviations").
+//! message is used. An unexpected character that is half of a surrogate pair, or a context excerpt that cuts one, shows
+//! U+FFFD where V8 shows the lone half. And a number beyond f64's range, such as `1e400`, fails with serde_json's
+//! "number out of range at line 1 column 5", where V8 reads it as `Infinity`, which a `Value` cannot hold.
 
 use std::fmt;
 
@@ -51,11 +49,11 @@ pub fn json_parse(text: &str) -> Result<Value, JsonSyntaxError> {
     })
 }
 
-/// `JSON.parse(text)` read as a `T`, where upstream casts what `JSON.parse` returns: `serde_json::from_str` without
-/// the recursion limit, so it reads any depth [`json_parse`] reads. A text that nests deeper than a few levels is
-/// read on a stack sized for its depth (`depth::on_stack_for`): `T`'s visitors recurse once per level, and on a
-/// syntax or type error after a deeply nested member they drop that member recursively, so neither may overflow the
-/// thread's stack. A `T` that keeps such a member is the caller's to drop with [`crate::drop_deep`].
+/// `JSON.parse(text)` read as a `T`: `serde_json::from_str` without the recursion limit, so it reads any depth
+/// [`json_parse`] reads. A text that nests deeper than a few levels is read on a stack sized for its depth
+/// (`depth::on_stack_for`): `T`'s visitors recurse once per level, and on a syntax or type error after a deeply nested
+/// member they drop that member recursively, so neither may overflow the thread's stack. A `T` that keeps such a member
+/// is the caller's to drop with [`crate::drop_deep`].
 pub fn from_str<T: DeserializeOwned>(text: &str) -> serde_json::Result<T> {
     from_slice(text.as_bytes())
 }
@@ -600,7 +598,7 @@ mod tests {
 
     #[test]
     fn json_parse_reads_texts_nested_1_000_and_100_000_levels_deep() {
-        // Between MAX_DEPTH and V8's stack (about 6,000 levels) Rust refuses to stringify where upstream does not, as
+        // Between MAX_DEPTH and V8's stack (about 6,000 levels) Rust refuses to stringify where JavaScript does not, as
         // depth.rs says, so the depths sit on either side of that range.
         for depth in [129, 1_000, 100_000] {
             for text in [nested_arrays(depth), nested_objects(depth)] {
@@ -639,8 +637,8 @@ mod tests {
     }
 
     #[test]
-    fn from_str_errors_after_members_nested_100_000_levels_deep_fail_as_upstream_on_a_2_mib_stack()
-    {
+    fn from_str_errors_after_members_nested_100_000_levels_deep_fail_as_typescript_on_a_2_mib_stack()
+     {
         #[derive(Debug, serde::Deserialize)]
         #[allow(dead_code)]
         struct Message {
@@ -653,7 +651,7 @@ mod tests {
             format!(r#"{{"payload":{deep},"kind":"deep"}} x"#),
             format!(r#"{{"ignored":{deep},"kind":"deep","payload":1,"#),
             format!(r#"{{"kind":"deep","payload":[{deep},{deep}"#),
-            // A type error after a kept member, where upstream's cast reads it as is.
+            // A type error after a kept member, where a TypeScript cast reads it as is.
             format!(r#"{{"payload":{deep},"kind":5}}"#),
         ];
         on_2_mib_stack(move || {

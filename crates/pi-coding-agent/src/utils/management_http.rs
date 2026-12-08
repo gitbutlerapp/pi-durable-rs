@@ -1,6 +1,3 @@
-//! Port of packages/coding-agent/src/utils/management-http.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `fetch(input, init)` is pi-ai's `globalThis.fetch` ([`global_fetch`]), which tests replace with
 //!   `stub_global_fetch`. The input and the `RequestInit` other than its signal are a `reqwest::Request`, cloned for
 //!   each attempt (`try_clone`), and the init's signal is the `signal` argument.

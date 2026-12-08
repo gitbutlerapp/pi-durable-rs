@@ -1,5 +1,0 @@
-# Audit of fix-fix-diff-harness-crash-2-1 at f13f08f2d
-
-AUDIT: findings
-FINDINGS:
-- [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.

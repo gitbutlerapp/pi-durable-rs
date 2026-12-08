@@ -1,12 +1,6 @@
-//! Port of packages/mcp/src/index.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The modules are public, as the scaffold made them; the `pub use` lines re-export what index.ts exports.
-//!   Type-only exports of TypeScript types that have no Rust item of their own (`McpServerConfigResult` is one)
-//!   are the items of the same name.
-//! - index.ts exports `McpAuthRequiredError` and `McpSessionExpiredError`, two subclasses of `McpHttpError`. In
-//!   Rust they are kinds of `McpHttpError`: `McpHttpErrorKind::AuthRequired` and
-//!   `McpHttpErrorKind::SessionExpired`, re-exported next to it.
+//! The modules are public, and the `pub use` lines re-export the crate's main items. `McpAuthRequiredError` and
+//! `McpSessionExpiredError` are kinds of `McpHttpError`: `McpHttpErrorKind::AuthRequired` and
+//! `McpHttpErrorKind::SessionExpired`, re-exported next to it.
 
 pub mod auth_provider;
 pub mod client;

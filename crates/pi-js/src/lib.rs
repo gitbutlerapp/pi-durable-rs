@@ -1,12 +1,12 @@
 //! JSON text, numbers and string lengths exactly as JavaScript computes them.
 //!
-//! No upstream counterpart: this crate is a deviation from the upstream mirror (PORTING.md, "Deviations from
-//! upstream"). Ported code calls it wherever TypeScript uses `JSON.stringify`, `JSON.parse`, `Number(string)`,
-//! `Number.prototype.toString`, `Number.prototype.toFixed`, `String.prototype.trim` (and `trimStart`, `trimEnd`, the regular expression `\s`), or `.length`, `.slice` and
-//! `.substring` on strings, `TextDecoder` for UTF-8, and `AbortController` and `AbortSignal` wherever TypeScript uses
-//! those globals, and `Date.now()`, `performance.now()`, `Math.random()` and `crypto.getRandomValues()` (`globals`), so a
-//! test runner can fix the clock and randomness. [`SharedText`] is the append-only shared string that pi-ai's streamed
-//! partials and chord's JSON strings hold, where JavaScript keeps immutable strings that concatenation does not copy.
+//! The other crates call it wherever the TypeScript pi uses `JSON.stringify`, `JSON.parse`, `Number(string)`,
+//! `Number.prototype.toString`, `Number.prototype.toFixed`, `String.prototype.trim` (and `trimStart`, `trimEnd`, the
+//! regular expression `\s`), or `.length`, `.slice` and `.substring` on strings, `TextDecoder` for UTF-8, and
+//! `AbortController` and `AbortSignal` wherever it uses those globals, and `Date.now()`, `performance.now()`,
+//! `Math.random()` and `crypto.getRandomValues()` (`globals`), so a test runner can fix the clock and randomness.
+//! [`SharedText`] is the append-only shared string that pi-ai's streamed partials and chord's JSON strings hold, where
+//! JavaScript keeps immutable strings that concatenation does not copy.
 
 pub mod abort;
 pub mod depth;

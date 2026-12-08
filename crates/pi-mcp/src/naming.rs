@@ -1,11 +1,8 @@
-//! Port of packages/mcp/src/naming.ts at upstream 0b251093e.
-//!
 //! Names of MCP tools and of their servers' namespaces, and the servers' one-line summaries, as models
 //! and code mode scripts see them. Applications that name tools the same way rank and group them the
 //! same way in tool search and code mode.
 //!
-//! Deviations:
-//! - `createMcpToolName`'s optional `isTaken` is an `Option`; `None` is upstream's default `() => false`.
+//! - `createMcpToolName`'s optional `isTaken` is an `Option`; `None` means no name is taken.
 
 use sha2::{Digest, Sha256};
 

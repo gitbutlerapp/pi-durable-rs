@@ -1,5 +1,3 @@
-//! Port of packages/durable/src/codemode/index.ts at upstream 0b251093e.
-
 pub mod codemode;
 pub mod describe;
 pub mod models;

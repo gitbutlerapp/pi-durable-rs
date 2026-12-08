@@ -1,11 +1,9 @@
-//! Port of packages/chord/src/context/abort-origin.ts at upstream 0b251093e.
-//!
 //! Where an abort came from (ERNDL-1190): a signal Chord links to several sources (a call's to its caller's and its
 //! attempt's) remembers the one that aborted it first, so whoever reads an aborted context can tell whose end it was
 //! (a transaction its own object's end cancelled is not reported; one its caller cancelled is).
 //!
-//! Deviation from upstream: the `WeakMap` from linked signal to source is an [`Origin`] attached to the linked signal
-//! (`AbortSignal::attach`), which lives exactly as long as the signal, as a `WeakMap` entry does.
+//! The `WeakMap` from linked signal to source is an [`Origin`] attached to the linked signal (`AbortSignal::attach`),
+//! which lives exactly as long as the signal, as a `WeakMap` entry does.
 
 use pi_js::abort::{AbortController, AbortSignal};
 

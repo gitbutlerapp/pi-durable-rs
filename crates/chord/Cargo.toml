@@ -34,5 +34,5 @@ proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [[test]]
-name = "chord_upstream"
-path = "tests/upstream/main.rs"
+name = "integration"
+path = "tests/integration/main.rs"

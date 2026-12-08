@@ -1,15 +1,5 @@
-//! Port of packages/durable/src/tools/image-processor.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `ImageProcessor` is an `async_trait` trait. `prepare` takes the bytes by value, so a processor can move them to a
-//!   blocking thread, and returns `Err` where upstream's promise rejects.
-//! - Image sizes are `u32`, the range the headers that declare them can hold. Limits stay JavaScript numbers (`f64`).
-//! - `INLINE_IMAGE_TYPES` is a slice; `toBase64` and `fromBase64` use the `base64` crate. `fromBase64` decodes like
-//!   `atob` (ASCII whitespace ignored, padding optional, trailing bits ignored) and returns [`InvalidCharacterError`]
-//!   where `atob` throws.
-//! - `PreparedImage` declares `converted_from` before `resized`, where the type declares them the other way round: the
-//!   object `encodeToFit` builds (`{ ...encoded, ...converted, ...resized }`) has them in this order, so
-//!   `JSON.stringify` of a prepared image, which the agent app writes, gives the same text.
+//! `PreparedImage` declares `converted_from` before `resized`, the order the TypeScript `encodeToFit` gives them, so
+//! the JSON of a prepared image, which the agent app writes, is the same text.
 
 use async_trait::async_trait;
 use base64::Engine;

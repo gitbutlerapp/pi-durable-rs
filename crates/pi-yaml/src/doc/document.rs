@@ -1,7 +1,5 @@
-//! Port of yaml 2.9.0 dist/doc/Document.js, the parts `YAML.parse` uses: the composed contents, the errors and
-//! `toJS`.
-//!
-//! Not ported: the document comments, warnings (upstream only logs them), the node creation and stringify methods.
+//! The parts of a document `YAML.parse` uses: the composed contents, the errors and `toJS`. Document comments,
+//! warnings, node creation and the stringify methods are left out.
 
 use super::directives::Directives;
 use crate::errors::YamlError;

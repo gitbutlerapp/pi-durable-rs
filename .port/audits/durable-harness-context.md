@@ -1,7 +1,0 @@
-# Audit of durable-harness-context at 115667033
-
-AUDIT: findings
-FINDINGS:
-- [format-differs] crates/pi-durable/src/harness/prompt.rs:252: upstream `systemEntry()` builds the `pi.system` message as `{ role, content, sections, toolsRemoved, toolsAdded, timestamp }`, so a stored entry with both tool lists, such as a changed declaration or a reorder, has `toolsRemoved` before `toolsAdded`; Rust serializes `pi_ai::types::SystemMessage` in its field order (`tools_added`, then `tools_removed`), so the stored model JSON puts `toolsAdded` first. The test at prompt.rs:315 compares through `json!` values, which ignore key order, so it does not catch this.
-- [bug] crates/pi-durable/src/harness/view.rs:400: upstream `observe()` passes `(error) => this.report(error)` to `guardObserver`, which drops the context, so a view observer's listener error records no `pi.durable.report` telemetry event on a context; Rust's guard report forwards the context to `session.report(error, ListenerError, context)`, which records that event on the commit's frame context.
-- [bug] crates/pi-durable/src/harness/transcript.rs:764: the test "a stale descriptor resolves to the gap it became" passes even when stale resolution is broken. The stale `fill_gap(6..11)` result is thrown away (`.map(|later| (filled, later)).1`), and the next `fill_gap(8..11)` call would fill the gap itself. Only the final full list is asserted, so the test never checks that the stale call loaded 9 and 10.

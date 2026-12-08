@@ -1,9 +1,3 @@
-//! Port of packages/codemode/src/index.ts at upstream 0b251093e.
-//!
-//! Not ported: `InlineCodemodeSandbox`, `InlineCodemodeSandboxOptions`, `DEFAULT_INTERRUPT_BUDGET`
-//! (runtime/inline.ts) and `RemoteCodemodeSandbox`, `serveCodemodeRemote` and the `CodemodeRemote*` types
-//! (runtime/remote.ts): out of scope (PLAN.md, "Modules of pi-codemode").
-
 pub mod declarations;
 pub mod identifier;
 pub mod portable;

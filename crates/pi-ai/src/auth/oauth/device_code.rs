@@ -1,9 +1,6 @@
-//! Port of packages/ai/src/auth/oauth/device-code.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The deadline uses tokio's clock (`tokio::time::Instant`) instead of `Date.now()`, so paused test time drives
-//!   both the timers and the deadline, as vitest's fake timers drive both upstream.
-//! - `poll` is a `FnMut` that returns a boxed future; a poll that throws is an `Err`.
+//! - The deadline uses tokio's clock (`tokio::time::Instant`), so paused test time drives both the timers and the
+//!   deadline.
+//! - `poll` is a `FnMut` that returns a boxed future; a poll that fails returns an `Err`.
 
 use std::time::Duration;
 

@@ -1,14 +1,4 @@
-//! Port of packages/durable/src/storage/sqlite/rows.ts at upstream 0b251093e.
-//!
 //! How Durable's records map to SQLite: JSON text, and a document's scope and address columns.
-//!
-//! Deviations from upstream:
-//! - `Cell`'s `number` is [`Cell::Integer`]: every number Durable stores in a cell is an ID, a seq, a version, a flag
-//!   or a family, all integers, and every such column is a STRICT INTEGER, which stores a bound REAL (node:sqlite's
-//!   binding of a JavaScript number) as the same integer.
-//! - `addressParts` takes any [`AddressFields`]: a `DocumentAddress`, `DocumentCreate` or `DocumentRecord`.
-//! - `parseJson` returns the parse error instead of throwing it; `encodeJson` is `pi_js::to_string`. `parseJson`
-//!   refuses a value nested more than `pi_js::depth::MAX_DEPTH` levels deep (see [`parse_json`]).
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -86,10 +76,10 @@ pub struct ScopeColumns {
 
 /// Parses a stored JSON column.
 ///
-/// Rust-only: serde_json refuses text nested more than 128 levels deep, where `JSON.parse` reads any depth. Such text
+/// serde_json refuses text nested more than 128 levels deep, where `JSON.parse` reads any depth. Such text
 /// is parsed again without that limit, on a stack that grows as it nests; a value nested more than
 /// `pi_js::depth::MAX_DEPTH` levels deep is then refused with `pi_js::StackOverflow` ("Maximum call stack size
-/// exceeded") and dropped without recursion, as every use of it upstream (`copyJson`, `JSON.stringify`) throws.
+/// exceeded") and dropped without recursion.
 pub fn parse_json<T: DeserializeOwned>(value: &str) -> Result<T, serde_json::Error> {
     match serde_json::from_str(value) {
         Err(error) if error.to_string().starts_with("recursion limit exceeded") => {

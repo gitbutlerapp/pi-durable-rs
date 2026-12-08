@@ -1,6 +1,4 @@
-//! Port of packages/ai/src/utils/sanitize-unicode.ts at upstream 0b251093e.
-//!
-//! Deviation: a Rust `String` is valid UTF-8 and holds no unpaired surrogates, so there is nothing to remove; text
+//! A Rust `String` is valid UTF-8 and holds no unpaired surrogates, so there is nothing to remove; text
 //! that reaches Rust from JSON or bytes had them replaced with U+FFFD on the way in.
 
 /// Removes unpaired Unicode surrogate characters from a string.

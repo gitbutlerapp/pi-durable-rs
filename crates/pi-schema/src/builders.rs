@@ -1,15 +1,12 @@
-//! Port of packages/schema/src/builders.ts at upstream 0b251093e.
-//!
 //! Schema builders: short functions that return plain JSON Schema objects and carry the type of the values they
 //! accept, so `Static<Schema<T>>` is `T`. The objects are ordinary data: they serialize like any JSON value and
 //! compile with compile() like any other schema.
 //!
-//! Deviations:
 //! - TypeScript infers a builder's static type from its arguments; Rust can't, so `T` is the Rust type a valid
 //!   value deserializes into with serde. Builders of one JSON type give it (`str()` is `Schema<String>`, `arr` of a
 //!   `Schema<T>` is `Schema<Vec<T>>`); builders whose type TypeScript computes from several schemas (`obj`, `union`,
 //!   `tuple`, `lit`, `one_of`) give `Schema` (`Schema<Value>`), and `unsafe_` (or `Schema::typed`) names the type, as
-//!   `recursive` does upstream. `StaticObject` and the type-level `Simplify` are not ported.
+//!   `recursive` does in TypeScript.
 //! - Options objects become methods that set one keyword each, in call order: `str({ description, minLength })` is
 //!   `str().description(..).min_length(..)`, and `obj(props, { open: true })` is `obj(props).open()`. A keyword set
 //!   twice keeps its first position, as an object spread does.
@@ -118,16 +115,14 @@ impl<T> HasStatic for Schema<T> {
     type Static = T;
 }
 
-/// A plain schema object the builders did not make has no recorded type (upstream's `unknown`): its values are JSON
-/// values.
+/// A plain schema object the builders did not make has no recorded type: its values are JSON values.
 impl HasStatic for Value {
     type Static = Value;
 }
 
 /// The type of the values `S` accepts: the type a builder recorded.
 ///
-/// Upstream also reads TypeBox's static types (`TypeBoxStatic`); a TypeBox schema in Rust is a JSON value, whose
-/// values are `serde_json::Value`.
+/// A TypeBox schema in Rust is a JSON value, whose values are `serde_json::Value`.
 pub type Static<S> = <S as HasStatic>::Static;
 
 /// Annotations every builder accepts: they describe the schema and never change what it accepts.
@@ -205,7 +200,7 @@ pub fn str() -> Schema<String> {
     Schema::new(json!({ "type": "string" }))
 }
 
-/// Bounds of a number (and of a bigint: TypeBox's `Type.BigInt` options, `BigintBounds` upstream).
+/// Bounds of a number (and of a bigint: TypeBox's `Type.BigInt` options).
 impl<T> Schema<T> {
     pub fn minimum(self, n: impl Into<f64>) -> Self {
         self.set("minimum", number(n.into()))
@@ -315,8 +310,8 @@ pub fn map<T>(value: Schema<T>) -> Schema<IndexMap<String, T>> {
 }
 
 /// `schema` typed as accepting `T`, for values the builders cannot express (a type checked elsewhere, a schema from
-/// another system). The schema is returned as it is: nothing checks that its values are `T`. Upstream's default
-/// argument `{}` is `unsafe_::<T>(json!({}))`.
+/// another system). The schema is returned as it is: nothing checks that its values are `T`. The TypeScript
+/// default argument `{}` is `unsafe_::<T>(json!({}))`.
 pub fn unsafe_<T>(schema: impl Into<Value>) -> Schema<T> {
     Schema::new(schema.into())
 }

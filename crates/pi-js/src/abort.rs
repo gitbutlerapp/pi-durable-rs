@@ -1,7 +1,7 @@
 //! `AbortController` and `AbortSignal` as the DOM standard defines them and Node implements them.
 //!
-//! Chord's context (`chord::context`), pi-ai and pi-durable pass one signal between them, as upstream passes the
-//! JavaScript global, so the type lives here, in the crate every ported crate depends on.
+//! Chord's context (`chord::context`), pi-ai and pi-durable pass one signal between them, so the type lives here, in
+//! the crate they all depend on.
 //!
 //! JavaScript semantics kept:
 //! - `abort(reason)` aborts once: later calls do nothing. Without a reason the signal's reason is a `DOMException`
@@ -306,8 +306,8 @@ impl AbortSignal {
         None
     }
 
-    /// [`AbortSignal::add_abort_listener`] with a guard that removes the listener when dropped: upstream's
-    /// `addEventListener` paired with `finally { signal.removeEventListener(...) }`.
+    /// [`AbortSignal::add_abort_listener`] with a guard that removes the listener when dropped, as `addEventListener`
+    /// paired with `finally { signal.removeEventListener(...) }`.
     pub fn add_abort_listener_guard(
         &self,
         listener: impl FnOnce() + Send + 'static,
@@ -534,9 +534,9 @@ impl Default for AbortController {
     }
 }
 
-/// A controller that aborts when dropped: upstream's `try { ... } finally { controller.abort() }`. Hold it in the
-/// future that does the work, so the abort also runs when a caller drops that future before it completes, for
-/// example in a `select!` or after a timeout, where a `finally` written as code at the end of the future never runs.
+/// A controller that aborts when dropped, as `try { ... } finally { controller.abort() }`. Hold it in the future that
+/// does the work, so the abort also runs when a caller drops that future before it completes, for example in a
+/// `select!` or after a timeout, where a `finally` written as code at the end of the future never runs.
 #[derive(Debug, Default)]
 pub struct AbortOnDrop(AbortController);
 
@@ -564,11 +564,11 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// An abort listener that is removed from its signal when dropped: upstream's
-/// `try { ... } finally { signal.removeEventListener("abort", listener) }`. Hold it in the future that does the
-/// work, so the listener is also removed when a caller drops that future before it completes, for example in a
-/// `select!` or after a timeout. Otherwise a long-lived signal keeps one listener and its closure per dropped
-/// future. Made by [`AbortSignal::add_abort_listener_guard`].
+/// An abort listener that is removed from its signal when dropped, as `try { ... } finally {
+/// signal.removeEventListener("abort", listener) }`. Hold it in the future that does the work, so the listener is also
+/// removed when a caller drops that future before it completes, for example in a `select!` or after a timeout.
+/// Otherwise a long-lived signal keeps one listener and its closure per dropped future. Made by
+/// [`AbortSignal::add_abort_listener_guard`].
 #[derive(Debug)]
 pub struct RemoveListenerOnDrop {
     signal: AbortSignal,

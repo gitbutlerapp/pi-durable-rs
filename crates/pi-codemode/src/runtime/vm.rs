@@ -1,5 +1,3 @@
-//! Port of packages/codemode/src/runtime/vm.ts at upstream 0b251093e.
-//!
 //! Drives one QuickJS VM through one script, independent of the transport that connects it to the host. The worker
 //! thread, the in-thread launcher, and the remote server all run the VM through this module, so the bridge between
 //! prelude and host exists once.
@@ -38,12 +36,11 @@
 //! The VM reports `started` with its fingerprint before the script runs, and `idle` with the number of calls issued
 //! after each drain, so the host can check a replay step by step.
 //!
-//! Deviations from upstream:
 //! - `startVm` is synchronous (`start_vm`): creating a VM under wasmtime does not wait on anything. It must run on a
 //!   thread with an execution thread's stack (`runtime::worker::STACK_SIZE`).
 //! - `post` is an `Rc` closure and `should_interrupt` a boxed `FnMut`: the VM lives on one thread.
-//! - `StartVmOptions::terminate` is new: it reaches `QuickJSOptions::terminate`, which stops wasm that never polls
-//!   the interrupt handler, as `worker.terminate()` stops a Node worker.
+//! - `StartVmOptions::terminate` reaches `QuickJSOptions::terminate`, which stops wasm that never polls the interrupt
+//!   handler, as `worker.terminate()` stops a Node worker.
 //! - `VmSession::deliver` and `dispose` take `&mut self`, and `dispose` drops the wasm instance.
 
 use std::cell::{Cell, RefCell};
@@ -77,7 +74,7 @@ pub struct StartVmOptions {
     pub interrupt_budget: Option<u64>,
     pub post: VmPost,
     pub should_interrupt: Box<dyn FnMut() -> bool>,
-    /// Not upstream: stops wasm at the next epoch tick once set (`QuickJSOptions::terminate`).
+    /// Stops wasm at the next epoch tick once set (`QuickJSOptions::terminate`).
     pub terminate: Option<Interrupt>,
 }
 
@@ -348,7 +345,7 @@ impl SessionState {
     }
 }
 
-/// `drain` of upstream's `startVm`. `executePendingJobs()` runs the queue to empty without a chance to interrupt, so
+/// Runs the VM's pending jobs. `executePendingJobs()` runs the queue to empty without a chance to interrupt, so
 /// jobs run one at a time through the (internal, but public) exports; the wasm is pinned to an exact version.
 fn drain(
     vm: &mut Vm<'_>,
@@ -600,8 +597,7 @@ pub fn start_vm(options: StartVmOptions) -> Result<VmSession, QuickJSError> {
     if let Err(error) = started {
         post(crash_message(&error));
     }
-    // A session whose prelude failed has no `settle` and ignores deliveries; upstream's would fail each one into a
-    // crash, which the host ignores once it has the first.
+    // A session whose prelude failed has no `settle` and ignores deliveries.
     Ok(VmSession {
         qjs: Some(qjs),
         state,
@@ -613,7 +609,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prelude_hash_is_upstreams() {
+    fn prelude_hash_is_typescripts() {
         assert_eq!(prelude_hash(), "16ee7d04");
     }
 
@@ -648,7 +644,7 @@ mod tests {
             session.dispose();
             serde_json::to_value(&*messages.borrow()).unwrap()
         });
-        // Recorded from upstream's CodemodeSandbox.start() on Node with the same data.
+        // Recorded from the TypeScript CodemodeSandbox.start() on Node with the same data.
         assert_eq!(
             messages,
             json!([
@@ -697,7 +693,7 @@ mod tests {
 
     #[test]
     fn mulberry32_matches_javascript() {
-        // `prng(1)` of runtime/vm.ts, three draws, computed with Node.
+        // `prng(1)` of the TypeScript VM, three draws, computed with Node.
         let mut random = prng(1);
         assert_eq!(
             [random(), random(), random()],

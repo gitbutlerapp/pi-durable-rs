@@ -1,32 +1,19 @@
-//! Port of packages/ai/src/providers/faux.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The objects `createFauxCore` and `fauxProvider` return are the structs [`FauxCore`] and [`FauxProviderHandle`];
-//!   their function members are methods. `getModel()` and `getModel(modelId)` are [`FauxCore::get_model`] and
-//!   [`FauxCore::get_model_by_id`].
 //! - `state` is shared as `Arc<Mutex<FauxProviderState>>`. A response factory gets a snapshot of it taken when the
 //!   response resolves, so it never holds the lock across its own awaits.
-//! - A response factory returns a boxed future of `Result<AssistantMessage, ProviderError>`: a factory that throws and
-//!   one whose promise rejects are both `Err`. [`FauxResponseStep::factory`] and [`FauxResponseStep::async_factory`]
-//!   wrap plain closures.
-//! - `queueMicrotask` is `tokio::spawn`, so `stream`, `fetchDeferred` and `cancelDeferred` run inside a tokio runtime.
-//!   An unpaced chunk waits with `tokio::task::yield_now`.
-//! - Upstream passes one options object to both `stream` and `streamSimple`. Here `stream` takes
-//!   `ProviderStreamOptions` and reads the simple options (`deferred`, `reasoning`, `toolChoice`, `thinkingBudgets`)
-//!   from its `extra` members.
+//! - A response factory returns a boxed future of `Result<AssistantMessage, ProviderError>`.
+//!   [`FauxResponseStep::factory`] and [`FauxResponseStep::async_factory`] wrap plain closures.
+//! - `stream`, `fetch_deferred` and `cancel_deferred` spawn tokio tasks, so they run inside a tokio runtime. An unpaced
+//!   chunk waits with `tokio::task::yield_now`.
+//! - `stream` takes `ProviderStreamOptions` and reads the simple options (`deferred`, `reasoning`, `toolChoice`,
+//!   `thinkingBudgets`) from its `extra` members.
 //! - A chunk boundary that would split a surrogate pair moves past the pair's second half: a Rust string can't hold a
 //!   lone surrogate, and JavaScript rejoins the halves when it appends the next chunk.
-//! - `FauxProviderState` counts are `usize`.
-//! - A content block of a type pi-ai does not model (`TextOrImageContent::Unknown`, `AssistantContent::Unknown`) goes
-//!   down the branch upstream's `if`s give it: a user or tool result block renders as an image,
+//! - A content block of a type pi-ai does not model (`TextOrImageContent::Unknown`, `AssistantContent::Unknown`)
+//!   renders as follows. A user or tool result block renders as an image,
 //!   `[image:${block.mimeType}:${block.data.length}]`, and fails the response with JavaScript's TypeError message
-//!   when it has no `data` (such as the agent app's `file` blocks); an assistant block renders as a tool call. When
-//!   `streamWithDeltas` streams a response, such an assistant block goes into the partial as it is without events,
+//!   when it has no `data` (such as the agent app's `file` blocks). An assistant block renders as a tool call. When
+//!   `stream_with_deltas` streams a response, such an assistant block goes into the partial as it is without events,
 //!   because the tool call events carry a `ToolCall`.
-//!
-//! Not ported:
-//! - `FauxProviderRegistration`: the return type of compat.ts `registerFauxProvider`, which sync/paths.toml leaves out
-//!   with compat.ts (the legacy global API). Tests that need it build it on [`FauxCore`].
 
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
@@ -280,10 +267,7 @@ pub type FauxResponseFactory = Arc<
 >;
 
 #[derive(Clone)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "messages are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "messages are passed by value")]
 pub enum FauxResponseStep {
     Message(AssistantMessage),
     Factory(FauxResponseFactory),
@@ -878,7 +862,7 @@ async fn stream_with_deltas(
                     partial: partial.clone(),
                 });
             }
-            // Upstream streams it as a tool call; the tool call events carry a `ToolCall` (crate docs).
+            // The tool call events carry a `ToolCall`, so the block goes in without events (module docs).
             AssistantContent::Unknown(_) => partial.content.push(block.clone()),
         }
     }

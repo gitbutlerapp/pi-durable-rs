@@ -1,14 +1,9 @@
-//! Port of packages/mcp/src/protocol/types.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The interfaces are serde structs with upstream's field names; `Record<string, unknown>` is a
-//!   `serde_json::Map`. Closed string unions are enums.
-//! - `ServerCapabilities` keeps the JSON the server sent, which upstream casts unchecked (see its docs).
-//! - The results the client returns as the server sent them, which upstream checks in part and casts
-//!   (`Implementation`, `InitializeResult`, `ProgressNotification`, `Tool`, `Resource`, `ResourceTemplate`,
-//!   `ReadResourceResult`), keep the server's JSON object with every member in its order (`json_object!`).
-//!   Constructing one checks what upstream's client checks; the accessors read the other members leniently,
-//!   `None` when a member does not have its declared type, and never drop one.
+//! - The types are serde structs with the wire's field names. Closed string unions are enums.
+//! - `ServerCapabilities` keeps the JSON the server sent, unchecked (see its docs).
+//! - The results the client returns as the server sent them (`Implementation`, `InitializeResult`,
+//!   `ProgressNotification`, `Tool`, `Resource`, `ResourceTemplate`, `ReadResourceResult`), keep the server's JSON
+//!   object with every member in its order (`json_object!`). Constructing one checks them; the accessors read the other
+//!   members leniently, `None` when a member does not have its declared type, and never drop one.
 //! - `SupportedProtocolVersion` is `&'static str`, one of `SUPPORTED_PROTOCOL_VERSIONS`.
 
 use indexmap::IndexMap;
@@ -24,8 +19,8 @@ use crate::protocol::jsonrpc::{JsonRpcId, is_json_rpc_id};
 #[error("invalid {0}")]
 pub struct InvalidObject(pub &'static str);
 
-/// Defines a type that keeps a wire object as it was sent: `$check` decides which objects are one, as
-/// upstream's checks before its casts do. Serializing writes the object back unchanged.
+/// Defines a type that keeps a wire object as it was sent: `$check` decides which objects are one. Serializing writes
+/// the object back unchanged.
 ///
 /// The object may nest as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone, drop, comparison and
 /// `Debug` fit on the stack, so the type copies it with `pi_js::depth::clone_object`, drops it with
@@ -235,7 +230,7 @@ impl Implementation {
     }
 }
 
-/// `{ name: "", version: "" }`, what upstream reports for a stateless server that does not name itself.
+/// `{ name: "", version: "" }`, what the client reports for a stateless server that does not name itself.
 impl Default for Implementation {
     fn default() -> Implementation {
         Implementation::new("", "", None)
@@ -281,10 +276,10 @@ pub struct ClientCapabilities {
     pub elicitation: Option<Map<String, Value>>,
 }
 
-/// What a server offers, as the server sent it. Upstream checks only that it is an object and casts it, so the
-/// members keep whatever JSON they have; the accessors name upstream's fields: `experimental`, `extensions`,
-/// `logging`, `prompts` (`{ listChanged?: boolean }`), `resources` (`{ subscribe?: boolean; listChanged?:
-/// boolean }`), `tools` (`{ listChanged?: boolean }`) and `completions`.
+/// What a server offers, as the server sent it. The client checks only that it is an object, so the members keep
+/// whatever JSON they have; the accessors name the fields: `experimental`, `extensions`, `logging`, `prompts` (`{
+/// listChanged?: boolean }`), `resources` (`{ subscribe?: boolean; listChanged?: boolean }`), `tools` (`{ listChanged?:
+/// boolean }`) and `completions`.
 ///
 /// The object may nest as deep as `JSON.parse` reads, so it is held in a `DropDeep`, which drops, copies, compares
 /// and formats it without recursion.
@@ -403,7 +398,7 @@ pub struct DiscoverResult {
     pub capabilities: ServerCapabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
-    /// Unchecked, as upstream leaves it.
+    /// Unchecked.
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<DropDeep>,
 }

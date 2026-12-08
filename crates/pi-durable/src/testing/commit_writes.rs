@@ -1,10 +1,4 @@
-//! Port of packages/durable/src/testing/commit-writes.ts at upstream 0b251093e.
-//!
 //! One batch through `Storage.commit()`, for tests and suites that seed or write a storage directly.
-//!
-//! Deviations from upstream:
-//! - A storage that stores the batch without a receipt breaks the `Storage` contract; upstream resolves with
-//!   `undefined` then, and Rust fails with an error that says so.
 
 use chord::context::Context;
 use pi_js::AbortReason;

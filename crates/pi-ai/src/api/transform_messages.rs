@@ -1,11 +1,8 @@
-//! Port of packages/ai/src/api/transform-messages.ts at upstream 0b251093e.
+//! Deserializing a message reads `null` or missing content as empty content (types.rs), so this module needs no
+//! check for it.
 //!
-//! Deviations:
-//! - Upstream normalizes `null` or missing message content from untyped callers; deserializing a Rust message reads
-//!   them as empty content already (types.rs).
-//! - `replaceImagesWithPlaceholder` and `SplitErrorToolResult.content` are typed `TextContent[]`, but upstream pushes
-//!   every block that is not an image, so a block of a type pi-ai does not model passes through. Rust returns
-//!   `TextOrImageContent` blocks to keep such a block (`TextOrImageContent::Unknown`); the others are text.
+//! `replace_images_with_placeholder` and `SplitErrorToolResult.content` keep every block that is not an image, so a
+//! block of a type pi-ai does not model passes through as `TextOrImageContent::Unknown`. The others are text.
 
 use std::collections::{HashMap, HashSet};
 

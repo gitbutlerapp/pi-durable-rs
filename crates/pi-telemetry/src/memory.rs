@@ -1,22 +1,18 @@
-//! Port of packages/telemetry/src/memory.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The module's `WeakMap` from contexts to carriers is [`context_carrier`], which downcasts a context to this
-//!   adapter's span and extracted-parent types; any recorder's contexts are found, as with the shared `WeakMap`.
+//! - [`context_carrier`] finds a context's carrier by downcasting the context to this adapter's span and
+//!   extracted-parent types, so it finds the contexts of any recorder.
 //! - `InMemoryTelemetryContext::new` returns an `Arc`, so the recorder can hand itself out as its own `metrics`,
 //!   `propagation` and root context.
-//! - A test replaces the recorder's methods with `vi.spyOn(telemetry.propagation, ...)`, which every span, extracted
-//!   parent and `extract(undefined)` root sees, since they all hand out the recorder as their `propagation`. Rust
-//!   methods cannot be replaced, so [`InMemoryTelemetryContext::set_propagation`] replaces the propagation the
-//!   recorder and everything it made hand out, for a wrapper that calls the recorder's own `inject` and `extract`.
-//! - `Date.now()` and `performance.now()` are `pi_js::globals`, which tests replace as upstream's tests spy on the
-//!   globals. `performance.timeOrigin` is `pi_js::globals::time_origin`, which reads the system clocks and not the
-//!   replaced globals, as vitest's spies leave `performance.timeOrigin` alone. `telemetry_now` reads both clocks
-//!   while it holds the anchor's lock, so concurrent callers do not anchor on stale readings.
-//! - `findTraces` reads its cursor as upstream's `JSON.parse(cursor) as [number, string]` does ([`TraceCursor`]): text
-//!   that is not JSON fails with V8's `SyntaxError` (`pi_js::json_parse`), and JSON of another shape is indexed and
-//!   compared with JavaScript's coercions. With `limit: 0` and matches it fails with the `TypeError` upstream throws
-//!   reading the last trace of the empty page.
+//! - A test can spy on the recorder's propagation, which every span, extracted parent and `extract(undefined)` root
+//!   hands out. Rust methods cannot be replaced, so [`InMemoryTelemetryContext::set_propagation`] replaces the
+//!   propagation the recorder and everything it made hand out, for a wrapper that calls the recorder's own `inject` and
+//!   `extract`.
+//! - `Date.now()` and `performance.now()` are `pi_js::globals`, which tests replace. `performance.timeOrigin` is
+//!   `pi_js::globals::time_origin`, which reads the system clocks and not the replaced globals. `telemetry_now` reads
+//!   both clocks while it holds the anchor's lock, so concurrent callers do not anchor on stale readings.
+//! - `findTraces` reads its cursor as `JSON.parse(cursor) as [number, string]` does ([`TraceCursor`]): text that is
+//!   not JSON fails with V8's `SyntaxError` (`pi_js::json_parse`), and JSON of another shape is indexed and compared
+//!   with JavaScript's coercions. With `limit: 0` and matches it fails with the `TypeError` JavaScript throws reading
+//!   the last trace of the empty page.
 
 use std::any::Any;
 use std::cmp::Ordering;
@@ -182,7 +178,7 @@ fn microseconds(ms: f64) -> f64 {
     js_round(ms * 1000.0) / 1000.0
 }
 
-/// The carrier of a span or extracted parent of any in-memory recorder: upstream's `contextCarriers.get(context)`.
+/// The carrier of a span or extracted parent of any in-memory recorder.
 fn context_carrier(context: &dyn TelemetryContext) -> Option<&TelemetryCarrier> {
     let any: &dyn Any = context;
     if let Some(span) = any.downcast_ref::<InMemorySpan>() {
@@ -231,7 +227,6 @@ impl InMemoryTelemetryState {
     }
 }
 
-/// Upstream drops `undefined` values and copies arrays; Rust attributes hold no `undefined` and clone deeply.
 fn copy_attributes(attributes: Option<&SpanAttributes>) -> SpanAttributes {
     attributes.cloned().unwrap_or_default()
 }
@@ -289,7 +284,7 @@ fn create_span(
     }
 }
 
-/// A span started under a settled span: upstream's `{ ...noop, metrics, propagation, startSpan }`.
+/// A span started under a settled span: `{ ...noop, metrics, propagation, startSpan }`.
 struct InMemoryInertSpan {
     state: Arc<InMemoryTelemetryState>,
 }
@@ -478,7 +473,7 @@ fn start_in_memory_span<'a>(
     })
 }
 
-/// An instrument of one kind and name: upstream's `createMeasurementRecorder`.
+/// An instrument of one kind and name.
 struct InMemoryInstrument {
     state: Arc<InMemoryTelemetryState>,
     kind: MetricKind,
@@ -566,7 +561,7 @@ impl TelemetryHistogram for InMemoryInstrument {
     }
 }
 
-/// A parent extracted from a carrier: upstream's `parent` object in `extract`.
+/// A parent extracted from a carrier.
 struct InMemoryExtractedParent {
     state: Arc<InMemoryTelemetryState>,
     context: TelemetryCarrier,
@@ -626,9 +621,8 @@ impl InMemoryTelemetryContext {
     }
 
     /// Hand out `propagation` instead of this recorder as the `propagation` of the recorder, its spans, the parents it
-    /// extracts and the root `extract` falls back to; `None` hands out the recorder again. For tests, as upstream's
-    /// `vi.spyOn(telemetry.propagation, ...)` and `mockRestore()`: a spy wraps the recorder's own
-    /// [`TelemetryPropagation`] methods and sees every call made through any of them.
+    /// extracts and the root `extract` falls back to; `None` hands out the recorder again. For tests: a spy
+    /// wraps the recorder's own [`TelemetryPropagation`] methods and sees every call made through any of them.
     pub fn set_propagation(&self, propagation: Option<Arc<dyn TelemetryPropagation>>) {
         *self.state.spied_propagation.lock() = propagation;
     }
@@ -1111,7 +1105,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn find_traces_fails_and_reads_cursors_as_upstream_does() {
+    async fn find_traces_fails_and_reads_cursors_as_typescript_does() {
         let telemetry = InMemoryTelemetryContext::new();
         let mut results = vec![outcome(
             telemetry
@@ -1157,7 +1151,6 @@ mod tests {
                     .await,
             ));
         }
-        // Upstream's messages at the pin.
         assert_eq!(results[0], json!({ "names": [] }));
         assert_eq!(
             results[1],

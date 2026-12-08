@@ -1,13 +1,5 @@
-//! Port of packages/durable/src/images/pi-images/node.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: the worker thread (`images/thread.ts`, not ported) is tokio's `spawn_blocking`, and the
-//! instance it holds until it exits is a processor whose idle time is the thread's. `installedPiImages`
-//! (`pi-images/installed.ts`, not ported: it resolves the installed package's file) is [`installed_images`], the
-//! embedded `pi-images.wasm` compiled on the first image and kept for the next. A blocking thread always starts, so
-//! there is no fallback to the calling thread.
-
-// `@earendil-works/pi-durable/images/pi-images/node`: `createPiImages()` for a host, on the calling thread or in a
-// worker thread.
+//! `create_node_pi_images()` for a host, on the calling thread or in a worker thread. The worker thread is tokio's
+//! `spawn_blocking`, and the embedded `pi-images.wasm` compiles on the first image and stays for the next.
 
 use std::sync::{Arc, OnceLock};
 
@@ -54,8 +46,8 @@ pub async fn create_node_pi_images(options: NodePiImagesOptions) -> Arc<dyn Imag
     node_pi_images(module, options)
 }
 
-/// The embedded `pi-images.wasm` compiled, once per process (`installedPiImages`, `pi-images/installed.ts`, which
-/// keeps the compiled module for the next bursts). Blocking: the first call compiles, about a second of CPU.
+/// The embedded `pi-images.wasm` compiled, once per process, and kept for the next bursts. Blocking: the first call
+/// compiles, about a second of CPU.
 pub fn installed_images() -> WasmImageModule {
     static INSTALLED: OnceLock<WasmImageModule> = OnceLock::new();
     INSTALLED
@@ -65,8 +57,8 @@ pub fn installed_images() -> WasmImageModule {
         .clone()
 }
 
-/// [`create_node_pi_images`] with `module` for the library's, where upstream's tests replace
-/// `WebAssembly.instantiate` to count the instances the Node entry makes. Only tests call it, so it exists only with
+/// [`create_node_pi_images`] with `module` for the library's, so tests can count the instances
+/// the Node entry makes. Only tests call it, so it exists only with
 /// the `test-hooks` feature.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]

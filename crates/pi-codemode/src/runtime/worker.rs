@@ -1,18 +1,14 @@
-//! Port of packages/codemode/src/runtime/worker.ts at upstream 0b251093e.
-//!
 //! Worker thread entry. One worker runs one script inside a fresh QuickJS VM (a separate wasm instance), relays tool
 //! calls and output to the host, and reports the result. The host terminates the worker when the script settles,
 //! times out, or is aborted; the worker exists so that a spinning script never blocks the host thread.
 //!
-//! Deviations from upstream:
 //! - A Node worker thread is a Rust thread (`spawn`) with a stack large enough for the wasm frames
 //!   (`crate::wasm::MAX_WASM_STACK`), and `parentPort` is a channel: the host posts with `Worker::post_message`, the
 //!   worker receives in `main`. The worker posts to the host through whatever `post` the launcher gives the VM.
 //! - The interrupt `SharedArrayBuffer` is `Interrupt`. Its `set` is both `Atomics.store(interrupt, 0, 1)` and
 //!   `worker.terminate()`: QuickJS's interrupt handler sees the flag, and wasm that never polls it stops at the next
 //!   epoch tick (`QuickJSOptions::terminate`).
-//! - `main` takes the VM's start and delivery as functions, because `startVm` lives in runtime/vm.rs (task
-//!   codemode-vm, after this one); upstream's `main` calls `startVm` and `session.deliver` directly.
+//! - `main` takes the VM's start and delivery as functions.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -214,7 +210,7 @@ mod tests {
     use crate::runtime::host::{QuickJS, QuickJSError, QuickJSOptions};
     use crate::wasm::load_quickjs_wasm;
 
-    /// The shape of upstream's worker: a VM on the thread, results posted in, replies posted out.
+    /// A VM on the thread, results posted in, replies posted out.
     #[tokio::test]
     async fn runs_a_vm_and_relays_messages() {
         let wasm = load_quickjs_wasm(None).unwrap();

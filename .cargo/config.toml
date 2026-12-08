@@ -1,3 +1,0 @@
-# Build units unused this long are removed by the cargo fork (see scripts/dev-env.sh).
-[cache.target-clean]
-max-age = "6 hours"

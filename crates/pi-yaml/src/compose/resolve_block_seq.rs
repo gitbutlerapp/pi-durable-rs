@@ -1,5 +1,3 @@
-//! Port of yaml 2.9.0 dist/compose/resolve-block-seq.js.
-
 use super::compose_node::{compose_empty_node, compose_node};
 use super::composer::{ComposeContext, ErrorSource, OnError};
 use super::resolve_props::{ResolvePropsOptions, resolve_props};

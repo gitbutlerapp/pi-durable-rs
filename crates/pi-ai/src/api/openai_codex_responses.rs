@@ -1,44 +1,35 @@
-//! Port of packages/ai/src/api/openai-codex-responses.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `OpenAICodexResponsesOptions` extends `StreamOptions` through its `base` field. `stream` takes the registry's
 //!   `ProviderStreamOptions` and reads the Codex options by name from its `extra` (`reasoningEffort`,
-//!   `reasoningSummary`, `serviceTier`, `textVerbosity`, `toolChoice`), as upstream reads them from the one options
-//!   object; [`stream_codex`] takes them typed.
-//! - `streamSimple` throws synchronously when the request has no API key. A Rust stream function can't throw, so it
-//!   returns a stream that ends with that error, as `lazy_stream` reports a setup failure.
-//! - The request body is a JSON object built in upstream's key order; `prompt_cache_key: undefined` is a missing key.
-//! - The thrown error classes (`CodexApiError`, `CodexProtocolError`, `WebSocketCloseError`,
-//!   `RetryDelayExceededError`, and `new Error(message)`) are the variants of [`CodexError`]; diagnostics read their
-//!   `name` and `code` from it. `onProviderStreamEvent` can't fail in Rust, so `ProviderStreamEventCallbackError` does
-//!   not exist.
-//! - `fetch` takes no signal in Rust: the request races the caller's signal and the header timeout until the response
-//!   headers arrive, as upstream's combined signal covers only that call. A failed `fetch` is undici's
-//!   `TypeError: fetch failed` with the system error as its cause (`SdkError::fetch_failed`), and a body that breaks
-//!   off while it is read is undici's `TypeError: terminated` with the socket error as its cause
-//!   (`SdkError::terminated`). `response.statusText` is `response_status_text`.
-//! - `mapCodexEvents` sets `output.endTurn` as it yields a completion. Rust can't lend `output` to the source stream
-//!   and to `processResponsesStream` at once, so the write is the `source_writes` option of `processResponsesStream`,
-//!   which runs as the event is handled, before any other write of that event.
+//!   `reasoningSummary`, `serviceTier`, `textVerbosity`, `toolChoice`); [`stream_codex`] takes them typed.
+//! - Without an API key, [`stream_simple`] returns a stream that ends with that error, as `lazy_stream` reports a setup
+//!   failure.
+//! - The request body is a JSON object built in the key order of the TypeScript pi-ai. An unset `prompt_cache_key` is
+//!   a missing key.
+//! - Errors are the variants of [`CodexError`]; diagnostics read their `name` and `code` from it.
+//! - The request races the caller's signal and the header timeout until the response headers arrive. A failed request
+//!   reports Node's `TypeError: fetch failed` with the system error as its cause (`SdkError::fetch_failed`), and a body
+//!   that breaks off while it is read reports Node's `TypeError: terminated` with the socket error as its cause
+//!   (`SdkError::terminated`).
+//! - `map_codex_events` sets `output.endTurn` as it yields a completion. Rust can't lend `output` to the source stream
+//!   and to `process_responses_stream` at once, so the write is the `source_writes` option of
+//!   `process_responses_stream`, which runs as the event is handled, before any other write of that event.
 //! - The `start` event of the WebSocket path is pushed from inside the source stream on its first event; its partial is
-//!   a clone of the output taken before `processResponsesStream` ran, which is the output at that point, since
-//!   `processResponsesStream` writes nothing before it handles the first event.
-//! - The output message records the order upstream's object gets its keys (`MessageJson::with_keys`), so its JSON text
-//!   equals upstream's: `responseId`, `endTurn`, `rawStopReason`, `errorMessage` and `diagnostics` go where upstream
-//!   first sets them.
+//!   a clone of the output taken before `process_responses_stream` ran, which is the output at that point, since
+//!   `process_responses_stream` writes nothing before it handles the first event.
+//! - The output message records the order its keys are first set (`MessageJson::with_keys`), so its JSON text equals
+//!   what the TypeScript pi-ai stores: `responseId`, `endTurn`, `rawStopReason`, `errorMessage` and `diagnostics` go
+//!   where they are first set.
 //! - WebSocket is tokio-tungstenite. A socket is a task that owns the connection and reports its messages, errors and
-//!   close over a channel; `readyState` is an atomic the task updates. JavaScript drops the events a socket fires while
-//!   no listener is attached; Rust drops the ones queued between two requests before sending the next request. Node's
-//!   global `WebSocket` does not use proxy variables (only Bun's does, through `resolveHttpProxyUrlForTarget`), so
-//!   neither does Rust. A failed handshake reports undici's message, `Received network error or non-101 status
-//!   code.`.
+//!   close over a channel; `readyState` is an atomic the task updates. Events queued between two requests are dropped
+//!   before the next request is sent. Sockets don't use proxy variables, as Node's global `WebSocket` doesn't. A failed
+//!   handshake reports Node's message, `Received network error or non-101 status code.`.
 //! - Timers (idle expiry, the connect and idle timeouts) use tokio's clock, so tests can pause it. The connection age
-//!   reads `Date.now()` (`pi_js::globals::date_now`) as upstream does.
-//! - `globalThis.WebSocket` is `types::global_web_socket` with the `test-hooks` feature: a test's stub hands out the
-//!   client end of an in-memory connection, and the handshake and frames run over it as they would over the network.
-//!   Without the feature, sockets always connect over the network.
-//! - `registerSessionResourceCleanup(closeOpenAICodexWebSocketSessions)` runs when the first stream starts instead of
-//!   when the module loads; there are no sessions to close before.
+//!   reads `Date.now()` (`pi_js::globals::date_now`).
+//! - With the `test-hooks` feature, `types::global_web_socket` lets a test's stub hand out the client end of an
+//!   in-memory connection, and the handshake and frames run over it as they would over the network. Without the
+//!   feature, sockets always connect over the network.
+//! - The session resource cleanup that runs [`close_open_ai_codex_web_socket_sessions`] is registered when the first
+//!   stream starts; there are no sessions to close before.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -1562,7 +1553,7 @@ const OPEN: u8 = 1;
 const CLOSING: u8 = 2;
 const CLOSED: u8 = 3;
 
-/// What a socket reports: the events upstream listens for after `open`.
+/// What a socket reports after `open`.
 #[derive(Debug)]
 enum SocketEvent {
     Message(SocketData),
@@ -1821,8 +1812,7 @@ fn record_websocket_sse_fallback(session_id: Option<&str>) {
     let Some(session_id) = session_id.filter(|session_id| !session_id.is_empty()) else {
         return;
     };
-    // The fallback set stays locked until the stats record what it holds, as upstream reads and writes both in one
-    // synchronous step.
+    // The fallback set stays locked until the stats record what it holds, so the read and the write are one step.
     let fallback_sessions = WEBSOCKET_SSE_FALLBACK_SESSIONS.lock();
     let active = fallback_sessions.contains(session_id);
     with_websocket_debug_stats(session_id, |stats| {
@@ -1898,9 +1888,9 @@ fn schedule_session_websocket_expiry(
     state.idle_timer = Some(timer.abort_handle());
 }
 
-/// The callback of the idle timer `timer`. `clearTimeout` keeps upstream's callback from ever running, but a task
-/// aborted after its sleep ended still runs. Under the cache lock, the timer acts only while it is still the entry's
-/// timer, so a request that took the entry, or released it again with a new timer, keeps its socket.
+/// The callback of the idle timer `timer`. A task aborted after its sleep ended still runs. Under the cache lock, the
+/// timer acts only while it is still the entry's timer, so a request that took the entry, or released it again with a
+/// new timer, keeps its socket.
 fn expire_idle_websocket(
     session_id: &str,
     account_id: &str,
@@ -2026,8 +2016,7 @@ impl Release {
                 entry,
                 created,
             } => {
-                // The cache and the entry change under the cache lock, as upstream changes them in one synchronous
-                // step.
+                // The cache and the entry change under the cache lock, in one step.
                 let mut cache = WEBSOCKET_SESSION_CACHE.lock();
                 if !keep || !is_websocket_reusable(&entry.socket) {
                     close_websocket_silently(&entry.socket, 1000, "done");
@@ -2063,8 +2052,8 @@ async fn acquire_websocket(
         });
     };
 
-    // Upstream checks and takes the cached socket in one synchronous step. The cache lock is held from the lookup
-    // until the entry is marked busy or dropped, so two requests can't both take the same socket.
+    // The cache lock is held from the lookup until the entry is marked busy or dropped, so two requests can't both
+    // take the same socket.
     let cached_busy = {
         let mut cache = WEBSOCKET_SESSION_CACHE.lock();
         let cached = cache
@@ -2451,8 +2440,7 @@ async fn process_websocket_stream(
         });
     }
     let result: Result<(), ProviderError> = async {
-        // Events a socket fired while no request listened are dropped, as JavaScript drops events without a
-        // listener.
+        // Events a socket fired while no request listened are dropped.
         if let Ok(mut events) = socket.events.try_lock() {
             while events.try_recv().is_ok() {}
         }
@@ -2930,10 +2918,10 @@ mod tests {
         Value::Object(result)
     }
 
-    /// An output item of a type upstream does not know and a message part of one, each nested 100,000 levels deep,
+    /// An output item of a type pi-ai does not know and a message part of one, each nested 100,000 levels deep,
     /// around a text message, read on a thread with a 2 MiB stack.
     #[test]
-    fn unknown_output_items_and_parts_nested_100_000_levels_deep_stream_as_upstream() {
+    fn unknown_output_items_and_parts_nested_100_000_levels_deep_stream_as_typescript() {
         let deep = format!("{}{}", "[".repeat(99_999), "]".repeat(99_999));
         let mut events = text_events();
         events.insert(
@@ -2978,18 +2966,16 @@ mod tests {
     }
 
     /// A conversation whose thinking block's signature, the reasoning item replayed as request input, nests 1,000,
-    /// 5,000 and 100,000 levels deep, run on a thread with a 2 MiB stack. Upstream's `JSON.parse` reads any of them;
-    /// the request body holding the item reaches `onPayload` and then `JSON.stringify`, which throws its RangeError
-    /// for the 100,000-level item, so the turn fails with "Maximum call stack size exceeded" before any request.
+    /// 5,000 and 100,000 levels deep, run on a thread with a 2 MiB stack.
     ///
-    /// Rust refuses an item nested more than `MAX_DEPTH` levels deep when it renders the input, before `onPayload`,
-    /// which would get a value deeper than a recursive drop has stack for. The 1,000-level item is sent as upstream
-    /// sends it, and the 100,000-level one fails the turn with upstream's events and message. The 5,000-level item
-    /// lies between `MAX_DEPTH` and the depth where V8's `JSON.stringify` runs out of stack (6,035 levels with an
-    /// empty stack, less with the stack in use), where pi-js's module docs record that Rust refuses what upstream
-    /// may still write: upstream sends it, Rust fails the turn as for the 100,000-level one.
+    /// An item nested more than `MAX_DEPTH` levels deep is refused when the input is rendered, before `on_payload`,
+    /// which would get a value deeper than a recursive drop has stack for. The 1,000-level item is sent. The 5,000-
+    /// and 100,000-level ones fail the turn with "Maximum call stack size exceeded", the message Node's
+    /// `JSON.stringify` gives, before any request. The TypeScript pi-ai still sends the 5,000-level item, which lies
+    /// between `MAX_DEPTH` and the depth where V8's `JSON.stringify` runs out of stack (6,035 levels with an empty
+    /// stack, less with the stack in use); pi-js's module docs record this.
     #[test]
-    fn reasoning_signatures_nested_1_000_5_000_and_100_000_levels_deep_replay_as_upstream() {
+    fn reasoning_signatures_nested_1_000_5_000_and_100_000_levels_deep_replay_as_typescript() {
         let cases: Vec<(&str, Value)> = [1_000, 5_000, 100_000]
             .into_iter()
             .map(|depth: usize| {
@@ -3072,7 +3058,7 @@ mod tests {
                     );
                 }
                 _ => {
-                    // Upstream's `onPayload` got the body, whose `JSON.stringify` throws; Rust's was not called.
+                    // `onPayload` is not called.
                     assert_eq!(actual["payload"], Value::Null);
                     assert!(
                         actual["message"].as_str().unwrap().contains(failed),
@@ -3609,7 +3595,7 @@ mod tests {
         close_open_ai_codex_web_socket_sessions(Some(session_id));
     }
 
-    /// Without an API key the stream ends with the error upstream throws.
+    /// Without an API key the stream ends with an error.
     #[tokio::test]
     async fn stream_simple_requires_an_api_key() {
         let model: Model = pi_js::from_value(model_json()).unwrap();

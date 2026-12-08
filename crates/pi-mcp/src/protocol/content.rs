@@ -1,15 +1,11 @@
-//! Port of packages/mcp/src/protocol/content.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `ContentBlock` is an enum tagged by `type`. A block of another type, or one whose required fields (`text`,
-//!   `data` and `mimeType`, `uri` and `name`, `resource`) do not have their declared type, reads as
-//!   `ContentBlock::Unsupported` with its JSON, which `to_llm_content` reports as upstream's `default` branch does.
-//!   Optional members without their declared type read as `None` ([`ContentBlock::read`]), and other members are
-//!   left out, so a block reads at any depth, as upstream's `blockToLlmContent` reads only the members it uses.
-//! - `TextResourceContents | BlobResourceContents` is `ResourceContents`: a resource with `text` is a text resource,
-//!   as upstream's `"text" in resource` decides.
+//! - `ContentBlock` is an enum tagged by `type`. A block of another type, or one whose required fields (`text`, `data`
+//!   and `mimeType`, `uri` and `name`, `resource`) do not have their declared type, reads as
+//!   `ContentBlock::Unsupported` with its JSON, which `to_llm_content` reports as an unsupported block. Optional
+//!   members without their declared type read as `None` ([`ContentBlock::read`]), and other members are left out, so a
+//!   block reads at any depth.
+//! - `TextResourceContents | BlobResourceContents` is `ResourceContents`: a resource with `text` is a text resource.
 //! - `structuredContent?: unknown` is `Option<Value>`: `None` is a missing field, `Some(Value::Null)` is `null`.
-//! - `toLlmContent` takes the whole `CallToolResult` (upstream's `Pick` of `content` and `structuredContent`).
+//! - `toLlmContent` takes the whole `CallToolResult`.
 //! - `CallToolResult` keeps the server's object as sent (`json_object!` in types.rs); its accessors read
 //!   `content`, `structuredContent`, `isError` and `_meta`.
 

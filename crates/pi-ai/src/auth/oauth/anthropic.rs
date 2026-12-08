@@ -1,13 +1,7 @@
-//! Port of packages/ai/src/auth/oauth/anthropic.ts at upstream 0b251093e.
-//!
 //! Anthropic OAuth flow (Claude Pro/Max)
 //!
-//! NOTE: This module uses Node.js http.createServer for the OAuth callback server.
-//! It is only intended for CLI use, not browser environments.
-//!
-//! Deviations:
-//! - `fetch` is `crate::types::global_fetch()`; the request signal races the request and the body read.
-//! - `formatErrorDetails` prints `Error: <message>` and the `source()` chain as `cause=`; Rust errors have no
+//! - Requests go through `crate::types::global_fetch()`; the request signal races the request and the body read.
+//! - `format_error_details` prints `Error: <message>` and the `source()` chain as `cause=`; Rust errors have no
 //!   name, `code`, `errno` or stack.
 
 use std::error::Error;
@@ -152,7 +146,7 @@ async fn post_json(url: &str, body: Value, signal: &AbortSignal) -> Result<Strin
     Ok(response_body)
 }
 
-/// The fields of a token response; JSON without them leaves them empty, as upstream's unchecked cast does.
+/// The fields of a token response; JSON without them leaves them empty.
 fn credential_from_token_response(data: &Value) -> OAuthCredential {
     let text = |key: &str| {
         data.get(key)

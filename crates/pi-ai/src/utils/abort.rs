@@ -1,16 +1,10 @@
-//! Port of packages/ai/src/utils/abort.ts at upstream 0b251093e.
+//! `AbortController` and `AbortSignal` are `pi_js::abort`, the one signal type chord, pi-ai and pi-durable share.
 //!
-//! `AbortController` and `AbortSignal` are the JavaScript globals, `pi_js::abort`, the one signal type chord, pi-ai
-//! and pi-durable share.
-//!
-//! Deviations:
-//! - `abortReason` makes an `Error` named `AbortError`; Rust has no plain `Error` with a settable name, so it is a
-//!   `DomException` with the same name and message.
-//! - `raceWithAbortSignal` drops the operation when the signal wins. A dropped Rust future stops, so there is no
-//!   abandoned promise left whose rejection must be observed.
-//! - Upstream's abort listener rejects the race synchronously, before the operation's `then` callback can run. An
-//!   operation that aborts the signal and finishes in the same poll (an OAuth refresh that sees the caller cancel)
-//!   therefore loses to the signal, as it does upstream.
+//! - `abort_reason` makes a `DomException` named `AbortError`.
+//! - `race_with_abort_signal` drops the operation when the signal wins. A dropped Rust future stops, so nothing is
+//!   left running.
+//! - An operation that aborts the signal and finishes in the same poll (an OAuth refresh that sees the caller cancel)
+//!   loses to the signal.
 
 use std::future::Future;
 
@@ -44,7 +38,7 @@ where
     }
     tokio::select! {
         biased;
-        // A signal that aborted while the operation finished: upstream's listener settled the race first.
+        // A signal that aborted while the operation finished wins the race.
         result = operation => match signal.aborted() {
             true => Err(abort_reason(signal).into()),
             false => result,

@@ -1,13 +1,3 @@
-//! Port of packages/durable/src/harness/agent.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `configure()` reports upstream's `RangeError` as an [`AbortReason`] holding a [`RangeError`] with the same
-//!   message.
-//! - `resolveSettings` spreads partial objects over the defaults. Rust partials have no explicitly undefined fields,
-//!   so an absent field always keeps its default.
-//! - `addTools` assigns `modelTools` whole, which upstream's draft records as no change for an equal value; Rust
-//!   compares the values and skips the write instead.
-
 use std::collections::HashSet;
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};
@@ -84,7 +74,7 @@ const DEFAULT_CONTEXT_RETENTION_MS: f64 = 600_000.0;
 /// Default `settings.restartLimit`.
 pub const DEFAULT_RESTART_LIMIT: f64 = 5.0;
 
-/// JavaScript's `RangeError`, which `configure()` throws for an invalid `maxTurns` or compaction token count.
+/// A `RangeError`, which `configure()` throws for an invalid `maxTurns` or compaction token count.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct RangeError {
@@ -349,8 +339,7 @@ fn apply_change(state: &Draft, change: &AgentChange) -> Result<(), AbortReason> 
         Some(Some(compaction)) => Some(Some(compaction_settings(compaction)?)),
     };
     set_field(state, "compaction", compaction)?;
-    // Upstream throws a `RangeError` for a value other than `none`, `short` or `long`; `CacheRetention` holds only
-    // those.
+    // `CacheRetention` holds only `none`, `short` and `long`, so there is nothing to check.
     set_field(state, "cacheRetention", change.cache_retention)
 }
 
@@ -361,7 +350,7 @@ fn is_safe_integer(value: f64) -> bool {
 
 /// A stored copy of a conversation's compaction settings, without undefined fields.
 fn compaction_settings(settings: &CompactionSettings) -> Result<CompactionSettings, AbortReason> {
-    // Upstream checks every override before the top-level policy, so an invalid override's error wins.
+    // Every override is checked before the top-level policy, so an invalid override's error wins.
     let model_overrides = match &settings.model_overrides {
         None => None,
         Some(overrides) => Some(
@@ -583,7 +572,7 @@ pub fn resolve_agent<T: AsToolRegistration>(
         &model_callable,
         state.and_then(|state| state.model_tools.as_ref()),
     );
-    // Identity in upstream: the composed tools have one tool per name.
+    // The composed tools have one tool per name, so names identify them.
     let offered: HashSet<&str> = tools
         .iter()
         .map(|tool| tool.registration().name.as_str())
@@ -1018,7 +1007,6 @@ mod tests {
         );
     }
 
-    /// The app's patch change 4, cache-retention (patches/README.md).
     #[tokio::test]
     async fn configure_sets_and_clears_the_cache_retention_and_resolve_agent_carries_it() {
         let session = session_with_root().await;

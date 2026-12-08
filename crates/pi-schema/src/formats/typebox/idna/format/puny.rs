@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/idna/format/puny.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: `Decode` returns `Err(DontCare)` where upstream throws `null`. Arithmetic runs on `f64` as
+//! `Decode` returns `Err(DontCare)` where TypeBox throws `null`. Arithmetic runs on `f64` as
 //! JavaScript numbers do, with `>>` on a 32-bit integer. A decoded surrogate code point, which JavaScript keeps as a
 //! lone surrogate, becomes U+FFFD: both fail every label check and neither is right-to-left. The input is read byte
 //! by byte: every accepted character is ASCII, so byte and UTF-16 positions agree until the first rejected one.
@@ -23,7 +21,7 @@ const PUNYCODE_INITIAL_N: f64 = 128.0;
 // ------------------------------------------------------------------
 // ThrowDontCare
 // ------------------------------------------------------------------
-/// A malformed punycode payload. Upstream throws `null`; callers only catch it.
+/// A malformed punycode payload. TypeBox throws `null`; callers only catch it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DontCare;
 

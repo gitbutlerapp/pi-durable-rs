@@ -1,7 +1,5 @@
-//! Port of packages/telemetry/src/noop.ts at upstream 0b251093e.
-//!
-//! The shared values are `LazyLock` statics of `Arc`s, so callers can compare them with `Arc::ptr_eq` as TypeScript
-//! compares the frozen objects with `===`. `Object.freeze` has no Rust counterpart: the values have no state.
+//! The shared values are `LazyLock` statics of `Arc`s, so callers can compare them with `Arc::ptr_eq`. The values
+//! have no state.
 
 use std::sync::{Arc, LazyLock};
 
@@ -18,7 +16,7 @@ use crate::{
 };
 
 /// Runs the callback with the shared span. Its future adds no wait of its own, so a callback that does not wait
-/// finishes on the first poll, as upstream admits callbacks synchronously.
+/// finishes on the first poll.
 fn start_noop_span<'a>(_options: SpanOptions, callback: SpanCallback<'a>) -> BoxFuture<'a, ()> {
     let future = callback(NOOP_TELEMETRY_CONTEXT.clone());
     Box::pin(async move {

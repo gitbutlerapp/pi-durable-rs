@@ -1,13 +1,4 @@
-//! Port of packages/durable/src/session/keys.ts at upstream 0b251093e.
-//!
 //! The keys of the Session line: what a commit writes and a job reads, so a read of an unpublished write waits for it.
-//!
-//! Deviations from upstream:
-//! - `ownedKey(node: TaskId | string)` takes any `Display` value: a [`TaskId`] or the `c<conversation ID>` text.
-//! - `tableKeys(writes, keys)` pushes onto a `&mut Vec<String>`.
-//! - `GatedStorage`'s `touch` returns a gate that may fail: the Session's `touch()` checks after the wait that it is
-//!   healthy (`gate.then(() => this.#assertHealthy())`), and a failed gate rejects the read without running it.
-//! - `entry(conversationId, id)` is `entry_in`, as on [`Storage`].
 
 use std::fmt;
 use std::sync::Arc;

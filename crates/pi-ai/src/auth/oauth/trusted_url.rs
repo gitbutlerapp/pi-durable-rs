@@ -1,7 +1,5 @@
-//! Port of packages/ai/src/auth/oauth/trusted-url.ts at upstream 0b251093e.
-//!
-//! `unknown` is a `serde_json::Value`, the JSON field the flows read. WHATWG URL parsing and `href` come from the
-//! `url` crate, which implements the same standard.
+//! The input is a `serde_json::Value`, the JSON field the flows read. WHATWG URL parsing and `href` come from the
+//! `url` crate.
 
 use serde_json::Value;
 use url::Url;

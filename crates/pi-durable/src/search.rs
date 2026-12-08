@@ -1,11 +1,5 @@
-//! Port of packages/durable/src/search.ts at upstream 0b251093e.
-//!
 //! BM25 tool search for code mode's `searchTools()` and the `tool_search` tool, a copy of the coding agent's tool search
 //! ranking: durable keeps its own copy of what it needs from the coding agent.
-//!
-//! Deviations from upstream: `String.prototype.normalize("NFC")` is `icu_normalizer`, and `Intl.Segmenter` with word
-//! granularity is `icu_segmenter`'s dictionary word segmenter, the ICU data V8 uses for Chinese, Japanese and Thai.
-//! The `limit` is a `usize`, so upstream's `limit <= 0` is `limit == 0`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -48,7 +42,7 @@ pub fn rank_documents(query: &str, documents: &[SearchDocument], limit: usize) -
             .iter()
             .fold(0.0, |sum, document| sum + document.text_length as f64)
             / indexed.len() as f64;
-        // `|| 1` in upstream: 0 and NaN become 1.
+        // 0 and NaN become 1.
         if average == 0.0 || average.is_nan() {
             1.0
         } else {

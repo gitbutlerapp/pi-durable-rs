@@ -1,7 +1,5 @@
-//! Port of yaml 2.9.0 dist/parse/lexer.js.
-//!
 //! The buffer holds the source as UTF-16 code units, as a JavaScript string does, so every lookup such as
-//! `this.buffer[i + 1]` sees what upstream sees: after an emoji that is its low surrogate, not the next character.
+//! `this.buffer[i + 1]` sees what JavaScript sees: after an emoji that is its low surrogate, not the next character.
 //! The lexemes it returns never split a surrogate pair, since the lexer only cuts the input next to ASCII
 //! characters, so the parser can count their lengths in chars. `unit` reads a code unit as a `char`, with
 //! U+FFFD for a surrogate (no lexer test matches either), and `None` stands for JavaScript's `undefined` when an
@@ -104,7 +102,7 @@ fn is_not_anchor_char(ch: Option<char>) -> bool {
     ch.is_none_or(is_invalid_anchor_char)
 }
 
-/// The lexer's states, upstream's `next` strings. `line-start`, `quoted-scalar`, `block-scalar` and
+/// The lexer's states, the `yaml` package's `next` strings. `line-start`, `quoted-scalar`, `block-scalar` and
 /// `plain-scalar` are only returned by `setNext` on incomplete input, so they are left out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -156,11 +154,11 @@ pub struct Lexer {
     indent_next: usize,
     /// Indentation level of the current line.
     indent_value: usize,
-    /// Position of the next \n character: `None` before it is looked up, `Some(None)` where upstream has -1.
+    /// Position of the next \n character: `None` before it is looked up, `Some(None)` where JavaScript has -1.
     line_end_pos: Option<Option<usize>>,
     /// A pointer to `buffer`; the current position of the lexer.
     pos: usize,
-    /// The lexemes emitted so far, upstream's `yield`s.
+    /// The lexemes emitted so far.
     out: Vec<String>,
 }
 
@@ -247,7 +245,7 @@ impl Lexer {
         self.unit(self.pos + n)
     }
 
-    /// Returns `None` where upstream returns -1.
+    /// Returns `None` where JavaScript returns -1.
     fn continue_scalar(&self, offset: usize) -> Option<usize> {
         let mut ch = self.unit(offset);
         if self.indent_next > 0 {
@@ -359,8 +357,7 @@ impl Lexer {
             }
             let n = self.push_count(dir_end) + self.push_spaces(true);
             self.push_count(line.len() as isize - n as isize); // possible comment
-            // Upstream calls `this.pushNewline()` here without `yield*`, which runs nothing; the next `stream`
-            // state pushes the newline.
+            // The next `stream` state pushes the newline.
             return State::Stream;
         }
         if self.at_line_end() {
@@ -732,7 +729,7 @@ impl Lexer {
         if in_flow { State::Flow } else { State::Doc }
     }
 
-    /// Takes an `isize` because upstream passes differences that may be negative; those push nothing.
+    /// Takes an `isize` because callers pass differences that may be negative; those push nothing.
     fn push_count(&mut self, n: isize) -> usize {
         if n > 0 {
             let n = n as usize;

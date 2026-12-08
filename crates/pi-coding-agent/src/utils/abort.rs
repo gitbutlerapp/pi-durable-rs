@@ -1,6 +1,3 @@
-//! Port of packages/coding-agent/src/utils/abort.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `abortReason` makes an `Error` named `AbortError`; Rust has no plain `Error` with a settable name, so it is a
 //!   `DomException` with the same name and message, as in pi-ai's utils/abort.rs.
 //! - `raceWithAbortSignal` drops the operation when the signal wins. A dropped Rust future stops, so there is no

@@ -1,14 +1,10 @@
-//! Port of packages/ai/src/utils/provider-retry.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Upstream recognizes a provider error by its shape: an `Error` with a `status` (a number or undefined) and
-//!   `headers` (a `Headers` or undefined). In Rust the request's error type says so through [`AsProviderError`]. An
+//! - The request's error type says whether an error is a provider error through [`AsProviderError`]. An
 //!   error a hook throws (`onPayload`, `onResponse`) is a boxed `ProviderError`, which
 //!   [`thrown_provider_error_fields`] recognizes by its type: the provider error types of this crate.
 //! - The errors this module throws itself (the abort, the retry delay above the limit, the error of the
 //!   `onErrorResponse` callback) and the request's own error are the variants of [`ProviderRetryError`].
-//! - `Number.parseFloat` and `Date.parse` are ported for the header values they read: `Date.parse` takes the HTTP date
-//!   format (RFC 2822) that `retry-after` uses and ISO 8601 (RFC 3339) dates.
+//! - `parse_float` and `date_parse` read header values as JavaScript's `Number.parseFloat` and `Date.parse` do:
+//!   `date_parse` takes the HTTP date format (RFC 2822) that `retry-after` uses and ISO 8601 (RFC 3339) dates.
 
 use std::fmt;
 use std::sync::LazyLock;
@@ -53,10 +49,9 @@ pub struct ProviderErrorFields<'a> {
     pub headers: Option<&'a http::HeaderMap>,
 }
 
-/// `isProviderError`: an error type whose values may carry an HTTP status and headers.
+/// An error type whose values may carry an HTTP status and headers.
 pub trait AsProviderError: fmt::Display {
-    /// The fields of a provider error; `None` for an error that is no provider error (upstream: has no `status` or
-    /// no `headers` field). A provider error may have neither set, as an SDK connection error has.
+    /// The fields of a provider error; `None` for an error that is no provider error. A provider error may have neither set, as an SDK connection error has.
     fn as_provider_error(&self) -> Option<ProviderErrorFields<'_>>;
 }
 
@@ -66,7 +61,7 @@ pub enum ProviderRetryError<E> {
     /// The last attempt's error, which was not retried.
     #[error("{0}")]
     Request(E),
-    /// The signal aborted; upstream's `Error` named `AbortError`.
+    /// The signal aborted; an `Error` named `AbortError`.
     #[error("Request aborted")]
     Aborted,
     /// The provider asked for a retry delay above `maxRetryDelayMs`.
@@ -87,8 +82,8 @@ impl<E> ProviderRetryError<E> {
     }
 }
 
-/// `isProviderError(error)` for a thrown error of any type, such as one a hook threw: the fields of this crate's
-/// provider error types, which have upstream's `status` and `headers` shape. [`JsonHttpError`] and
+/// The provider error fields of a thrown error of any type, such as one a hook threw: the fields of this crate's
+/// provider error types. [`JsonHttpError`] and
 /// [`AnthropicApiError`] (the SDK's `APIError`) carry a status and headers; the SDK's connection errors
 /// ([`SdkError`] named `APIConnectionError` or `APIConnectionTimeoutError`) have neither. Any other error is no
 /// provider error.
@@ -132,7 +127,7 @@ pub fn thrown_provider_error_fields<'a>(
     None
 }
 
-/// Mirrors the pinned OpenAI/Anthropic SDK retry policy; review when either SDK is upgraded.
+/// Mirrors the retry policy of the OpenAI and Anthropic SDKs.
 fn is_retryable_provider_error(error: &ProviderErrorFields<'_>) -> bool {
     let should_retry = error
         .headers

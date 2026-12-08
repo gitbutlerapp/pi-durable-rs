@@ -1,20 +1,12 @@
-//! Port of packages/ai/src/providers/compat-schema.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The schemas are `LazyLock` statics built with pi-schema's builders; their JSON equals upstream's. Upstream's
-//!   property records (`OpenAICompletionsCompatProperties`, ...) are functions that return the properties in order.
-//! - The helpers that take annotations (`optionalCompatBoolean(options)`, `sessionAffinityFormat(options)`) take the
-//!   description and default they are called with, or return the schema for the caller to annotate.
-//! - The static types (`Static<typeof ...Schema>` and the interfaces) are Rust types written out after the schemas.
-//!   Closed string unions are enums; unions upstream writes inline get names: `ChatTemplateVar`,
-//!   `ChatTemplateVarName`, `OpenRouterDataCollection`, `OpenRouterSort`, `OpenRouterSortOptions`,
-//!   `OpenRouterMaxPrice`, `NumberOrString`, `PercentileCutoffs`, `NumberOrPercentileCutoffs`, `MaxTokensField`,
-//!   `ThinkingFormat`, `CacheControlFormat`, `PromptCacheKeyMode`, `AnthropicSessionAffinityFormat`,
-//!   `SystemOneImageInput`. Like TypeScript's static types, they leave out the other properties the open schemas
-//!   allow.
-//! - `mergeCompatProperties` returns its errors (`CompatSchemaError`, same messages) instead of throwing; the
-//!   `PROVIDER_COMPAT_SCHEMA` static panics with the message, as upstream's module throws when it loads.
-//! - `CompatSchemasByApi` is `COMPAT_SCHEMAS_BY_API`, the schema JSON per API name, in upstream's order.
+//! - The schemas are `LazyLock` statics built with pi-schema's builders; their JSON equals the TypeScript pi-ai's.
+//!   The property lists (`openai_completions_compat_properties`, ...) return the properties in order.
+//! - The helpers that take annotations take the description and default they are called with, or return the schema
+//!   for the caller to annotate.
+//! - The static types are Rust types written out after the schemas. Closed string unions are enums. The types leave
+//!   out the other properties the open schemas allow.
+//! - `merge_compat_properties` returns its errors as `CompatSchemaError`; the `PROVIDER_COMPAT_SCHEMA` static panics
+//!   with the message.
+//! - `COMPAT_SCHEMAS_BY_API` is the schema JSON per API name.
 
 use std::sync::LazyLock;
 

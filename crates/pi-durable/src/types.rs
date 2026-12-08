@@ -1,35 +1,3 @@
-//! Port of packages/durable/src/types.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `JsonObject` is a [`Json`] that holds an object: documents live in Chord's persistent tree, so revisions share
-//!   what they did not change and identity is [`Json::same`]. Record payloads (`EntryRecord.data`, task inputs and
-//!   checkpoints, memos, cursors) are `serde_json::Value`, as Chord's `JsonValue` is.
-//! - IDs and `Seq` are newtypes over `u64` with transparent serde. `TaskId<Result>` loses its phantom result type:
-//!   Rust reads results as the `R` of the record type that holds them.
-//! - Thrown values (`unknown` errors, `Report.error`, a refused commit) are [`AbortReason`], the port's JavaScript
-//!   value of any kind.
-//! - Unions whose members share fields with a tag (`SubmissionRecord`, `DocumentRecord`, `DocumentCreate`) are flat
-//!   structs with optional fields, as the stored JSON is; the union's rules stay with the code that writes them.
-//!   Unions whose members differ (`TaskState`, `TaskOutcome`, `StorageWrite`, ...) are enums with upstream's tag.
-//! - Type-level variants of tokens (`SessionDocToken`, `ConversationDocToken`, ...) are aliases of one token type, and
-//!   overloads that differ by token kind take the erased token with [`DocArgs`] (the owner and family key the
-//!   overloads take as positional arguments). Generic methods that would make a trait unusable as a trait object
-//!   (`readSignal<T>`, `getTask<T>`, `entry(token, id)`, `createTask<I, S, R, H>`) take the erased form: a
-//!   [`SignalToken`] of `JsonValue`, records of `JsonValue`, the raw entry with [`Entry::is`], and a [`CreatableTask`].
-//! - `Storage.mintId<I>()` returns the number; the caller brands it with `id_from_number`.
-//! - `Storage.entry(conversationId, id)` is `Storage::entry_in`, the overload of `entry` that checks visibility.
-//! - `Draft<T>` is Chord's untyped [`Draft`].
-//! - Upstream stores records in the key order its spreads build, which differs between records of one type. Entry,
-//!   entry draft, submission and task records keep theirs in a [`KeyOrder`] field: the order they were read with, or
-//!   the one the code that makes them sets ([`EntryDraft::into_record`], [`TypedEntryDraft::with_kind`],
-//!   [`SubmissionCreate::with_id`]). `DocumentContent` writes `version` before `kind`, as the Session does.
-//! - Rust only: [`JsMap`] and [`JsSet`], the JavaScript `Map` and `Set` of the Session's and the scheduler's indexes:
-//!   insertion order and O(1) amortized deletes, which `IndexMap::shift_remove` does not have.
-//! - `HookRunner.each(name, invoke, task?)` (the app's patch change 6, patches/README.md) is typed: `invoke` gets the
-//!   handler sets of the runner's type `H`, and a set of another type is skipped. The runner's one required method,
-//!   [`HookRunner::each_erased`], takes sets of any type, and [`cast_hooks`] turns a `HookRunner<H>` into a
-//!   `HookRunner<G>`, as upstream casts a runner to call another task's hooks.
-
 use std::fmt;
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -65,13 +33,13 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
-/// The order of a stored record's keys, as the TypeScript object that was stored had them.
+/// The order of a stored record's keys, as the object that was stored had them.
 ///
-/// JavaScript objects keep their keys in insertion order, and upstream builds records with spreads, so one record type
-/// is stored with its keys in more than one order. A typed `Tx.appendEntry()` puts `kind` after the draft's fields and
-/// an untyped one keeps the draft's order (transaction.ts `appendEntry`). A submission created with its `entry` has it
-/// before `id`, and one placed later has it after `id` (transaction.ts `applySubmissionChange`). A record read from
-/// storage keeps the order it was read with, and the code that makes a record sets the order upstream gives it.
+/// JavaScript objects keep their keys in insertion order, and the TypeScript pi-durable builds records with spreads, so
+/// one record type is stored with its keys in more than one order. A typed `Tx.appendEntry()` puts `kind` after the
+/// draft's fields and an untyped one keeps the draft's order. A submission created with its `entry` has it before `id`,
+/// and one placed later has it after `id`. A record read from storage keeps the order it was read with, and the code
+/// that makes a record sets its order.
 ///
 /// A record writes the keys its order lists first, in that order, then its other keys in the record type's default
 /// order, as JavaScript appends keys an object did not have. Without an order a record writes the default order.
@@ -256,9 +224,6 @@ pub enum DocumentFork {
 }
 
 /// Ownership and lifetime of a document; only conversation documents declare history and fork behavior.
-///
-/// Upstream's `LatestConversationSemantics` is `Conversation` with `history: Latest` and a fork of `current` or
-/// `initial`; `RewindableConversationSemantics` is `history: Rewindable` with any fork.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocumentSemantics {
     Session,
@@ -625,7 +590,7 @@ pub type SetTimer = Arc<
 pub type RunningTask<I, S, R> = TaskRecord<I, S, R>;
 
 /// Next state a task commits for itself: a replacement checkpoint, a wait on tasks, a sleep, or its outcome. A
-/// returned `terminal` state is stored as `completing` while ordinary owned work below the task is live (spec §5.5).
+/// returned `terminal` state is stored as `completing` while ordinary owned work below the task is live.
 /// A task never writes its own `wake`: a commit of the same checkpoint keeps it, any other state drops it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
@@ -708,8 +673,8 @@ pub trait HookRunner<H>: Send + Sync {
     }
 }
 
-/// The same runner, dispatching to handler sets of type `G`: upstream's cast of a `HookRunner<H>` to a
-/// `HookRunner<G>`, such as a compaction's runner calling the generation's hooks with `task`.
+/// The same runner, dispatching to handler sets of type `G`, such as a compaction's runner calling the generation's
+/// hooks with `task`.
 pub fn cast_hooks<H, G>(hooks: Arc<dyn HookRunner<H>>) -> Arc<dyn HookRunner<G>>
 where
     H: 'static,
@@ -989,7 +954,7 @@ pub enum TaskOwnership {
     },
 }
 
-/// How a waiting task treats the tasks it waits on (spec §5.5): `allSettled` resumes once every task in `on` is
+/// How a waiting task treats the tasks it waits on: `allSettled` resumes once every task in `on` is
 /// terminal, `failFast` too but aborts the others once one fails, `any` once at least one is terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1026,7 +991,7 @@ pub struct TaskOptions {
     pub trace: Option<TaskTrace>,
     /// Immutable creation-time links, attached to the spans of this task's first invocation.
     pub links: Option<Vec<TelemetryCarrier>>,
-    /// Required: a task always names its owner (spec §5.5).
+    /// Required: a task always names its owner.
     pub ownership: TaskOwnership,
     /// Default: the owner task's conversation, or the transaction's bound conversation; required for
     /// conversation-owned tasks created by Session commits that are not bound to a conversation.
@@ -1145,8 +1110,8 @@ pub struct EntryRecord {
     pub key_order: KeyOrder,
 }
 
-/// `#appendEntry` (transaction.ts) writes the draft's fields, then `id`, `conversationId`, `head` and `byTaskId`. A
-/// typed append's draft is `{ ...draft, kind }`, so `kind` follows the content fields.
+/// An append writes the draft's fields, then `id`, `conversationId`, `head` and `byTaskId`. A typed append's draft is
+/// `{ ...draft, kind }`, so `kind` follows the content fields.
 const ENTRY_KEY_ORDER: &[&str] = &[
     "model",
     "data",
@@ -1235,7 +1200,7 @@ impl EntryDraft {
         }
     }
 
-    /// The record `#appendEntry` (transaction.ts) makes of the draft: its fields in its order, then `id`,
+    /// The record an append makes of the draft: its fields in its order, then `id`,
     /// `conversationId`, `head` (`"self"` is `id`) and `byTaskId`.
     pub fn into_record(
         self,
@@ -1266,7 +1231,7 @@ impl EntryDraft {
     }
 }
 
-/// A kind that carries no data: `Entry<NoData>` is upstream's `Entry<never>`.
+/// A kind that carries no data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NoData {}
 
@@ -1304,7 +1269,7 @@ pub struct TypedEntryDraft<D> {
 }
 
 impl<D: Serialize> TypedEntryDraft<D> {
-    /// The untyped draft a typed `Tx.appendEntry()` appends, `{ ...draft, kind }` (transaction.ts `appendEntry`):
+    /// The untyped draft a typed `Tx.appendEntry()` appends, `{ ...draft, kind }`:
     /// `kind` comes after the draft's fields.
     pub fn with_kind(self, kind: &str) -> Result<EntryDraft, serde_json::Error> {
         Ok(EntryDraft {
@@ -1391,7 +1356,7 @@ impl SubmissionStatus {
 
 /// Durable lifecycle of one admitted user input, passive entry write, or continue.
 ///
-/// Upstream's union by `type` and `status`, flat as stored. Which fields a combination holds:
+/// A union by `type` and `status`, flat as stored. Which fields a combination holds:
 /// - input: `queued` none; `placed` `entry`; `done` `entry` and `answer`; `unanswered` `reason`, maybe `entry` and
 ///   `detail`.
 /// - write: `queued` none; `done` `entry`; `unanswered` `reason`, maybe `detail`.
@@ -1430,9 +1395,8 @@ pub struct SubmissionRecord {
     pub key_order: KeyOrder,
 }
 
-/// `createSubmission` (transaction.ts) writes `{ ...create, id }`, and the creates of submissions.ts start with
-/// `conversationId`, `requestId`, `trace` and `notify`. Placement adds `entry` after `id`, and settlement `answer`, or
-/// `reason` and `detail` (transaction.ts `applySubmissionChange`).
+/// A created submission is `{ ...create, id }`, and admissions' creates start with `conversationId`, `requestId`,
+/// `trace` and `notify`. Placement adds `entry` after `id`, and settlement `answer`, or `reason` and `detail`.
 const SUBMISSION_KEY_ORDER: &[&str] = &[
     "conversationId",
     "requestId",
@@ -1498,7 +1462,7 @@ pub struct SubmissionCreate {
 impl SubmissionCreate {
     /// The record with `id`, `{ ...create, id }`: `id` follows the create's fields.
     pub fn with_id(self, id: SubmissionId) -> SubmissionRecord {
-        // The keys of submissions.ts `admit`'s creates, `{ ...fields, type, status, entry }`, that this one has.
+        // The keys of an admission's creates, `{ ...fields, type, status, entry }`, that this one has.
         let present = [
             ("conversationId", true),
             ("requestId", self.request_id.is_some()),
@@ -1709,8 +1673,7 @@ pub enum AbortReasonKind {
 
 /// Complete replacement record for one durable task state machine.
 ///
-/// Upstream's union keeps `memos` to live states; here it is one field, and a `completing` or `terminal` record
-/// holds none.
+/// `memos` is one field; a `completing` or `terminal` record holds none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", rename_all = "camelCase")]
 pub struct TaskRecord<I = JsonValue, S = JsonValue, R = JsonValue> {
@@ -1766,9 +1729,9 @@ pub struct TaskRecord<I = JsonValue, S = JsonValue, R = JsonValue> {
     pub key_order: KeyOrder,
 }
 
-/// `Tx.createTask` (transaction.ts) writes `id`, `conversationId`, `kind`, `version`, `input`, `trace`, `links`, `owner`,
-/// `background`, `abortRequested`, `abandonOnRestart` and `state`. Replacements add `startedAt` and `endedAt`
-/// (`#stampTimes`), `restarts` and `memos` (scheduler.ts), and `abortReason` last (scheduler.ts `withAbortMark`).
+/// `Tx.createTask` writes `id`, `conversationId`, `kind`, `version`, `input`, `trace`, `links`, `owner`,
+/// `background`, `abortRequested`, `abandonOnRestart` and `state`. Replacements add `startedAt` and `endedAt`,
+/// `restarts` and `memos`, and `abortReason` last (`with_abort_mark`).
 const TASK_KEY_ORDER: &[&str] = &[
     "id",
     "conversationId",
@@ -1822,7 +1785,7 @@ impl DocumentScope {
 
 /// Persisted lifecycle record for one create-to-retire document incarnation.
 ///
-/// Upstream's union by scope, flat as stored: `history` and `fork` are present exactly for conversation documents.
+/// A union by scope, flat as stored: `history` and `fork` are present exactly for conversation documents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentRecord {
@@ -2024,7 +1987,7 @@ pub struct DocumentQuery {
 
 /// Complete checkpoint or Chord operation batch selected by the owning Session.
 ///
-/// Written as the Session writes it (transaction.ts `planDocument`), `{ version, kind, value }` and
+/// Written as the Session writes it, `{ version, kind, value }` and
 /// `{ version, kind, ops }`, with `version` before the tag.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -2180,9 +2143,9 @@ pub type HeadMarker = EntryRecord;
 /// Transaction surface of one Session commit callback.
 /// Table reads and creation results are trusted immutable values and may be shared with internal commit state; the
 /// Session may freeze them (its caches and context ranges keep them).
-/// Every method does its checks and takes its place in the transaction at the call, as upstream's does before its
-/// first `await`, and returns a future that borrows nothing: calls started together, as in `Promise.all()`, see the
-/// transaction as it was at each call. A failed check is the future's error, as upstream's rejected promise.
+/// Every method does its checks and takes its place in the transaction at the call, and returns a future that
+/// borrows nothing: calls started together, as in `Promise.all()`, see the
+/// transaction as it was at each call. A failed check is the future's error.
 pub trait Tx: Send + Sync {
     fn conversation(
         &self,
@@ -2309,33 +2272,31 @@ pub type DocumentWatch = Arc<dyn WatchHandle<JsonObject>>;
 /// A synchronous observer of committed Durable state, for adapters such as a Chord source (`observeDoc()`,
 /// `Harness.observeConversation()`, `Harness.observeTaskGraph()`), with the shapes of Chord's watch: `advance` gets a
 /// `WatchCall`, `end` a `WatchEnd`. `advance` gets every change, unfolded, as memory adopts it: for a stored commit at
-/// its publication once Storage stored it, for a deferred one before it is stored. A view or the graph gets at most
-/// one call per commit, a document observer one per change at its address (two for a commit that retires and
-/// recreates it); the task graph also advances outside any commit's publication, on the Session line, when a registry
-/// change or a failed migration changes a `blocked` reason. Durable's failures are final, so every call is a `value`
-/// call; a failure ends the observer. Calls may come before the attaching future resolves; their ops apply from
-/// `Observation.value`. `advance` must only record the call, synchronously and quickly, never await, call the
-/// Session, or fail. An error is reported as `listener_error`, detaches the observer, and ends it `listener_error`
-/// with the error. `end` is called once: `ended` when the observed scope's owner ends (a task document's task, after
-/// its retirement change, inside that commit's `adopt`), `failed` with "session closed" when the Session closes (an
-/// adapter follows the next Session) or with the error that failed the Session; never after `detach()`. Like
-/// `CommitObserver`'s, `advance` may return work it goes on with ([`ObserverWork`]), as upstream's guard takes a
-/// returned promise: an `Err` that work resolves to is reported the same way, after the fact, and until then the
-/// observer keeps getting calls.
+/// its publication once Storage stored it, for a deferred one before it is stored. A view or the graph gets at most one
+/// call per commit, a document observer one per change at its address (two for a commit that retires and recreates it);
+/// the task graph also advances outside any commit's publication, on the Session line, when a registry change or a
+/// failed migration changes a `blocked` reason. Durable's failures are final, so every call is a `value` call; a
+/// failure ends the observer. Calls may come before the attaching future resolves; their ops apply from
+/// `Observation.value`. `advance` must only record the call, synchronously and quickly, never await, call the Session,
+/// or fail. An error is reported as `listener_error`, detaches the observer, and ends it `listener_error` with the
+/// error. `end` is called once: `ended` when the observed scope's owner ends (a task document's task, after its
+/// retirement change, inside that commit's `adopt`), `failed` with "session closed" when the Session closes (an adapter
+/// follows the next Session) or with the error that failed the Session; never after `detach()`. Like
+/// `CommitObserver`'s, `advance` may return work it goes on with ([`ObserverWork`]): an `Err` that work resolves to is
+/// reported the same way, after the fact, and until then the observer keeps getting calls.
 pub trait Observer<T>: Send + Sync {
     fn advance(&self, call: WatchCall<T>, context: &Context) -> ObserverAdvance;
     /// `Err` is its throw, which is reported.
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
-/// Work an observer's `advance` goes on with after it returned: upstream's promise that `advance` returns. The Session
+/// Work an observer's `advance` goes on with after it returned. The Session
 /// runs it on its core and does not wait for it; an `Err` it resolves to is the observer's throw, after the fact. It does
-/// not keep the Session alive: once the Session is dropped and its core stops, work still pending is dropped, as an
-/// unsettled promise nothing references is collected with the Session.
+/// not keep the Session alive: once the Session is dropped and its core stops, work still pending is dropped.
 pub type ObserverWork = BoxFuture<'static, Result<(), AbortReason>>;
 
-/// What an observer's `advance` returns: `Ok(None)` when it is done (upstream's `void`), `Ok(Some(work))` for work it
-/// goes on with (a returned promise), `Err` for its throw.
+/// What an observer's `advance` returns: `Ok(None)` when it is done, `Ok(Some(work))` for work it goes on with,
+/// `Err` for its throw.
 pub type ObserverAdvance = Result<Option<ObserverWork>, AbortReason>;
 
 /// A synchronous observer of stored commits (`Session.observeCommits()`): `advance` gets each `CommitPublication`,
@@ -2381,7 +2342,7 @@ impl<T> Observation<T> {
 }
 
 /// Committed document reads: `Session.snapshot` and `Session.snapshotAsOf`. A read takes its place on the Session
-/// line at the call, not at the first poll, as upstream's promise does: a read called before a commit sees the state
+/// line at the call, not at the first poll: a read called before a commit sees the state
 /// before it, whenever its future is polled.
 pub trait DocumentReader: Send + Sync {
     fn snapshot(
@@ -2671,7 +2632,7 @@ pub trait Storage: Send + Sync {
     async fn close(&self, context: &Context) -> Result<(), AbortReason>;
 }
 
-// Rust only: collections with JavaScript's iteration order and costs, for the Session's and the scheduler's indexes.
+// Collections with JavaScript's iteration order and costs, for the Session's and the scheduler's indexes.
 
 /// A JavaScript `Map`: iterates in insertion order, an insert of a present key keeps its place, and a delete costs
 /// O(1) amortized, as V8's ordered hash tables do. `IndexMap::shift_remove` keeps the order too but moves every later
@@ -3052,7 +3013,8 @@ mod tests {
         );
     }
 
-    // Samples are records from the scenarios' TypeScript runs (fixtures/scenarios/expected) and upstream tests.
+    // Samples are records from the scenarios' TypeScript runs (crates/pi-durable/tests/scenarios/fixtures/expected) and
+    // the TypeScript pi-durable's tests.
 
     #[test]
     fn conversation_records_round_trip() {
@@ -3166,7 +3128,7 @@ mod tests {
                 "id": 11, "conversationId": 1, "head": 11
             }))
         );
-        // And the order of a draft read as JSON, such as `{ ...pickInputEntry(entry), model }` (inbox.ts).
+        // And the order of a draft read as JSON, such as `{ ...pickInputEntry(entry), model }`.
         let draft: EntryDraft = pi_js::from_value(json!({
             "kind": "app.input", "data": { "x": 1 }, "model": [{ "role": "user", "content": "hi", "timestamp": 1 }]
         }))
@@ -3295,7 +3257,7 @@ mod tests {
                 "state": { "status": "pending", "checkpoint": { "phase": "prepare" } }
             }))
         );
-        // `withAbortMark` (scheduler.ts) adds `abortReason` last.
+        // `with_abort_mark` adds `abortReason` last.
         record.abort_requested = true;
         record.abort_reason = Some(AbortReasonKind::Restart);
         record.started_at = Some(5.0);
@@ -3473,7 +3435,7 @@ mod tests {
     #[test]
     fn recorded_scenario_writes_round_trip() {
         let expected = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/scenarios/expected");
+            .join("tests/scenarios/fixtures/expected");
         let mut writes = 0;
         for scenario in std::fs::read_dir(expected).unwrap() {
             let commits = scenario.unwrap().path().join("commits.jsonl");

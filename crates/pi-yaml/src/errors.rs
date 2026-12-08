@@ -1,18 +1,17 @@
-//! Port of yaml 2.9.0 dist/errors.js.
-//!
-//! Positions in [`YamlError::pos`] count chars of the source, as the whole crate does. [`prettify_error`] converts
-//! them to UTF-16 code units before it computes the line and column, so the message matches upstream's.
+//! Positions in [`YamlError::pos`] count chars of the source, as the whole crate does. [`prettify_error`] converts them
+//! to UTF-16 code units before it computes the line and column, so the message matches the `yaml` package's.
 
 use crate::parse::line_counter::LineCounter;
 
-/// `YAMLParseError` (and `YAMLError`): `code` is upstream's error code, `message` the text `YAML.parse` throws.
+/// `YAMLParseError` (and `YAMLError`): `code` is the `yaml` package's error code, `message` the text `YAML.parse`
+/// throws.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct YamlError {
     pub name: &'static str,
     pub code: &'static str,
     pub message: String,
-    /// `[start, end]`, or `None` where upstream's `pos[0]` is -1.
+    /// `[start, end]`, or `None` where JavaScript's `pos[0]` is -1.
     pub pos: Option<(usize, ErrorEnd)>,
 }
 
@@ -21,8 +20,8 @@ pub struct YamlError {
 pub enum ErrorEnd {
     /// A char offset.
     At(usize),
-    /// Upstream's `offset + 1` for an error at one offset: one UTF-16 code unit after the start, which is inside a
-    /// character outside the Basic Multilingual Plane.
+    /// `offset + 1` for an error at one offset: one UTF-16 code unit after the start, which is inside a character
+    /// outside the Basic Multilingual Plane.
     NextUnit,
 }
 

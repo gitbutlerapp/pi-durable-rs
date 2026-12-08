@@ -1,12 +1,6 @@
-//! Port of packages/ai/src/api/classifier-shared.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Upstream throws an `Error` with a message where a response is malformed. Rust returns a [`ClassifierError`]:
-//!   [`ClassifierError::Message`] for those, [`ClassifierError::Request`] for what `postJsonRequest` throws.
-//! - Rust only: [`normalize_classifier_error`] is `normalizeProviderError` of the thrown error. A
-//!   [`JsonHttpError`] carries upstream's `status` and `body` fields, which `normalizeProviderError` reads from any
-//!   error object; Rust reads them only from an [`SdkError`], so it is converted to one.
-//! - `requiredNumber(label, value: unknown, field)` and the parsers take a JSON value, `None` for `undefined`.
+//! A malformed response returns [`ClassifierError::Message`], and a failed request returns
+//! [`ClassifierError::Request`]. [`normalize_classifier_error`] converts a [`JsonHttpError`] to an [`SdkError`], since
+//! [`normalize_provider_error`] reads the `status` and `body` fields only from an [`SdkError`].
 
 use serde_json::Value;
 

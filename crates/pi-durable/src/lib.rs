@@ -1,15 +1,4 @@
-//! Port of packages/durable/src/index.ts at upstream 0b251093e.
-//!
-//! The public API: the modules below, and at the crate root the items upstream's index re-exports, in its order.
-//!
-//! Deviations from upstream:
-//! - Values that are objects upstream are statics in Rust casing: `UserEntry` is `USER_ENTRY`, `AgentDoc` is
-//!   `AGENT_DOC`, `GenerationTask` is `GENERATION_TASK`, `SubmissionSettled` is `SUBMISSION_SETTLED`, and so on.
-//! - `Harness` is the trait of an open Harness; `<dyn Harness>::open` is upstream's `Harness.open`, and
-//!   `HarnessImpl` is the type that implements it.
-//! - Not ported: `HooksOf`: the hooks of a task are the `H` parameter of a `Task`, with no type function to name.
-//! - Not ported: `LatestConversationSemantics`, `RewindableConversationSemantics`: both are
-//!   `DocumentSemantics::Conversation` with its `history` field (types.rs).
+//! The public API: the modules below, and re-exports of their main items at the crate root.
 
 pub mod codemode;
 pub mod documents;

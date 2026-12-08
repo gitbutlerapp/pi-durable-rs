@@ -1,19 +1,4 @@
-//! Port of packages/durable/src/session/cached-storage.ts at upstream 0b251093e.
-//!
 //! Write-through cache of hot Storage record reads for the Session that owns the Storage.
-//!
-//! Deviations from upstream:
-//! - Kept records are copies: Rust's Storage returns owned records, so `published()` clones each record it keeps and
-//!   a cached read returns a clone. Freezing has no counterpart; nothing can change a kept copy.
-//! - The tables sit behind a mutex, never held across a Storage call.
-//! - Reads in flight are keyed by the record's number: every ID comes from the one Session-global namespace
-//!   (`Storage::mint_id`), as upstream's `Id<string>` keys assume.
-//! - `scopeOf(storage)` is [`scope_of`], which runs a publication in `storage`'s scope: Rust's `Storage::publishing`
-//!   always exists, its default running the publication directly, as a Session does for a backend without one.
-//! - `sizes` and `readsInFlight` are methods.
-//! - Rust only, for tests: [`spy_published`] stands in for upstream's `vi.spyOn(CachedStorage.prototype,
-//!   "published")`. `published()` cannot fail; a hook that panics is what upstream's throw is, which the writer takes
-//!   as an adoption failure. It exists only with the `test-hooks` feature, which pi-durable's own tests turn on.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -43,7 +28,7 @@ static PUBLISHED_SPY: std::sync::LazyLock<PublishedSpies> =
     std::sync::LazyLock::new(Default::default);
 
 #[cfg(feature = "test-hooks")]
-/// Rust only, for tests (`vi.spyOn(CachedStorage.prototype, "published")`): run `hook` at the start of every
+/// For tests: run `hook` at the start of every
 /// [`CachedStorage::published`] of the Sessions this thread opened until it is replaced or cleared with `None`. A
 /// Session publishes on its core thread, which knows the thread that opened it (`core_thread::opener_thread`), so a
 /// test's hook reaches only its own Sessions.
@@ -550,7 +535,7 @@ impl<K: Hash + Eq, V> Lru<K, V> {
         self.map.shift_remove(key);
     }
 
-    /// `get` then `delete` without touching the order of the others, as upstream's pair of calls does.
+    /// `get` then `delete` without touching the order of the others.
     fn take(&mut self, key: &K) -> Option<V> {
         self.map.shift_remove(key)
     }

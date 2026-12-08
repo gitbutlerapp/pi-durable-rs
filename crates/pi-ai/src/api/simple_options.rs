@@ -1,9 +1,4 @@
-//! Port of packages/ai/src/api/simple-options.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `ThinkingBudgets` fields are `Option`s, so a custom budget set to `undefined` keeps the default budget, where
-//!   upstream's spread would replace it with `undefined`.
-//! - `adjustMaxTokensForThinking` returns an [`AdjustedMaxTokens`] for upstream's `{ maxTokens, thinkingBudget }`.
+//! `ThinkingBudgets` fields are `Option`s, so a custom budget left unset keeps the default budget.
 
 use crate::models::clamp_thinking_level;
 use crate::types::{
@@ -253,7 +248,7 @@ mod tests {
         base.sampling_params.map(Value::Object)
     }
 
-    // The streamSimple cases of sampling-options.test.ts, at the level of the options streamSimple builds.
+    // The streamSimple sampling cases, at the level of the options streamSimple builds.
     #[test]
     fn resolves_sampling_params_as_stream_simple_sends_them() {
         assert_eq!(sampling(&model(json!({})), None, None), None);

@@ -1,12 +1,3 @@
-//! Port of packages/durable/src/harness/util.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `Waiters.add` returns a future, which settles once through `resolve`, `reject_all`, or cancellation of its
-//!   context, as the promise does. Values and errors are cloned to every waiter of a key. Dropping the future before
-//!   it settles withdraws the wait and removes its abort listener; a promise cannot be dropped.
-//! - `closedError(session)` takes the Session's failure (`session.failure?.error`) directly.
-//! - `optionalExtension` returns the extension as an `Option`, which is what `{ extension }` spreads.
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
@@ -22,8 +13,8 @@ use crate::types::{ConversationId, Cursor, EntryQuery, Page};
 
 type Sender<T> = oneshot::Sender<Result<T, AbortReason>>;
 
-/// A pending wait: its id, its sender, and the abort listener on its context's signal, removed with the entry as
-/// upstream's `waiter.promise.then(detach, detach)` removes it once the wait settles.
+/// A pending wait: its id, its sender, and the abort listener on its context's signal, removed with the entry once
+/// the wait settles.
 type Waiter<T> = (u64, Sender<T>, Option<RemoveListenerOnDrop>);
 
 struct WaiterSets<K, T> {
@@ -49,7 +40,7 @@ impl<K: Eq + Hash, T> WaiterSets<K, T> {
 }
 
 /// Withdraws a wait whose future is dropped before it settles, with its abort listener: a caller that drops the wait
-/// (`select!`, a timeout) leaves nothing behind on a long-lived signal. Upstream's promise cannot be dropped.
+/// (`select!`, a timeout) leaves nothing behind on a long-lived signal.
 struct WithdrawOnDrop<K: Eq + Hash, T> {
     sets: Weak<Mutex<WaiterSets<K, T>>>,
     key: K,
@@ -311,7 +302,7 @@ mod tests {
         let context = with_abort_signal(controller.signal(), &BACKGROUND_CONTEXT);
         let wait = waiters.add(7, &context);
         waiters.resolve(&7, 1);
-        // Upstream's `waiter.promise.then(detach, detach)`: gone once settled, before anyone awaits it.
+        // Gone once settled, before anyone awaits it.
         assert_eq!(controller.signal().listener_count(), 0);
         assert_eq!(wait.await.unwrap(), 1);
     }

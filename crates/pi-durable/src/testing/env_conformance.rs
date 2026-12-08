@@ -1,15 +1,3 @@
-//! Port of packages/durable/src/testing/env-conformance.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - A case's test is a closure that takes the environment and a [`Suite`], which holds what upstream's closures
-//!   capture from `createEnvConformance`: the assertions, the shell and `execCollect`.
-//! - `getOrThrow` is [`get_or_throw`], which turns an environment's error into the `AbortReason` a case fails with.
-//! - Assertions compare JSON (`testing/types.rs`): records are compared through `serde_json::to_value`.
-//! - `watching` hands its callback a [`Watching`] handle; `expectChange` takes the change as a future, which runs
-//!   only when `expect_change` awaits it, after it noted the changes so far, as upstream calls its callback.
-//! - `listFiles` is a provided method of every environment in Rust; `listed` calls it without upstream's check that
-//!   the environment implements it.
-
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,7 +25,7 @@ fn context() -> &'static Context {
     &BACKGROUND_CONTEXT
 }
 
-/// What a case throws besides an environment's errors: upstream's `new Error(message)`.
+/// What a case throws besides an environment's errors.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct ConformanceError(pub String);
@@ -49,7 +37,7 @@ pub fn get_or_throw<T, E: std::error::Error + Send + Sync + 'static>(
     result.map_err(AbortReason::error)
 }
 
-/// What a case's test gets besides the environment: what upstream's closures capture.
+/// What a case's test gets besides the environment.
 pub struct Suite {
     pub assert: Arc<EnvConformanceAssertions>,
     pub shell: Vec<String>,
@@ -136,7 +124,7 @@ fn aborted_context() -> Context {
     with_abort_signal(controller.signal(), &BACKGROUND_CONTEXT)
 }
 
-/// The code of a failed result, as upstream's `errorCode` reads `result.error.code`.
+/// The code of a failed result.
 pub trait ErrorCode {
     fn code_str(&self) -> &'static str;
 }

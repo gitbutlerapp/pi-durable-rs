@@ -1,13 +1,3 @@
-//! Port of packages/durable/src/harness/live.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The helpers take the draft of `pi.live` (or of one slot) as a Chord [`Draft`] handle and read its members as
-//!   JSON; the types below give the shapes they read and write.
-//! - `cutOffTooOften`, `salvageable` and `cutOffCount` take the task's `restarts` and `runtime.settings.restartLimit`
-//!   directly instead of the objects holding them.
-//! - `settleSchedulerOutcome` gets `SchedulerOutcome` as the general `TaskOutcome`; outcomes other than `faulted` and
-//!   `orphaned`, which the scheduler never passes, change nothing.
-
 use std::collections::HashSet;
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};
@@ -28,7 +18,7 @@ use crate::types::{
     SubmissionSettlement, TaskId, TaskOutcome, TaskRecord, Tx,
 };
 
-/// `SlotProgress.status`: `sleeping` or `waiting` while the call is parked (spec suspendable §4.2); a parked slot
+/// `SlotProgress.status`: `sleeping` or `waiting` while the call is parked; a parked slot
 /// holds no output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,7 +110,7 @@ pub struct LiveRetry {
     pub error: String,
 }
 
-/// Presentation of one live compaction task (spec §8.7).
+/// Presentation of one live compaction task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompactionStatus {
@@ -135,7 +125,7 @@ pub struct CompactionStatus {
     pub retry: Option<LiveRetry>,
 }
 
-/// The newest compaction that failed since a compaction last produced a summary (spec §8.7).
+/// The newest compaction that failed since a compaction last produced a summary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompactionFailure {
@@ -146,7 +136,7 @@ pub struct CompactionFailure {
     pub error: String,
 }
 
-/// Why a run ended without an answer (see upstream's list of reasons).
+/// Why a run ended without an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunFailureReason {
@@ -162,7 +152,7 @@ pub enum RunFailureReason {
     TurnLimit,
 }
 
-/// The newest run that ended without an answer (spec §8.2).
+/// The newest run that ended without an answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunFailure {
@@ -192,7 +182,7 @@ pub struct LiveYield {
     pub tasks: Vec<TaskId>,
 }
 
-/// Run control (spec §8.2).
+/// Run control.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveRun {
@@ -208,7 +198,7 @@ pub struct LiveRun {
     /// Present once the run answered and its generation waits for the tasks `afterRun` hooks asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_run: Option<LiveAfterRun>,
-    /// Present while tasks an `onYield` hook asked for decide whether the answer stands (spec suspendable §6).
+    /// Present while tasks an `onYield` hook asked for decide whether the answer stands.
     #[serde(rename = "yield", default, skip_serializing_if = "Option::is_none")]
     pub yield_: Option<LiveYield>,
 }
@@ -270,7 +260,7 @@ pub static LIVE_DOC: LazyLock<ConversationDocToken<LiveState>> = LazyLock::new(|
             // and 2 (as builds before `run.turns` stored it) may lack `run.turns`: a run in flight across the upgrade
             // counts its turns from 0. Version 2 already names the trigger `trigger`, so renaming leaves it alone.
             migrate: Some(Arc::new(|value, _from_version| Ok(migrate_live(&value)))),
-            // REMINDER: a complete base whenever nothing runs (spec §8.2): no generation and no running tool slot.
+            // REMINDER: a complete base whenever nothing runs: no generation and no running tool slot.
             // That holds while idle, in the commit handing a generation over to its tool round, and between tools,
             // so the delta chain spans at most one generation or the overlapping execution of one round's tools. A
             // slot holds output only while running, so every base is small; a nested call's result lives in its
@@ -352,8 +342,7 @@ fn rename_reason(value: &Json) -> Json {
 
 /// How the progress throttles commit a partial answer and running tool output into `pi.live`: deferred, so storage
 /// gets them together, at the next commit that reads or writes `pi.live` or after `settings.progress.persistWithinMs`.
-/// Every commit that consumes or clears streamed fields reads `pi.live`, so it stores them with its own changes (spec
-/// §8.2).
+/// Every commit that consumes or clears streamed fields reads `pi.live`, so it stores them with its own changes.
 pub const PROGRESS_COMMIT: CommitOptions = CommitOptions {
     persistence: Some(CommitPersistence::Deferred { within_ms: None }),
 };
@@ -364,7 +353,7 @@ const TOOL_TASK_KIND: &str = "pi.tool";
 const COMPACTION_TASK_KIND: &str = "pi.compaction";
 
 /// Built-in task kinds that end themselves once cut off `settings.restartLimit` times (`TaskRecord.restarts`); the
-/// scheduler faults a task of any other kind instead (spec §5.4).
+/// scheduler faults a task of any other kind instead.
 pub const LIMITS_RESTARTS: [&str; 3] = [RUN_TASK_KINDS[0], TOOL_TASK_KIND, COMPACTION_TASK_KIND];
 
 /// Whether `task` was cut off `settings.restartLimit` times in a row, so its phase ends it instead of running.
@@ -671,7 +660,7 @@ pub fn clear_output(slot: &Draft) -> Result<(), AbortReason> {
 /// Harness cleanup for a terminal outcome the scheduler writes itself (`faulted` or `orphaned`). A run task ends its
 /// run; a tool task's slot is marked done without an entry, and context derivation synthesizes the missing result; a
 /// compaction task's status is removed and its failure recorded. Ignores other kinds so it never creates `pi.live`
-/// elsewhere. The scheduler calls this without knowing task kinds; the Harness passes it in (spec §5.4).
+/// elsewhere. The scheduler calls this without knowing task kinds; the Harness passes it in.
 /// REMINDER: a committed generation partial becomes an aborted assistant entry here, exactly as in the generation
 /// abort handler, so the transcript keeps what the model produced and `pi.usage` counts its spend. The scheduler's
 /// commit has no task scope, so that entry has no `byTaskId`. Faults come from task bugs or malformed provider data (a

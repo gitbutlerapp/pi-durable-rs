@@ -1,13 +1,10 @@
-//! Port of packages/ai/src/providers/schema-builders.ts at upstream 0b251093e.
-//!
 //! Builders for pi-ai's own configuration schemas (model metadata, compat settings): pi-schema's builders, shaped like
-//! the TypeBox schemas they replace, so models.json and the catalog validate exactly as before.
+//! the TypeScript pi-ai's TypeBox schemas, so models.json and the catalog validate the same way.
 //!
-//! Deviations:
-//! - Options objects become pi-schema's annotation methods, called on the result in upstream's key order:
-//!   `stringLiteral(v, { description })` is `string_literal(v).description(..)`.
-//! - `openObject`'s `additionalProperties: true` option is `allow_additional_properties`, applied after the
-//!   annotations, because upstream adds the key after them (`{ ...schema, additionalProperties }`).
+//! - Annotations are pi-schema's annotation methods, called on the result in the key order of the TypeScript
+//!   schemas: `string_literal(v).description(..)`.
+//! - `allow_additional_properties` is applied after the annotations, because the TypeScript schemas have the
+//!   `additionalProperties` key after them.
 //! - The static types are given by the caller with `Schema::typed`, as for pi-schema's `obj`.
 
 use indexmap::IndexMap;

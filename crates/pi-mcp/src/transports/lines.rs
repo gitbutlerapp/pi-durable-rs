@@ -1,11 +1,7 @@
-//! Port of packages/mcp/src/transports/lines.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - The reader's methods take `&self`: its buffers sit behind a lock, and the callbacks run after the lock is
 //!   released, so a callback may read `stderr()` or feed the reader again.
 //! - `onError(unknown)` receives a `McpTransportError`.
-//! - `stdout_joins()` counts the joins of a pending message's chunks, which upstream's test observes by spying
-//!   on `Buffer.concat`.
+//! - `stdout_joins()` counts the joins of a pending message's chunks, for tests.
 
 use std::sync::Arc;
 
@@ -277,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn messages_nested_1_000_and_100_000_levels_deep_arrive_as_upstream_delivers_them() {
+    fn messages_nested_1_000_and_100_000_levels_deep_arrive_as_typescript_delivers_them() {
         for depth in [1_000, 100_000] {
             let deep = format!("{}{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
             let text = [

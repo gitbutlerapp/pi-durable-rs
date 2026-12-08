@@ -1,4 +1,4 @@
-//! Rust port of the in-scope parts of chord.
+//! The parts of Chord that pi-durable uses: contexts, deltas, JSON copies, output buffers, SQLite and watches.
 
 pub mod context;
 pub mod delta;

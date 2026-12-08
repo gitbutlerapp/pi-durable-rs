@@ -1,10 +1,7 @@
-//! Port of packages/ai/src/utils/model-operations.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `AnyModel` is an enum, so a model's type is its variant: a chat model read without `type` is `AnyModel::Chat`.
-//! - The `asserts model is ...` functions return the narrowed model, or the `ModelsError` upstream throws.
-//! - `imageErrorResult` and `classifierErrorResult` take the error as a `std::error::Error`; its `Display` text is
-//!   upstream's `error.message`, so an error with an empty message gives `""`, as upstream does.
+//! - The `assert_*_model` functions return the narrowed model, or a `ModelsError`.
+//! - `image_error_result` and `classifier_error_result` take the error as a `std::error::Error`; its `Display` text is
+//!   the message, so an error with an empty message gives `""`.
 
 use std::error::Error;
 

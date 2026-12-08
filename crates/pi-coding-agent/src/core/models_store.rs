@@ -1,10 +1,7 @@
-//! Port of packages/coding-agent/src/core/models-store.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The file's contents are a JSON object of raw entries, as upstream's are, so an entry this version cannot read
-//!   (a model of a type it does not know) is written back unchanged when another provider's entry changes. `read`
-//!   turns an entry into a `ModelsStoreEntry`, which drops models of unknown types as pi-ai's store does; an entry
-//!   that is no valid `ModelsStoreEntry` fails the read with a store error.
+//! - The file's contents are a JSON object of raw entries, so an entry this version cannot read (a model of a type it
+//!   does not know) is written back unchanged when another provider's entry changes. `read` turns an entry into a
+//!   `ModelsStoreEntry`, which drops models of unknown types as pi-ai's store does; an entry that is no valid
+//!   `ModelsStoreEntry` fails the read with a store error.
 //! - Content that is valid JSON but no object is an error (`Invalid models-store.json: expected an object`).
 //! - A rejection is a `ModelsStoreError`: `Aborted` with the signal's reason, or `Store` with the error of the
 //!   locked file backend.

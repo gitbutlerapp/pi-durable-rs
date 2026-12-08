@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/tools/edit.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `EditToolInput` is a struct the execute function reads from the validated arguments; `edits` stays JSON until
-//!   `validate_edit_input` checks it, as upstream checks the value at run time.
-//! - Thrown errors are [`ToolError`] (with the `FileError` as cause, as upstream's `{ cause }`) or
-//!   [`EditDiffError`](crate::tools::edit_diff::EditDiffError) in an [`AbortReason`].
-
 use std::sync::{Arc, LazyLock};
 
 use chord::context::Context;
@@ -87,10 +79,9 @@ fn is_single_edit_input(value: &JsonValue) -> bool {
 /// Repair shapes models commonly send: `edits` as a JSON string or as a single edit object, and a top-level
 /// `oldText`/`newText` pair. Works on a copy; the call's arguments stay unchanged.
 ///
-/// Rust-only: the arguments and the edits parsed from a string may nest as deep as the model's text, so the copy and
-/// the values it replaces are made and dropped without recursion (`clone_value`, `drop_deep`). Upstream's repair never
-/// throws, also for deep edits: they reach the schema check, whose copy of the arguments throws the RangeError for
-/// edits nested more deeply than its stack holds (`validate_tool_argument_value` refuses them past `MAX_DEPTH`).
+/// The arguments and the edits parsed from a string may nest as deep as the model's text, so the copy and the values
+/// it replaces are made and dropped without recursion (`clone_value`, `drop_deep`). Repair never fails, also for deep
+/// edits: they reach the schema check, and `validate_tool_argument_value` refuses them past `MAX_DEPTH`.
 fn prepare_edit_arguments(input: &JsonValue) -> JsonValue {
     let Some(input) = input.as_object() else {
         return pi_js::depth::clone_value(input);
@@ -327,10 +318,9 @@ mod tests {
 
     /// Edits sent as a JSON string nested 100,000 levels deep, repaired on a thread with a 2 MiB stack: an array
     /// becomes the edits, also before a top-level `oldText`/`newText` pair, and an object that is no edit leaves the
-    /// string as it is, as upstream's repair does. The schema check refuses the deep edits (tools/harness/tool.rs
-    /// compares that with upstream).
+    /// string as it is. The schema check refuses the deep edits.
     #[test]
-    fn edits_sent_as_a_json_string_nested_100_000_levels_deep_are_repaired_as_upstream() {
+    fn edits_sent_as_a_json_string_nested_100_000_levels_deep_are_repaired_as_typescript() {
         std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn(|| {

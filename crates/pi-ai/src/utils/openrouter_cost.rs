@@ -1,9 +1,5 @@
-//! Port of packages/ai/src/utils/openrouter-cost.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `OpenRouterUsageAccounting` is the response's `usage` JSON value: upstream casts the untyped response body to it
-//!   and checks every field before it trusts it, so the checks read the JSON as upstream reads the cast object.
-//! - `isOpenRouterModel({ provider, baseUrl })` takes any model ([`BaseModel`]).
+//! - The reported accounting is the response's `usage` JSON value. The code checks every field before it trusts it.
+//! - `is_open_router_model` takes any model ([`BaseModel`]).
 
 use serde_json::Value;
 

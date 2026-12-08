@@ -1,18 +1,3 @@
-//! Port of packages/durable/src/documents.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `defineDoc` and `defineDocFamily` have one form each: the overloads differ only in the TypeScript type of the
-//!   token they return, and Rust's token types are aliases of one type (see `types.rs`). They return the `TypeError`
-//!   instead of throwing it.
-//! - `resolveAddress` takes the owner and key as [`DocArgs`] instead of the overload's positional arguments, so
-//!   `nextArgument` counts the arguments the address used. A missing key of a family fails with the `TypeError` that
-//!   JavaScript's `undefined.toWellFormed()` throws. Rust strings are always well formed, so `toWellFormed` keeps the
-//!   key as it is.
-//! - `materializeDocumentValue` does not copy what `migrate` returns: a [`Json`] value is immutable. It checks that the
-//!   value is strict JSON, as `copyJson` does ([`check_strict_json`]), which a [`Json`] breaks only with a non-finite
-//!   number.
-//! - Errors are [`DocumentError`]: upstream's `TypeError`, its plain `Error` for versions, and what `migrate` threw.
-
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -30,10 +15,10 @@ use crate::types::{
 /// What typed document access refuses.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum DocumentError {
-    /// Upstream's `TypeError`: an invalid definition, address, or a token that disagrees with the stored record.
+    /// An invalid definition, address, or a token that disagrees with the stored record.
     #[error(transparent)]
     Type(#[from] TypeError),
-    /// Upstream's plain `Error`: a stored version the definition cannot use.
+    /// A stored version the definition cannot use.
     #[error("{0}")]
     Version(String),
     /// What the definition's `migrate` threw.

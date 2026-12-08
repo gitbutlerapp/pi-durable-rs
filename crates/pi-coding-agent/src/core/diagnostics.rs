@@ -1,5 +1,3 @@
-//! Port of packages/coding-agent/src/core/diagnostics.ts at upstream 0b251093e.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +49,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn serializes_with_upstream_field_names() {
+    fn serializes_with_typescript_field_names() {
         let diagnostic = ResourceDiagnostic {
             r#type: ResourceDiagnosticType::Collision,
             message: "name \"a\" collision".to_owned(),

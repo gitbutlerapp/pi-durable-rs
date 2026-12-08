@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/harness/provider.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Upstream's `providerSessionsByRuntime` (a WeakMap from a task runtime to its Harness's provider session IDs) is
-//!   the scheduler's `TaskScheduler.provider_session_ids`, which `ensure_provider_session_id` gets passed.
-
 use std::collections::HashSet;
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};

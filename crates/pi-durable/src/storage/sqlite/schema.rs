@@ -1,10 +1,3 @@
-//! Port of packages/durable/src/storage/sqlite/schema.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `TABLE_NAMES` and `INDEX_NAMES` are the structs [`SqliteTables`] and [`SqliteIndexes`], built by one function each
-//!   from a prefix, instead of objects mapped through `prefixIdentifiers`.
-//! - `createSqliteSchema` returns the prefix's validation error instead of throwing it.
-
 use std::sync::LazyLock;
 
 use chord::sqlite::SqliteError;

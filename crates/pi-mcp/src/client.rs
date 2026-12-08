@@ -1,29 +1,23 @@
-//! Port of packages/mcp/src/client.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - The client is `Send + Sync` and its methods take `&self`. Transport events arrive through the transport's
-//!   listeners, which run synchronously as upstream's do. What upstream starts without awaiting (`transport.send`
-//!   of a request, `void this.handleRequest(message)`, the `subscriptions/listen` request behind `closed`) runs
-//!   at once up to its first wait and then goes on as a tokio task, so messages leave in the order upstream sends
-//!   them. Timers are tokio tasks on the runtime `connect` ran on.
+//!   listeners, which run synchronously. What the client starts without awaiting (`transport.send` of a request,
+//!   the handling of a server's request, the `subscriptions/listen` request behind `closed`) runs at once up to its
+//!   first wait and then goes on as a tokio task, so messages leave in the order the client sends them. Timers are
+//!   tokio tasks on the runtime `connect` ran on.
 //! - Errors are `McpTransportError`, the `Error` the transports use, with `McpInitializeRejectedError` as one of
-//!   its variants. Handlers and listeners that upstream lets throw return `Result`s where upstream catches what
-//!   they throw (request handlers, `onExtensionResult`); notification, progress, error and close listeners are
-//!   plain functions, as a Rust closure has nothing to throw.
-//! - Results (`Tool`, `Resource`, `CallToolResult`, `InitializeResult`, ...) keep the object the server sent,
-//!   every member in its order, as upstream's casts do. Reading one as its type checks what upstream checks
-//!   (`isTool`, `validateCallToolResult`, ...); their accessors read the other members leniently. The checks
-//!   of `isTool`, `isResource` and `isResourceTemplate`, and the `name` that `toResource` and
-//!   `toResourceTemplate` fill in, are in those types' constructors (protocol/types.rs).
-//! - The public methods upstream declares `async` are plain functions that return a future. What upstream
-//!   does before its first `await` (checking the state, assigning the request id, registering the request,
-//!   starting its send, `close`'s `markClosed`) happens at the call; the future does the rest.
+//!   its variants. Request handlers and `onExtensionResult` return `Result`s; notification, progress, error and
+//!   close listeners are plain functions.
+//! - Results (`Tool`, `Resource`, `CallToolResult`, `InitializeResult`, ...) keep the object the server sent, every
+//!   member in its order. Reading one as its type checks it (`isTool`, `validateCallToolResult`, ...); their accessors
+//!   read the other members leniently. The checks of `isTool`, `isResource` and `isResourceTemplate`, and the `name`
+//!   that `toResource` and `toResourceTemplate` fill in, are in those types' constructors (protocol/types.rs).
+//! - The async public methods are plain functions that return a future. What they do before their first wait (checking
+//!   the state, assigning the request id, registering the request, starting its send, `close`'s `markClosed`) happens
+//!   at the call; the future does the rest.
 //! - `roots` is `McpRoots`: a list or a function. `setRequestHandler`, `onNotification`, `onError` and `onClose`
 //!   return a function that removes what they added.
 //! - `request<Result>` returns the result as JSON; callers read it with serde.
 //! - `onProgress` gets the notification's params as the server sent them (`ProgressNotification`).
-//! - `McpSubscription.closed` is a shared future that settles as upstream's promise does; it runs whether or not
-//!   anybody waits for it.
+//! - `McpSubscription.closed` is a shared future; it runs whether or not anybody waits for it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -121,7 +115,7 @@ pub struct McpHandlerContext {
     pub signal: AbortSignal,
 }
 
-/// `(params, { signal }) => unknown`: the result, where `None` (upstream's `undefined`) answers `{}`.
+/// `(params, { signal }) => unknown`: the result, where `None` answers `{}`.
 ///
 /// The params come from the server and nest as deep as `JSON.parse` reads, so they come in a `DropDeep`.
 pub type RequestHandler = Arc<
@@ -403,8 +397,7 @@ fn invalid(message: String) -> McpError {
     McpError::new(JSON_RPC_ERROR_CODES.invalid_request, message, None)
 }
 
-/// One page of a paginated list: the items under `key`, each read as `T`, which checks it as upstream's
-/// `isItem` does.
+/// One page of a paginated list: the items under `key`, each read as `T`, which checks it.
 struct ListPage<T> {
     items: Vec<T>,
     next_cursor: Option<String>,
@@ -699,8 +692,8 @@ impl McpClient {
         };
         inner.fields.lock().disposers = vec![on_message, on_error, on_close];
 
-        // Runs at once up to its first wait, so `transport.start()` and the first request of the handshake
-        // start at the call, as upstream's do.
+        // Runs at once up to its first wait, so `transport.start()` and the first request of the handshake start at the
+        // call.
         start_now(&runtime, async move {
             let result = async {
                 transport.start().await?;
@@ -1044,8 +1037,8 @@ impl McpClient {
                 if let Some(id) = *id.lock() {
                     inner.fields.lock().subscriptions.remove(&id);
                 }
-                // Upstream's `finally { removeEventListener(...) }`. The guard also removes it when the runtime
-                // cancels this task as it shuts down.
+                // Removes the listener. The guard also removes it when the runtime cancels this task as it shuts
+                // down.
                 drop(outer);
                 outcome
             })
@@ -1613,8 +1606,8 @@ impl ClientInner {
                 inner.cancel_pending(id, error, false, None);
             }
         });
-        // After the send started: a signal that aborts from another thread from here on cancels a request
-        // that is already on its way, as an abort after upstream's synchronous start does.
+        // After the send started: a signal that aborts from another thread from here on cancels a request that is
+        // already on its way.
         if let Some(signal) = &options.signal {
             let this = self.this.clone();
             let reason_signal = signal.downgrade();
@@ -2139,7 +2132,7 @@ mod tests {
         client
     }
 
-    // Upstream checks only that capabilities is an object, so mistyped members connect.
+    // The client checks only that capabilities is an object, so mistyped members connect.
     #[tokio::test]
     async fn connects_to_servers_whose_capabilities_have_mistyped_members() {
         let capabilities =
@@ -2175,7 +2168,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_results_upstream_casts_keeping_every_member() {
+    fn reads_results_typescript_casts_keeping_every_member() {
         let result = validate_initialize_result(&json!({
             "protocolVersion": "2025-06-18",
             "capabilities": { "tools": true, "logging": [] },
@@ -2322,11 +2315,10 @@ mod tests {
         Value::Object(report)
     }
 
-    /// An `initialize` result whose capabilities and server info nest 1,000 and 100,000 levels deep, tools whose
-    /// input schema does and a call whose structured content does, read by a client on a thread with a 2 MiB stack,
-    /// as upstream's client reads them.
+    /// An `initialize` result whose capabilities and server info nest 1,000 and 100,000 levels deep, tools whose input
+    /// schema does and a call whose structured content does, read by a client on a thread with a 2 MiB stack.
     #[test]
-    fn results_nested_1_000_and_100_000_levels_deep_arrive_as_upstream_delivers_them() {
+    fn results_nested_1_000_and_100_000_levels_deep_arrive_as_typescript_delivers_them() {
         for depth in [1_000, 100_000] {
             let deep = format!("{}{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
             let results: std::collections::HashMap<String, String> = [

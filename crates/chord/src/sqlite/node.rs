@@ -1,36 +1,35 @@
-//! Port of packages/chord/src/sqlite/node.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - `node:sqlite` is rusqlite (bundled SQLite). `DatabaseSync` is a small stand-in for node:sqlite's class: it opens
 //!   a connection with node:sqlite's defaults (foreign keys on, double-quoted string literals off) and runs `exec` as
 //!   `sqlite3_exec` does. Its `exec` and `prepare` can be replaced or watched, as tests replace or spy on node:sqlite's
 //!   methods.
-//! - Each `NodeSqliteDatabase` owns a thread that owns the connection (PLAN section 4), and the caller's thread waits
-//!   for it: an operation that runs runs at once, as node:sqlite's synchronous calls block Node's thread, and its
-//!   future has settled when the call returns. `SerialOperationQueue` keeps upstream's `pending` count and `tail`, so
-//!   an operation runs at the call exactly when upstream's would, and otherwise waits behind the operations before it.
-//! - The futures settle in the promise jobs upstream's promises do (`job`, `await_settled`, `finally`): awaiting an
-//!   operation that ran resumes a job later, and a transaction settles after its callback in the jobs of the
-//!   `await callback(...)`, `started.finally(...)` and the caller's `await`. The scheduler of a Session's core counts
-//!   on it: how many jobs a commit takes decides which later commits join the next storage call.
-//! - Upstream's promise chain runs whether or not anyone awaits it. Every operation or transaction queued behind a
-//!   transaction or another queued operation moves the queue's `tail` to a promise of its own (`Signal`), as
-//!   upstream's `this.tail = settled.then(ignore, ignore)` does, and its chain (`tail.then(operation)`, `finally`, the
-//!   new `tail`) is a task of the caller's runtime, spawned in the job the tail it waited for settled in. So `pending`
-//!   and the tail advance and the operation settles in the jobs upstream's does, counted from when that tail settled,
-//!   whether its caller polls its future at once, later or never, and a caller may await a later operation before an
-//!   earlier one. A transaction called while nothing is pending runs its callback up to its first wait in the call, as
-//!   `runAsync` calls the operation, and the rest is a task of the caller's runtime too. So a transaction's callback is
-//!   `'static`. Called outside a tokio runtime, the caller's future runs the chain, and dropping it drops the chain.
-//! - A transaction's `BEGIN` runs where upstream's would: at the call when nothing is pending, else when the
+//! - Each `NodeSqliteDatabase` owns a thread that owns the connection, and the caller's thread waits for it: an
+//!   operation that runs runs at once, as node:sqlite's synchronous calls block Node's thread, and its future has
+//!   settled when the call returns. `SerialOperationQueue` keeps TypeScript chord's `pending` count and `tail`, so an
+//!   operation runs at the call exactly when TypeScript chord's would, and otherwise waits behind the operations before
+//!   it.
+//! - The futures settle in the promise jobs TypeScript chord's promises do (`job`, `await_settled`, `finally`):
+//!   awaiting an operation that ran resumes a job later, and a transaction settles after its callback in the jobs of
+//!   the `await callback(...)`, `started.finally(...)` and the caller's `await`. The scheduler of a Session's core
+//!   counts on it: how many jobs a commit takes decides which later commits join the next storage call.
+//! - TypeScript chord's promise chain runs whether or not anyone awaits it. Every operation or transaction queued
+//!   behind a transaction or another queued operation moves the queue's `tail` to a promise of its own (`Signal`), as
+//!   TypeScript chord's `this.tail = settled.then(ignore, ignore)` does, and its chain (`tail.then(operation)`,
+//!   `finally`, the new `tail`) is a task of the caller's runtime, spawned in the job the tail it waited for settled
+//!   in. So `pending` and the tail advance and the operation settles in the jobs TypeScript chord's does, counted from
+//!   when that tail settled, whether its caller polls its future at once, later or never, and a caller may await a
+//!   later operation before an earlier one. A transaction called while nothing is pending runs its callback up to its
+//!   first wait in the call, as `runAsync` calls the operation, and the rest is a task of the caller's runtime too. So
+//!   a transaction's callback is `'static`. Called outside a tokio runtime, the caller's future runs the chain, and
+//!   dropping it drops the chain.
+//! - A transaction's `BEGIN` runs where TypeScript chord's would: at the call when nothing is pending, else when the
 //!   transaction before it ended. An operation queued behind a transaction runs on the connection right after that
 //!   transaction ended.
 //! - A transaction whose chain was dropped while it waited for the connection (its runtime shut down, or its caller
 //!   outside a runtime dropped its future) has no callback to run: it is begun and ended at once when its turn comes.
 //!   Ending it runs what waited behind it up to the next transaction, which then holds the connection alone.
 //! - Integers read as `SqliteValue::Integer` without loss, where node:sqlite reads a JavaScript number.
-//! - Rust only: [`track_requests`] counts a thread's queued operations, for tests that wait until the work a thread
-//!   started has settled, as node:sqlite's synchronous calls have settled when they return.
+//! - [`track_requests`] counts a thread's queued operations, for tests that wait until the work a thread started has
+//!   settled, as node:sqlite's synchronous calls have settled when they return.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -317,20 +316,20 @@ enum Waiting {
 
 /// What the queue knows of the operations that hold it.
 struct QueueState {
-    /// Upstream's `pending`: the transactions not settled and the operations that waited and have not settled.
+    /// TypeScript chord's `pending`: the transactions not settled and the operations that waited and have not settled.
     pending: usize,
     /// A transaction ran `BEGIN` and has not ended.
     holder: bool,
     /// What waits for the transaction that holds the connection, in call order.
     waiting: VecDeque<Waiting>,
-    /// Upstream's `tail`.
+    /// TypeScript chord's `tail`.
     tail: Signal,
 }
 
-/// A promise of upstream's queue that settles once, with nothing: `tail`, or a transaction's barrier. What reacts to
-/// it runs in a job of its own after it settled, as a promise reaction job does, whether or not anyone polls a future
-/// for it: upstream's promise chain runs whether anyone awaits it or not, and a caller may await a later operation
-/// before an earlier one.
+/// A promise of TypeScript chord's queue that settles once, with nothing: `tail`, or a transaction's barrier. What
+/// reacts to it runs in a job of its own after it settled, as a promise reaction job does, whether or not anyone polls
+/// a future for it: TypeScript chord's promise chain runs whether anyone awaits it or not, and a caller may await a
+/// later operation before an earlier one.
 #[derive(Clone, Default)]
 struct Signal(Arc<parking_lot::Mutex<SignalState>>);
 
@@ -395,8 +394,8 @@ impl Signal {
     }
 }
 
-/// Settles an operation's or a transaction's signal, upstream's `tail` or barrier, once: when upstream's settles, or
-/// when what would settle it is dropped.
+/// Settles an operation's or a transaction's signal, TypeScript chord's `tail` or barrier, once: when TypeScript
+/// chord's settles, or when what would settle it is dropped.
 struct Barrier(Signal);
 
 impl Barrier {
@@ -414,12 +413,12 @@ impl Drop for Barrier {
 /// Runs operations in call order. An operation starts immediately when nothing is running or waiting;
 /// otherwise it waits for everything before it. A transaction holds the queue until it settles.
 ///
-/// Upstream's queue decides how an operation settles: an operation called while nothing is pending runs at the call
-/// and its caller resumes a job later; one called while something is pending waits for the `tail`, and its caller
-/// resumes jobs after the operation ran (`enqueue`, `release`). This queue makes the same decision by the same `pending`
-/// count. Where the operation runs on the connection is a separate matter: every operation runs at its call unless a
-/// transaction holds the connection, and then right after that transaction ends, in call order, whether its future was
-/// polled or not, as upstream's promise jobs run whoever awaits them.
+/// TypeScript chord's queue decides how an operation settles: an operation called while nothing is pending runs at the
+/// call and its caller resumes a job later; one called while something is pending waits for the `tail`, and its caller
+/// resumes jobs after the operation ran (`enqueue`, `release`). This queue makes the same decision by the same
+/// `pending` count. Where the operation runs on the connection is a separate matter: every operation runs at its call
+/// unless a transaction holds the connection, and then right after that transaction ends, in call order, whether its
+/// future was polled or not, as TypeScript chord's promise jobs run whoever awaits them.
 ///
 /// The calling thread sends an operation to the connection thread and waits for the answer, as node:sqlite's
 /// synchronous call blocks the event loop. The lock of `state` is held from the decision to run until the answer is
@@ -430,8 +429,8 @@ struct SerialOperationQueue {
     state: ReentrantMutex<RefCell<QueueState>>,
 }
 
-/// One operation or transaction counted in `pending`, uncounted once (`this.pending--`): when upstream does, or when
-/// the chain or the transaction future that holds it is dropped.
+/// One operation or transaction counted in `pending`, uncounted once (`this.pending--`): when TypeScript chord does, or
+/// when the chain or the transaction future that holds it is dropped.
 struct Pending {
     queue: Arc<SerialOperationQueue>,
     counted: bool,
@@ -521,7 +520,7 @@ impl SerialOperationQueue {
         }
     }
 
-    /// Upstream's `run`: at once when nothing is pending, else behind everything before it (`enqueue`).
+    /// TypeScript chord's `run`: at once when nothing is pending, else behind everything before it (`enqueue`).
     fn run<T: Send + 'static>(self: &Arc<Self>, start: Start<T>) -> SqliteFuture<T> {
         self.run_with(move |queue| queue.operate(start))
     }
@@ -815,7 +814,7 @@ struct NodeSqliteTransaction {
 }
 
 impl NodeSqliteTransaction {
-    /// Upstream's `async runOperation`: rejects once the transaction ended, else runs the operation at once.
+    /// TypeScript chord's `async runOperation`: rejects once the transaction ended, else runs the operation at once.
     fn run_operation<T: Send + 'static>(&self, start: Start<T>) -> SqliteFuture<T> {
         let result = if self.scope.load(Ordering::SeqCst) {
             let _state = self.queue.state.lock();
@@ -941,7 +940,7 @@ impl SqliteExecutor for NodeSqliteDatabase {
     }
 }
 
-/// The async operation upstream's `transaction` queues, from its `BEGIN` on: the callback, then `COMMIT` or
+/// The async operation TypeScript chord's `transaction` queues, from its `BEGIN` on: the callback, then `COMMIT` or
 /// `ROLLBACK`. `begun` is the open transaction, or the failure of its `BEGIN`.
 async fn transaction_body(
     queue: Arc<SerialOperationQueue>,
@@ -1017,7 +1016,7 @@ impl SqliteDatabase for NodeSqliteDatabase {
         let queue = self.access.clone();
         let guard = queue.state.lock();
         let mut state = guard.borrow_mut();
-        // Upstream's `runAsync`: at once when nothing is pending; else behind everything before it (`enqueue`).
+        // TypeScript chord's `runAsync`: at once when nothing is pending; else behind everything before it (`enqueue`).
         let immediate = state.pending == 0;
         let mut pending = queue.count(&mut state);
         let (tail, mut barrier) = SerialOperationQueue::barrier(&mut state);

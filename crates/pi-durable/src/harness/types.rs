@@ -1,33 +1,3 @@
-//! Port of packages/durable/src/harness/types.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Interfaces with behavior (`Submission`, `ConversationHandle`, `ToolExecutionApi`, `NestedToolCall`,
-//!   `RegistrySnapshot`, `RegistryReader`, `Registry`, `Conversation`, `Harness`, `HookApi`) are traits used as
-//!   `Arc<dyn ...>`. Plain data with callbacks (`ToolRegistration`, `PromptSection`, `Extension`, `Wrap`, the hook
-//!   maps) are structs whose callbacks are `Arc<dyn Fn>` returning boxed futures; a synchronous callback returns a
-//!   ready future.
-//! - `ToolRegistration`'s `TParameters`, `TDetails` and `C` only type values that are JSON at run time, so the Rust
-//!   types are not generic over them: arguments, details and checkpoints are `JsonValue`, and `defineTool()` is the
-//!   identity on `ToolRegistration`. `ToolArgs<T>` and `IsAny<T>` are type-level only and not ported. A tool type of
-//!   a registry (`Tool extends ToolRegistration`) is any type implementing [`AsToolRegistration`].
-//! - `AnyTask` is the erased task: a [`Task`] behind [`AnyTaskDefinition`]. `HooksOf<K>` is the `H` of a `Task`.
-//! - Hook interfaces (`GenerationHooks`, `ToolHooks`, `CompactionHooks`) are structs with one optional handler per
-//!   hook, which is also `Partial<...>` of them. Inline object types of their parameters and results are named
-//!   structs (`BeforeRequest`, `RequestMessages`, `ProviderRequest`, `BeforeToolDecision`, ...).
-//! - Methods generic over the commit's result (`commit<T>`) return a [`CommitValue`] (`Box<dyn Any + Send>`) so the
-//!   traits stay object safe; [`downcast_commit`] takes the value back. Overloads (`memo`, `executeTool` with
-//!   `wait: false`, `entry(token, id)`) are separate methods or the erased form, as in `TaskRuntime`.
-//! - `ToolExecutionApi.executeTool()` takes its arguments as a `JsonValue`, where upstream types them `JsonObject`:
-//!   a caller may pass any value (code mode passes a script's `tools.read("a.txt")` on), the nested task stores it,
-//!   and validation refuses one that is not an object.
-//! - `Omit<EntryQuery, "conversationId">` is an [`EntryQuery`] whose `conversation_id` is ignored.
-//! - Unions that host code builds (`SubmissionDraft`, `AgentChange` fields, `HarnessOptions.models`) are enums.
-//!   `field?: T | null` in a change is `Option<Option<T>>`: `None` changes nothing, `Some(None)` clears.
-//! - `ToolReturn::Park` holds an `Arc<ToolPark>`, the object identity upstream's `Set<ToolPark>` of base parks uses.
-//! - `CompactionSettings.modelOverrides` is [`ModelOverrides`], a shared map or a lookup by key, where upstream's is
-//!   any object read by key, which a host may make a `Proxy`. Settings are read at each use, so either clones without
-//!   copying entries.
-
 use std::any::Any;
 use std::sync::Arc;
 
@@ -64,7 +34,7 @@ use crate::types::{
     WakeReason,
 };
 
-/// JSON object of tool arguments and other plain records: JavaScript's `JsonObject` outside documents.
+/// JSON object of tool arguments and other plain records, outside documents.
 pub type JsonMap = serde_json::Map<String, JsonValue>;
 
 /// What a commit callback of an object-safe API returns: any value, taken back with [`downcast_commit`].
@@ -77,8 +47,8 @@ pub fn downcast_commit<T: 'static>(value: CommitValue) -> Option<T> {
 
 /// Provider and model ID resolved through pi-ai `Models`.
 ///
-/// Upstream hands the stored object on as it is: `Agent.model` is `pi.agent`'s `model`, a generation or compaction
-/// checkpoint stores it, and `configure()` stores `{ ...change.model }`. So a reference read from JSON keeps the order
+/// The stored object passes on as it is: `Agent.model` is `pi.agent`'s `model`, a generation or compaction checkpoint
+/// stores it, and `configure()` stores a copy of `change.model`. So a reference read from JSON keeps the order
 /// of its keys and the keys it does not model in `json` and writes them back; one built with [`ModelRef::new`] writes
 /// `provider`, then `modelId`. Equality compares the unmodeled values too and ignores the order, as `toEqual` does.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -213,8 +183,8 @@ pub enum SubmissionAbortResult {
     Settled,
 }
 
-/// Awaitable host object for one durably admitted submission. Each operation does what upstream does before its
-/// first `await` at the call (checks, `resume()`, its place on the Session line), not at the first poll.
+/// Awaitable host object for one durably admitted submission. Each operation does its first part at the call
+/// (checks, `resume()`, its place on the Session line), not at the first poll.
 pub trait Submission: Send + Sync {
     fn id(&self) -> SubmissionId;
     fn status(
@@ -466,9 +436,8 @@ pub struct ToolControl {
 
 /// Remark about a call for the model and the UI, such as truncation or a spill path; never part of the tool's data.
 ///
-/// Fields in the order upstream writes them, `{ severity, code, message }` (tool.ts and codemode.ts), not the order
-/// the type declares them. A diagnostic read from JSON, such as one a tool reported and one read from storage, keeps
-/// the order it was read with, as upstream copies the tool's object (`copyJson`).
+/// Fields in the order the TypeScript pi-durable writes them, `{ severity, code, message }`. A diagnostic read from
+/// JSON, such as one a tool reported and one read from storage, keeps the order it was read with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub struct ToolDiagnostic {
@@ -500,7 +469,7 @@ pub enum ToolDiagnosticSeverity {
 pub struct ToolExecutionResult {
     /// For the model. Omitted: the retained `output()` text.
     ///
-    /// In an `Arc` so the Harness can tell, as upstream does with `===`, whether an `afterTool` hook kept the array it
+    /// In an `Arc` so the Harness can tell whether an `afterTool` hook kept the array it
     /// was given (`Arc::ptr_eq`) or built a new one, even an equal one. Cloning the result keeps the identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<Arc<Vec<TextOrImageContent>>>,
@@ -564,14 +533,14 @@ pub struct NestedToolExecutionResult {
     pub duration_ms: Option<f64>,
 }
 
-/// What `execute()` returns instead of a result to park the call (spec suspendable §4): kind `sleep` until `until`,
+/// What `execute()` returns instead of a result to park the call: kind `sleep` until `until`,
 /// for `signals`, or both; or kind `wait` for tasks the call's task owns (`on`). The call holds no invocation
 /// meanwhile, then runs `execute()` again with the same arguments, `api.wake` saying why, and `api.checkpoint` set to
 /// `checkpoint`.
 ///
-/// Rust-only: the checkpoint is in a `DropDeep`. Tool code may park with one nested deeper than `MAX_DEPTH`, which
-/// upstream's park commit refuses with a RangeError; until then the park is cloned (a wrapper's `{ ...park }`), compared,
-/// formatted and dropped, also by a base's park list that shares it, and none of those may recurse once per level.
+/// The checkpoint is in a `DropDeep`. Tool code may park with one nested deeper than `MAX_DEPTH`, which the park commit
+/// refuses with a RangeError; until then the park is cloned, compared, formatted and dropped, also by a base's park
+/// list that shares it, and none of those may recurse once per level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ToolPark {
@@ -600,13 +569,10 @@ pub enum ToolPark {
 }
 
 /// What `execute()` returns: a result, or a park (`ToolExecutionResult | ToolPark`). A park is an `Arc` because the
-/// Harness tells a wrapper's park from its base's by identity (parks.rs): a clone of the `Arc` is the same park, as a
-/// passed on reference is upstream, and a park built anew is another one even when its value is equal.
+/// Harness tells a wrapper's park from its base's by identity (parks.rs): a clone of the `Arc` is the same park, and a
+/// park built anew is another one even when its value is equal.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "values are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "values are passed by value")]
 pub enum ToolReturn {
     Result(ToolExecutionResult),
     Park(Arc<ToolPark>),
@@ -911,13 +877,13 @@ pub struct ToolRegistration {
     pub callers: Option<Vec<ToolCaller>>,
     /// Not offered to the model until loaded: the model gets the tool only when `modelTools` names it, in its array or
     /// its `add`, which `control.addTools` (from a tool such as `tool_search`) writes. Other tools can call it any
-    /// time. Upstream's `deferred?: true`: `false` is absent.
+    /// time.
     pub deferred: bool,
     pub output_limits: Option<ToolOutputLimits>,
     /// A result, or a park (`ToolPark`): the call runs `execute()` again once woken.
     pub execute: ToolExecute,
-    /// Clean up the external work of a call that parked, when it is aborted while no code of the tool runs (spec
-    /// suspendable §4.2): `api.checkpoint` is the last park's, `api.wake` `None`, and it starts no nested calls or
+    /// Clean up the external work of a call that parked, when it is aborted while no code of the tool runs:
+    /// `api.checkpoint` is the last park's, `api.wake` `None`, and it starts no nested calls or
     /// tasks. May run more than once, so idempotent. A throw is reported and the call still ends.
     pub cancel: Option<ToolCancel>,
 }
@@ -953,7 +919,7 @@ impl std::fmt::Debug for ToolRegistration {
 /// carries one.
 pub trait AsToolRegistration: Clone + Send + Sync + 'static {
     fn registration(&self) -> &ToolRegistration;
-    /// The registration to change, as upstream's `{ ...tool, execute }` copies a tool with another `execute`.
+    /// The registration to change.
     fn registration_mut(&mut self) -> &mut ToolRegistration;
 }
 
@@ -1230,7 +1196,7 @@ pub enum ModelToolSelection {
 
 /// Stored choices of one conversation; names, not objects. Unset fields follow the host.
 ///
-/// Upstream's `AgentState` is the stored `pi.agent` object, whose keys are in the order they were first set, so both
+/// The stored `pi.agent` object has its keys in the order they were first set, so both
 /// `{ ..., cwd, tools }` and `{ ..., tools, cwd }` occur. A state read from JSON keeps that order and the keys it does
 /// not model in `json` and writes them back, as [`ModelRef`] does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1339,8 +1305,6 @@ pub struct AgentChange {
     /// Replaces the stored settings as a whole; `configure()` throws a `RangeError` unless every token count is an
     /// integer `0` or more.
     pub compaction: Option<Option<CompactionSettings>>,
-    /// Upstream's `configure()` throws a `RangeError` unless it is `none`, `short` or `long` (or `null`); here the
-    /// type holds only those.
     pub cache_retention: Option<Option<CacheRetention>>,
 }
 
@@ -1406,10 +1370,9 @@ pub struct ConversationCreateOptions {
 
 /// Curated pi-ai request options; absent fields use pi-ai defaults.
 ///
-/// Upstream stores the host's object in the generation and compaction checkpoints, spread with the conversation's
-/// `cacheRetention` (`conversationStreamOptions()`), so its keys are in the order the host gave them, with an added
-/// `cacheRetention` last. Options read from JSON keep that order and the keys they do not model in `json` and write
-/// them back, as [`AgentState`] does.
+/// The generation and compaction checkpoints store the host's object with the conversation's `cacheRetention` added
+/// last, so its keys are in the order the host gave them. Options read from JSON keep that order and the keys they do
+/// not model in `json` and write them back, as [`AgentState`] does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ConversationStreamOptions {
@@ -1498,7 +1461,7 @@ pub struct PartialRetryPolicy {
     pub max_agent_delay_ms: Option<f64>,
 }
 
-/// Automatic compaction thresholds (spec §8.7); manual compaction ignores `enabled`.
+/// Automatic compaction thresholds; manual compaction ignores `enabled`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompactionPolicy {
@@ -1545,9 +1508,9 @@ pi_ai::keeps_message_json!(
 /// (`AgentState.compaction`). `modelOverrides` is keyed by exact `"provider/modelId"`; each field it sets replaces the
 /// general one for that model, so small- and large-window models can share a harness.
 ///
-/// Upstream's `Agent.compaction` is the stored object, so settings read from JSON keep the order of their keys and the
+/// `Agent.compaction` is the stored object, so settings read from JSON keep the order of their keys and the
 /// keys they do not model in `json`, as [`ModelRef`] does. `configure()` stores a copy built field by field, without
-/// either, as upstream's `compactionSettings()` does.
+/// either.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", remote = "Self")]
 pub struct CompactionSettings {
@@ -1567,14 +1530,12 @@ pub struct CompactionSettings {
 }
 
 /// `CompactionSettings.modelOverrides`: compaction fields by exact `"provider/modelId"`, read one key at a time.
-/// Upstream's is any object read by key, so a host may pass a `Proxy` that computes each entry from its current model
-/// catalog, as the agent app does. Here it is a map, or a lookup that computes the entry of a key
-/// ([`ModelOverrides::lookup`]). Either clones in O(1): the Harness reads its settings dozens of times per tool round
-/// (89 host reads per round at the pin), and a copy of a map with an entry per catalog model at each read cost
+/// It is a map, or a lookup that computes the entry of a key ([`ModelOverrides::lookup`]), so a host can compute each
+/// entry from its current model catalog, as the agent app does. Either clones in O(1): the Harness reads its settings
+/// dozens of times per tool round, and a copy of a map with an entry per catalog model at each read cost
 /// milliseconds per round.
 ///
-/// Its entries, as JSON or for `configure()`'s stored copy, are the map's; a lookup has none, as
-/// `Object.entries()` of a `Proxy` without an `ownKeys` trap over `{}` lists none.
+/// Its entries, as JSON or for `configure()`'s stored copy, are the map's; a lookup has none.
 #[derive(Clone)]
 pub struct ModelOverrides(ModelOverridesSource);
 
@@ -1908,10 +1869,7 @@ pub enum HarnessModels {
 
 /// `HarnessOptions.settings`: run settings, or a function returning the current ones.
 #[derive(Clone)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "values are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "values are passed by value")]
 pub enum HarnessSettingsSource {
     Settings(HarnessSettings),
     Current(Arc<dyn Fn() -> Option<HarnessSettings> + Send + Sync>),
@@ -1966,9 +1924,8 @@ pub struct HarnessOptions<T: AsToolRegistration = ToolRegistration> {
     pub now: Option<Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>>,
     /// Arms the timers of the Session, the scheduler, and its tasks: pacing progress commits, freeing idle memory
     /// (`background`), and, without `onWake`, resuming sleeping tasks; and the timers of `TaskRuntime.setTimer()`. The
-    /// Node.js environment, file watcher, and image worker keep their own timers. Default `setTimeout`, with
-    /// background timers unreferenced, or declined in Cloudflare Workers and where they cannot be unreferenced. Tests
-    /// can pass fake timers; a host can keep timers off a process that should hibernate.
+    /// local environment, file watcher, and image worker keep their own timers. Default: timers on the tokio runtime.
+    /// Tests can pass fake timers; a host can keep timers off a process that should hibernate.
     pub set_timer: Option<SetTimer>,
     /// Wakes the process for sleeping tasks instead of a `setTimer` timer. Without it, while scheduling runs, a timer
     /// that keeps the process alive resumes sleeping tasks when they are due. With it, the Harness arms no timer for
@@ -2063,8 +2020,8 @@ pub struct ContextView {
 }
 
 /// Stateless handle for one conversation, bound to the Harness that returned it. Compare handles by `id`. Each
-/// operation but `admit` does what upstream does before its first `await` at the call, as a JavaScript call does:
-/// its checks, `resume()`, and its read or commit's place on the Session line. The returned future does the rest.
+/// operation but `admit` does its checks, `resume()`, and its read or commit's place on the Session line at the call.
+/// The returned future does the rest.
 #[async_trait]
 pub trait Conversation: Send + Sync {
     fn id(&self) -> ConversationId;
@@ -2111,7 +2068,7 @@ pub trait Conversation: Send + Sync {
         context: &Context,
     ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Admit a manual compaction task and return its ID. It summarizes while the conversation keeps working and places
-    /// its summary through a write submission: at once when idle, otherwise at the next boundary (spec §8.7).
+    /// its summary through a write submission: at once when idle, otherwise at the next boundary.
     fn compact(
         &self,
         instructions: Option<String>,
@@ -2159,7 +2116,7 @@ pub trait Conversation: Send + Sync {
     /// Resolve when the ordinary ownership scope has no live non-background task: this conversation and the
     /// conversations owned, transitively, by its non-background tasks.
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
-    /// The structural view (spec §9.3) as a serialized watch; commits made while its listener runs arrive folded. Its
+    /// The structural view as a serialized watch; commits made while its listener runs arrive folded. Its
     /// `entries` are a window over the transcript, as `window` says: the newest 50 by default, then appends, dropping
     /// the oldest past 100. Built on the same mount as `Harness.observeConversation()`.
     fn watch(
@@ -2197,8 +2154,8 @@ pub enum AbortTaskResult {
 }
 
 /// Durable agent harness over one Session. `Any`, so adapters find the Harness behind an `Arc<dyn Harness>`. As for
-/// `Conversation`, each operation does what upstream does before its first `await` at the call: its checks,
-/// `resume()`, and its read or commit's place on the Session line.
+/// `Conversation`, each operation does its checks, `resume()`, and its read or commit's place on the Session line at
+/// the call.
 pub trait Harness: Session + Any {
     /// Enable task scheduling. Idempotent; throws after close, and `ReadOnlySession` on a read-only Harness. Calls
     /// that ask for progress enable it too: `Conversation.submit()`, `Conversation.compact()`, `Conversation.abort()`,
@@ -2278,13 +2235,13 @@ pub trait Harness: Session + Any {
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Session total: every conversation's `pi.usage` summed.
     fn usage(&self, context: &Context) -> BoxFuture<'static, Result<UsageState, AbortReason>>;
-    /// Every live task with its owner edge, status, and owned conversations (spec §9.4), as a serialized watch;
+    /// Every live task with its owner edge, status, and owned conversations, as a serialized watch;
     /// commits made while its listener runs arrive folded.
     fn watch_task_graph(
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>>;
-    /// Attach a synchronous `Observer` to a conversation's structural view (spec §9.3), atomically on the Session
+    /// Attach a synchronous `Observer` to a conversation's structural view, atomically on the Session
     /// line, for adapters: `advance` gets each next revision with its operations as memory adopts the commit, inside
     /// Storage's `adopt` for a stored one and before it is stored for a deferred one, so it only records it. `window`
     /// as for `Conversation.watch()`; each observer has its own. `context` governs only the attachment.
@@ -2295,7 +2252,7 @@ pub trait Harness: Session + Any {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>>;
-    /// Attach a synchronous `Observer` to the task graph (spec §9.4), as `observeConversation()` does to a view. A
+    /// Attach a synchronous `Observer` to the task graph, as `observeConversation()` does to a view. A
     /// `blocked` reason that changes without a commit (a registry change, a failed migration) advances it on the
     /// Session line outside any commit and `adopt`, with the background context.
     fn observe_task_graph(
@@ -2437,7 +2394,7 @@ pub struct GenerationHooks {
     /// Every terminal provider message, before classification.
     pub after_response: Option<AfterResponseHook>,
     /// A final answer; the first result wins. Kind `continue` appends a user message and continues the run. `tasks`
-    /// decide whether the answer stands (spec suspendable §6): the answer is appended, the run's inputs stay open
+    /// decide whether the answer stands: the answer is appended, the run's inputs stay open
     /// (`LiveRun.yield`), the tasks run as the generation's children, and the first in creation order that completes
     /// with a `YieldDecision` holding `continue` provides the continuation; without one the run ends with the answer.
     pub on_yield: Option<OnYieldHook>,
@@ -2449,7 +2406,7 @@ pub struct GenerationHooks {
     /// After a run answered, its answer committed and its inputs settled `done`: a final answer, or a `terminate`
     /// round; not when an `onYield` continuation is taken, and never after a failure or an abort. The requested tasks
     /// of every hook are created together as children of the generation, which keeps the run, and the conversation
-    /// busy, until they are terminal; then queued items are placed and the run ends (spec §8.3). A crash before they
+    /// busy, until they are terminal; then queued items are placed and the run ends. A crash before they
     /// are created asks again; once created, never again for this run.
     pub after_run: Option<AfterRunHook>,
 }
@@ -2553,7 +2510,7 @@ pub type AfterToolHook = Arc<
 #[derive(Clone, Default)]
 pub struct ToolHooks {
     /// Before intent; `arguments` replace the call's arguments, and the first `block` or `sleep` stops the chain. A
-    /// throw blocks. A `sleep` parks the call before it runs (spec suspendable §5): every wake, and every registry
+    /// throw blocks. A `sleep` parks the call before it runs: every wake, and every registry
     /// change, runs the whole `call` phase again, so a gate reads the key it waited on with `api.readSignal()` and
     /// passes, blocks, or sleeps on a new key. A sleep that breaks a rule ends the call `invalid_park`.
     pub before_tool: Option<BeforeToolHook>,
@@ -2610,7 +2567,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn submission_drafts_use_upstream_shapes() {
+    fn submission_drafts_use_typescript_shapes() {
         let draft = SubmissionDraft {
             request_id: Some("r1".into()),
             notify: None,
@@ -2661,7 +2618,7 @@ mod tests {
     }
 
     #[test]
-    fn parks_and_queue_modes_use_upstream_tags() {
+    fn parks_and_queue_modes_use_typescript_tags() {
         let park = ToolPark::Wait {
             checkpoint: None,
             on: vec![],

@@ -1,8 +1,0 @@
-# Audit of scenarios-record at 679e4cfe7
-
-AUDIT: findings
-FINDINGS:
-- [format-differs] oracle/run-scenario.mjs:522: `JSON.stringify` leaves out option keys whose value is `undefined`, and the `json()` helper at line 53 says it drops undefined. `requestOptions` calls `json(value)` on each option value, and that returns `null` for `undefined`. So every `requests.jsonl` records `"apiKey":null,"headers":null,"env":null` for options TypeScript never set. The provider and harness stages would then have to send explicit nulls in Rust to match. The fix is to skip keys whose value is `undefined`, the same way it skips `signal` and functions.
-- [other] crates/pi-durable/tests/scenarios/main.rs:282: TypeScript has no equivalent, since this is the target's own gate. `required_kinds` accepts any name in `PI_SCENARIOS_REQUIRE`. A misspelled kind, such as `provder`, matches no check, so a task check command with a typo passes without requiring anything. Unknown kinds should fail the target.
-- [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
-- [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.

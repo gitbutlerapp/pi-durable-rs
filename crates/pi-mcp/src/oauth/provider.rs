@@ -1,11 +1,8 @@
-//! Port of packages/mcp/src/oauth/provider.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `McpOAuthStateStore` is an async trait whose methods may fail, as upstream's may throw or reject.
+//! - `McpOAuthStateStore` is an async trait whose methods may fail.
 //! - `clientMetadata` is an `OAuthClientMetadata` whose `redirect_uris` may be `None`, the omitted field.
-//! - `onRedirect` returns a future that `redirect_to_authorization` awaits, as upstream awaits its promise.
-//! - `McpOAuthState` carries a `KeyOrder` (types.rs): each update writes its keys in the order upstream's spreads
-//!   give, a key it adds after the others and a key it keeps in its place.
+//! - `onRedirect` returns a future that `redirect_to_authorization` awaits.
+//! - `McpOAuthState` carries a `KeyOrder` (types.rs): each update writes its keys in the order the TypeScript pi's
+//!   spreads give, a key it adds after the others and a key it keeps in its place.
 //! - The `writes` promise chain is a mutex held for each update's load and save; `load()` waits for it.
 //! - `structuredClone` is `Clone`.
 
@@ -242,7 +239,7 @@ impl McpOAuthProvider {
         let _writing = self.writes.lock().await;
         let state = self.own(self.store.load().await?);
         let mut next = update(state);
-        // The keys as upstream's spread and deletes leave them: a key the update added goes last.
+        // The keys as the TypeScript pi's spread and deletes leave them: a key the update added goes last.
         next.key_order = KeyOrder::of(&next);
         self.store.save(next).await
     }

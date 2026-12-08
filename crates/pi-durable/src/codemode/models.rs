@@ -1,5 +1,3 @@
-//! Port of packages/durable/src/codemode/models.ts at upstream 0b251093e.
-//!
 //! `models.*` for code mode scripts, copied from the coding agent's code mode: the model catalog, and classifier and
 //! image model calls.
 //!
@@ -7,13 +5,6 @@
 //! are paid effects, so each runs as an internal tool (`callers: ["tools"]`, a reserved name, hidden from scripts'
 //! tool listings): a nested durable call with its own task, live row, abort, usage accounting, and replay policy. The
 //! code mode tool turns a script's call of the global into a call of that tool.
-//!
-//! Deviations from upstream:
-//! - `MODEL_CALLS` is a list of `(global, tool)` pairs with [`model_call_tool`] as its lookup.
-//! - Script values are `serde_json::Value`s, and a missing argument (`undefined`) is `None`.
-//! - Thrown errors are [`PlainError`]s in an [`AbortReason`]; a rejection of `getAvailableOfType` keeps its message.
-//! - The checked contexts are deserialized into pi-ai's `ClassifierContext` and `ImagesContext`, which keep the keys
-//!   they model; upstream passes the script's object on as it is.
 
 use std::sync::{Arc, LazyLock};
 
@@ -610,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn values_are_described_as_upstream_describes_them() {
+    fn values_are_described_as_typescript_describes_them() {
         assert_eq!(describe_value(None), "undefined");
         assert_eq!(describe_value(Some(&json!(null))), "null");
         assert_eq!(describe_value(Some(&json!([]))), "an empty array");

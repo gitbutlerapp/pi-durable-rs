@@ -1,8 +1,3 @@
-//! Port of packages/ai/src/utils/provider-env.ts at upstream 0b251093e.
-//!
-//! Not ported: `getBunSandboxEnvValue`: a fallback for Bun compiled binaries whose `process.env` is empty; Rust's
-//! `std::env` reads the process environment directly.
-
 use crate::types::ProviderEnv;
 
 /// Resolve a provider env value from scoped overrides, then the process environment. Empty values count as unset.

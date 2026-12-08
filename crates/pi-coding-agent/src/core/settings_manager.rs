@@ -1,49 +1,35 @@
-//! Port of packages/coding-agent/src/core/settings-manager.ts at upstream 0b251093e.
+//! Loading, migrating and merging the global and project settings files, project trust, `reload`, `applyOverrides`,
+//! `drainErrors`, `getSkillPaths` and the getters `getDefaultModel`, `getThemeSetting`, `getTheme`,
+//! `getDefaultProjectTrust`, `getPackages`, `getExtensionPaths`, `getDefaultTools` and `getNotices`. The manager
+//! does not write settings.
 //!
-//! Partly ported: loading, migrating and merging the global and project settings files, project trust, `reload`,
-//! `applyOverrides`, `drainErrors` and `getSkillPaths`, which the app calls (PLAN.md section 2). The getters the
-//! ported reading cases of settings-manager.test.ts assert through are ported with them: `getDefaultModel`,
-//! `getThemeSetting`, `getTheme`, `getDefaultProjectTrust`, `getPackages`, `getExtensionPaths`, `getDefaultTools` and
-//! `getNotices`.
-//!
-//! Not ported: every setter, `save`, `persistScopedSettings`, `saveProjectSettings`, `updateProjectSettings`,
-//! `enqueueWrite`, `flush`, `markModified`, `markProjectModified`, `clearModifiedScope`,
-//! `cloneModifiedNestedFields`, `assertProjectTrustedForWrite`, the modified-field sets, `writeQueue`,
-//! `globalSettingsLoadError` and `projectSettingsLoadError` (only `save` reads them), and `getOrCreateDeviceId`:
-//! writing settings is out of scope.
-//! [`FileSettingsStorage::with_lock`] reads an existing settings file under upstream's proper-lockfile lock (the
-//! `settings.json.lock` directory, auth_storage.rs's `lockfile` port, `realpath: false`), taken with
+//! [`FileSettingsStorage::with_lock`] reads an existing settings file under the TypeScript pi's proper-lockfile lock
+//! (the `settings.json.lock` directory, auth_storage.rs's `lockfile`, `realpath: false`), taken with
 //! `acquireLockSyncWithRetry`'s 10 attempts 20 ms apart, so a pi process that writes the file under the same lock is
-//! never read half way. Threads of one process that read the same file wait for each other in
-//! `lockfile::sync_section` before they lock, since Node's single thread never runs two reads at once and so never
-//! fails a read with ELOCKED because of its own process. It fails with [`SettingsLoadError::WriteNotPorted`] when its callback asks it to write.
-//! Not ported: the other getters (`getSessionDir`, `getShellPath`, `getRetrySettings`, `getHttpIdleTimeoutMs`,
-//! `getCacheWarmingMode`, `getExternalEditorCommand`, `getTuiMode`, `getTerminalCapabilityOverrides` and the rest),
-//! `parseTimeoutSetting`, `getToolListError`, `CACHE_WARMING_MODES` and `DEFAULT_COMPACTION_TOKEN_SETTINGS`: the app
-//! reads no other setting.
+//! never read half way. Threads of one process that read the same file wait for each other in `lockfile::sync_section`
+//! before they lock, since Node's single thread never runs two reads at once and so never fails a read with ELOCKED
+//! because of its own process. It fails with [`SettingsLoadError::WriteUnsupported`] when its callback asks it to write.
 //!
-//! Deviations from upstream:
-//! - [`Settings`] is the JSON object of the file (settings_schema.rs). Getters that upstream types as a string return
-//!   `None` for a value of another type, where upstream returns the value as it is.
+//! - [`Settings`] is the JSON object of the file (settings_schema.rs). Getters of a string setting return `None` for a
+//!   value of another type, where the TypeScript pi returns the value as it is.
 //! - `[...(value ?? [])]` in `getSkillPaths`, `getExtensionPaths` and `getPackages`: an array gives its entries (the
-//!   string entries, for the string lists), a string its characters, and any other value fails with the `TypeError`
-//!   V8 throws ([`NotIterable`]). The other array spreads of the ported code spread values upstream has checked to be
-//!   arrays, so they never throw.
+//!   string entries, for the string lists), a string its characters, and any other value fails with the `TypeError` V8
+//!   throws ([`NotIterable`]). The other array spreads spread values already checked to be arrays, so they never throw.
 //! - A settings file may nest as deep as `JSON.parse` reads (`pi_js::json_parse`). The manager holds its settings in
-//!   `pi_js::DropDeep`s and copies values with `pi_js::depth::clone_value`, so no depth overflows the stack. Where
-//!   upstream recurses and V8's stack runs out, Rust fails with `pi_js::StackOverflow` ("Maximum call stack size
+//!   `pi_js::DropDeep`s and copies values with `pi_js::depth::clone_value`, so no depth overflows the stack. Where the
+//!   TypeScript pi recurses and V8's stack runs out, Rust fails with `pi_js::StackOverflow` ("Maximum call stack size
 //!   exceeded") past `pi_js::MAX_DEPTH` levels: the merge of two settings layers (`deepMergeObjects`, which fails
-//!   `create`, `fromStorage`, `reload`, `setProjectTrusted` and `applyOverrides` as upstream's throw does) and the
-//!   `structuredClone` of `getSettings`, `getGlobalSettings`, `getProjectSettings` and `inMemory`. Upstream's limit
-//!   depends on the stack: Node 24 merges two files nested 2,000 levels and throws at 5,000.
+//!   `create`, `fromStorage`, `reload`, `setProjectTrusted` and `applyOverrides`) and the `structuredClone` of
+//!   `getSettings`, `getGlobalSettings`, `getProjectSettings` and `inMemory`. The TypeScript pi's limit depends on the
+//!   stack: Node 24 merges two files nested 2,000 levels and throws at 5,000.
 //! - `getPackages` entries and `getNotices` are held in `pi_js::DropDeep`s, since a settings value may nest deeper
 //!   than `Value`'s own drop fits on the stack.
 //! - Object spreads of a settings value (`{ ...notices }`) copy the members of an object and the entries of an array
 //!   under their indexes; a string value copies nothing, where JavaScript copies its characters under their indexes.
 //! - A settings file whose JSON is not an object fails to load with the `TypeError` the first `in` check of
 //!   `migrateSettings` throws; an array loads as an object keyed by its indexes, as JavaScript reads it.
-//! - Errors are [`SettingsLoadError`]s with the message upstream's `Error` has.
-//! - `reload` is async as upstream's is, though with no write queue it never waits.
+//! - Errors are [`SettingsLoadError`]s with the message the TypeScript pi's `Error` has.
+//! - `reload` is async, though with no write queue it never waits.
 
 use std::path::Path;
 
@@ -210,10 +196,10 @@ pub enum SettingsLoadError {
     /// A `TypeError`, with its message.
     #[error("{0}")]
     Type(String),
-    /// A [`SettingsStorage::with_lock`] callback of [`FileSettingsStorage`] returned content to write: writing
-    /// settings files is not ported.
-    #[error("writing settings files is not ported (settings_manager.rs)")]
-    WriteNotPorted,
+    /// A [`SettingsStorage::with_lock`] callback of [`FileSettingsStorage`] returned content to write: the manager
+    /// does not write settings files.
+    #[error("writing settings files is not supported")]
+    WriteUnsupported,
 }
 
 /// The `TypeError` V8 throws for `[...(value ?? [])]` of a value that is not iterable, such as `"skills": 5`.
@@ -372,7 +358,7 @@ impl SettingsStorage for FileSettingsStorage {
                 };
                 match f(current.as_deref()) {
                     None => Ok(()),
-                    Some(_) => Err(SettingsLoadError::WriteNotPorted),
+                    Some(_) => Err(SettingsLoadError::WriteUnsupported),
                 }
             })();
             // `finally`: an error releasing the lock replaces the result, as a throw in `finally` does.
@@ -753,8 +739,8 @@ impl SettingsManager {
         self.project_trusted
     }
 
-    /// Fails as upstream's throws when the merge runs out of stack, after the trust and the project settings have
-    /// changed and before the effective settings do.
+    /// Fails when the merge runs out of stack, after the trust and the project settings have changed and before the
+    /// effective settings do.
     pub fn set_project_trusted(&mut self, trusted: bool) -> Result<(), StackOverflow> {
         if self.project_trusted == trusted {
             return Ok(());
@@ -779,8 +765,8 @@ impl SettingsManager {
         Ok(())
     }
 
-    /// Rejects as upstream's does when the merge runs out of stack, after the global and project settings have
-    /// reloaded and before the effective settings change.
+    /// Rejects when the merge runs out of stack, after the global and project settings have reloaded and before the
+    /// effective settings change.
     pub async fn reload(&mut self) -> Result<(), StackOverflow> {
         match Self::try_load_from_storage(&*self.storage, SettingsScope::Global, true) {
             Ok(settings) => self.global_settings = settings,
@@ -1036,8 +1022,8 @@ mod tests {
 
     const RANGE_ERROR: &str = "Maximum call stack size exceeded";
 
-    /// Node 24 at the pin loads either file alone, nested 100,000 levels: `JSON.parse` reads any depth and merging
-    /// with an empty layer does not recurse. Only `getSettings`'s `structuredClone` throws.
+    /// The TypeScript pi on Node 24 loads either file alone, nested 100,000 levels: `JSON.parse` reads any depth and
+    /// merging with an empty layer does not recurse. Only `getSettings`'s `structuredClone` throws.
     #[test]
     fn a_settings_file_nested_100_000_levels_loads_and_drops_without_overflowing() {
         on_small_stack(|| {
@@ -1065,7 +1051,8 @@ mod tests {
         });
     }
 
-    /// Node 24 at the pin merges two files nested 2,000 levels and throws `RangeError` from `create` at 5,000.
+    /// The TypeScript pi on Node 24 merges two files nested 2,000 levels and throws `RangeError` from `create` at
+    /// 5,000.
     #[test]
     fn merging_two_files_nested_past_the_depth_limit_fails_with_a_range_error() {
         on_small_stack(|| {
@@ -1143,7 +1130,7 @@ mod tests {
         });
     }
 
-    /// The messages Node 24 at the pin gives for these files.
+    /// The messages the TypeScript pi on Node 24 gives for these files.
     #[test]
     fn spreading_a_list_setting_that_is_not_iterable_throws_a_type_error() {
         let cases = [
@@ -1243,10 +1230,10 @@ mod tests {
         let files = Files::new(Some("{}"), None);
         let storage = FileSettingsStorage::new(&files.project_dir(), &files.agent_dir()).unwrap();
         let result = storage.with_lock(SettingsScope::Global, &mut |_| Some("{}".to_owned()));
-        assert_eq!(result, Err(SettingsLoadError::WriteNotPorted));
+        assert_eq!(result, Err(SettingsLoadError::WriteUnsupported));
         assert_eq!(
-            SettingsLoadError::WriteNotPorted.to_string(),
-            "writing settings files is not ported (settings_manager.rs)"
+            SettingsLoadError::WriteUnsupported.to_string(),
+            "writing settings files is not supported"
         );
         assert!(
             storage

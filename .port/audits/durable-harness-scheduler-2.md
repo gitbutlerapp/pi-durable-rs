@@ -1,8 +1,0 @@
-# Audit of durable-harness-scheduler-2 at 43f57eb46
-
-AUDIT: findings
-FINDINGS:
-- [bug] crates/pi-durable/src/harness/harness.rs:506: upstream Submissions.submit() and wait() call TaskScheduler.resume() first, which on a read-only Harness throws ReadOnlySession("running tasks") ("Read-only Harness: running tasks refused") before any work; Rust passes Submissions a resume callback that discards that error (`let _ = tasks.resume()`, since submissions.rs:94 takes `Fn()`), so submit fails only later from the commit's refusal with a different message, and Submission.wait() on a read-only Harness reads and waits instead of rejecting
-- [bug] crates/pi-durable/src/harness/scheduler.rs:5446: upstream runtime.now() throws "Task N invocation has ended" once the invocation ended (harness-tasks.test.ts:610 asserts it); InvocationRuntime::now returns the clock with no check, as does RuntimeHookApi::now at scheduler.rs:5879, because TaskRuntime::now/HookApi::now return f64; needs a Result return and the ended check
-- [bug] crates/pi-durable/src/harness/scheduler.rs:5489: upstream runtime.report() throws "Task N invocation has ended" once the invocation ended (harness-tasks.test.ts:611 asserts it); InvocationRuntime::report forwards the report with no check, because TaskRuntime::report returns ()
-- [bug] crates/pi-durable/src/harness/harness.rs:2170: the_close_sees_a_provider_session_only_a_compaction_used checks "no generation used the provider session" by counting pi.generation tasks in harness.inspect(), which lists only live tasks; a generation that ran and finished would not be counted, so the check cannot fail for the case it is meant to rule out (scan stored tasks or entries instead)

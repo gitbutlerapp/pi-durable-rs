@@ -1,20 +1,15 @@
-//! Port of packages/ai/src/auth/oauth/callback-server.ts at upstream 867444aa6.
-//!
-//! Deviations:
-//! - `node:http` becomes hyper on a tokio listener. A port that is taken fails with the `io::Error` of kind
-//!   `AddrInUse` (Node's `EADDRINUSE`). A fixed port is bound while no child starts (`pi_spawn::bind_tcp_listener`),
-//!   so a child that is starting on another thread holds no copy of a socket that was on the port (Rust-only,
-//!   PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one thread).
-//! - `wait()` can be awaited any number of times, like upstream's shared promise; a rejection is shared, so each
+//! - The server is hyper on a tokio listener. A port that is taken fails with the `io::Error` of kind
+//!   `AddrInUse`. A fixed port is bound while no child starts (`pi_spawn::bind_tcp_listener`), so a child that is
+//!   starting on another thread holds no copy of a socket that was on the port.
+//! - `wait()` can be awaited any number of times; a rejection is shared, so each
 //!   `wait()` returns an `AuthError` that wraps it (same message, `source()` is the original).
 //! - Dropping the server closes it, since a dropped handle can no longer be waited on, cancelled or closed.
-//! - `close()` drops the listener before it returns, so the port is free at once, as Node's `server.close()` stops
-//!   listening at once. Aborting the accept task alone frees it only when the runtime next runs that task.
-//! - `server.closeAllConnections()` in `close()` is the `closing` signal every connection task waits on: a
+//! - `close()` drops the listener before it returns, so the port is free at once. Aborting the accept task alone
+//!   frees it only when the runtime next runs that task.
+//! - `close()` fires the `closing` signal every connection task waits on: a
 //!   connection that has not sent a request is dropped at once, and one that has finishes the response it is writing
-//!   and then closes, as hyper's `graceful_shutdown` does. Node writes the page to the socket before `finish()`
-//!   settles the wait, so its `close()` drops nothing a browser still needs; hyper writes the response only after
-//!   the handler returns, so dropping such a connection could cut the page off.
+//!   and then closes, as hyper's `graceful_shutdown` does. Hyper writes the response only after the handler
+//!   returns, so dropping such a connection could cut the page off.
 
 use std::convert::Infallible;
 use std::error::Error;
@@ -410,7 +405,7 @@ pub async fn wait_for_callback_or_manual_input<T: Clone>(
     callback: Option<&OAuthCallbackServer<T>>,
     prompt: ManualInputPrompt,
 ) -> Result<CallbackOrManualInput<T>, AuthError> {
-    // Aborts the manual prompt when the wait ends or is dropped, as upstream's `finally`.
+    // Aborts the manual prompt when the wait ends or is dropped.
     let manual_abort = AbortOnDrop::new();
     let manual = interaction.prompt(AuthPrompt {
         signal: Some(manual_abort.signal().clone()),

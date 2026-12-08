@@ -1,6 +1,4 @@
-//! Port of yaml 2.9.0 dist/compose/compose-node.js.
-//!
-//! Not ported: the `stringKeys` and `keepSourceTokens` options, off by default. Nodes keep comments only for the
+//! Left out: the `stringKeys` and `keepSourceTokens` options, off by default. Nodes keep comments only for the
 //! stringify of collection keys.
 
 use super::compose_collection::compose_collection;
@@ -43,7 +41,7 @@ pub fn compose_node(
             node = Some(id);
         }
         TokenType::BlockMap | TokenType::BlockSeq | TokenType::FlowCollection => {
-            // Upstream catches the stack overflow of a deep document here (see `crate::STACK_SIZE`).
+            // The `yaml` package catches the stack overflow of a deep document here (see `crate::STACK_SIZE`).
             if !on_error.unwinding {
                 let frame = crate::stack_frame(token);
                 if ctx.stack_used + frame.cost > crate::STACK_SIZE {

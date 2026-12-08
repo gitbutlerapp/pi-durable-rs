@@ -1,37 +1,28 @@
-//! Port of packages/ai/src/api/anthropic-messages.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - No Anthropic SDK. Upstream uses `@anthropic-ai/sdk` 0.129.0 only to send the request (`client.beta.messages
-//!   .create(body).asResponse()`) and parses the SSE body itself. [`AnthropicClient`] at the end of this file sends the
-//!   request the SDK sends: `POST <baseUrl>/v1/messages?beta=true`, the body without `betas`, `user_profile_id` and
+//! - There is no Anthropic SDK. [`AnthropicClient`] at the end of this file sends the request `@anthropic-ai/sdk`
+//!   0.129.0 sends: `POST <baseUrl>/v1/messages?beta=true`, the body without `betas`, `user_profile_id` and
 //!   `workspace_id` as `JSON.stringify` writes it, `betas` joined with "," in `anthropic-beta`, and the SDK's default
 //!   headers (`accept`, `user-agent`, `x-stainless-*`, `anthropic-version`, `anthropic-dangerous-direct-browser-access`,
 //!   `content-type`) merged as its `buildHeaders` merges them. Its HTTP errors are [`AnthropicApiError`] with the SDK's
 //!   message (`makeMessage`), a failed fetch is the SDK's `APIConnectionError` (`SdkError::connection_error`), and a
 //!   timed out fetch its `APIConnectionTimeoutError`.
-//! - `X-Stainless-Runtime` is `node` and `X-Stainless-Runtime-Version` the Node version of the port's dev shell
-//!   ([`NODE_RUNTIME_VERSION`]): requests with a Claude subscription must look like Claude Code, which runs on Node.
-//! - `options.client` (a pre-built SDK client such as `AnthropicVertex`) does not exist: there is no SDK.
-//! - Workload identity federation (`getAnthropicFederation`) is resolved as upstream resolves it, but the token
-//!   exchange the SDK performs is not ported: a request that would use it fails with [`FEDERATION_NOT_PORTED`].
-//! - `AnthropicOptions` is `ProviderStreamOptions` with the Anthropic options in `extra` under upstream's names
+//! - `X-Stainless-Runtime` is `node` and `X-Stainless-Runtime-Version` a Node version ([`NODE_RUNTIME_VERSION`]):
+//!   requests with a Claude subscription must look like Claude Code, which runs on Node.
+//! - Workload identity federation is resolved, but its token exchange is not implemented: a request that would use it
+//!   fails with [`FEDERATION_NOT_SUPPORTED`].
+//! - `AnthropicOptions` is `ProviderStreamOptions` with the Anthropic options in `extra` under camelCase names
 //!   (`thinkingEnabled`, `thinkingBudgetTokens`, `effort`, `thinkingDisplay`, `interleavedThinking`, `toolChoice`);
 //!   [`AnthropicOptions::from_provider_options`] reads them.
 //! - Request params, messages, tools and stream events are `serde_json::Value`s with the API's field names, built in
-//!   upstream's key order. A wire field upstream reads from a missing object reads as absent instead of throwing a
-//!   `TypeError`.
-//! - `streamSimple` throws synchronously when request auth is missing; Rust returns a stream that ends with that
-//!   error, as the lazy wrapper upstream's callers go through turns the throw into one.
-//! - The final message writes its keys in the order upstream's object gets them (`role` ... `timestamp`, then the
+//!   the key order of the TypeScript pi-ai. A wire field read from a missing object reads as absent.
+//! - When request auth is missing, [`stream_simple`] returns a stream that ends with that error.
+//! - The final message writes its keys in the order the TypeScript pi-ai stores them (`role` ... `timestamp`, then the
 //!   fields in the order the stream sets them): [`OutputKeys`] records each key the stream sets in the message's
 //!   `MessageJson` (types.rs).
-//! - An aborted body read fails with the `AbortError` undici gives (`This operation was aborted`).
-//! - `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` come from api/github-copilot-headers.ts; sync/paths.toml
-//!   has no task for that file yet (phase 7), so the parts this file needs are at its end.
-//! - Content blocks of a type the unions do not name (`Unknown`) go down the branches upstream's code gives them: an
-//!   unknown user or tool result block is sent as an image block without `media_type` and `data` (they are
-//!   `undefined`), its `text` joins a text-only tool result as `undefined` joins (empty), and an unknown assistant
-//!   block is skipped.
+//! - An aborted body read fails with the `AbortError` Node gives (`This operation was aborted`).
+//! - The parts of the GitHub Copilot headers this file needs are at its end.
+//! - Content blocks of a type the unions do not name (`Unknown`): an unknown user or tool result block is sent as an
+//!   image block without `media_type` and `data`, its `text` joins a text-only tool result as empty text, and an
+//!   unknown assistant block is skipped.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::error::Error;
@@ -123,8 +114,8 @@ fn error(message: impl Into<String>) -> ProviderError {
 }
 
 /// The message of a request that needs workload identity federation, whose token exchange the SDK performs.
-pub const FEDERATION_NOT_PORTED: &str =
-    "Anthropic workload identity federation is not supported by the Rust port";
+pub const FEDERATION_NOT_SUPPORTED: &str =
+    "Anthropic workload identity federation is not supported";
 
 /// JavaScript truthiness of a JSON value.
 fn truthy(value: &Value) -> bool {
@@ -137,7 +128,7 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// `model.compat?.[key]`, `None` for `undefined` and `null` (what `??` replaces).
+/// The value of `key` in `model.compat`, `None` when it is missing or `null`.
 fn compat_value<'a>(model: &'a Model, key: &str) -> Option<&'a Value> {
     model
         .compat
@@ -179,7 +170,7 @@ fn resolve_cache_retention(
 struct CacheControl {
     #[allow(
         dead_code,
-        reason = "upstream returns it; this file reads only the cache control"
+        reason = "kept with the cache control it was resolved for; this file reads only the cache control"
     )]
     retention: CacheRetention,
     cache_control: Option<CacheControlEphemeral>,
@@ -344,7 +335,7 @@ fn convert_content_blocks(content: &[TextOrImageContent]) -> Value {
 }
 
 /// `"low" | "medium" | "high" | "xhigh" | "max"`. A string: a model's `thinkingLevelMap` may map a level to any
-/// string, which upstream sends as it is.
+/// string, which is sent as it is.
 pub type AnthropicEffort = String;
 
 /// `"summarized" | "omitted"`.
@@ -598,7 +589,7 @@ fn prepare_thread_request(
     session_id: &str,
     params: &MessageCreateParamsStreaming,
 ) -> Option<PreparedThreadRequest> {
-    // Checked and removed under one lock, as upstream does in one synchronous step, so a concurrent
+    // Checked and removed under one lock, in one step, so a concurrent
     // request cannot continue the same reply.
     let mut state = THREAD_STATE.lock();
     match state.get(session_id) {
@@ -836,7 +827,7 @@ impl std::ops::Deref for AnthropicOptions {
 }
 
 impl AnthropicOptions {
-    /// The Anthropic options of `options.extra`, under upstream's names.
+    /// The Anthropic options of `options.extra`, under their camelCase names.
     pub fn from_provider_options(options: ProviderStreamOptions) -> Self {
         let extra = &options.extra;
         let string = |key: &str| extra.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -914,7 +905,7 @@ pub type AnthropicFederationConfig = Value;
 /// Only for the anthropic provider, since the exchange is an Anthropic API
 /// endpoint, and only when no key or auth header was resolved.
 ///
-/// Public because the SDK client that would receive the config is not ported: tests read the config here.
+/// Public so tests can read the config, since no client performs the token exchange.
 pub fn get_anthropic_federation(
     model: &Model,
     api_key: Option<&str>,
@@ -1060,7 +1051,7 @@ impl AnthropicEvents {
     }
 }
 
-/// The keys of the message a stream builds, in the order upstream's object gets them (crate docs, deviations).
+/// The keys of the message a stream builds, in the order the TypeScript pi-ai stores them.
 struct OutputKeys(Vec<&'static str>);
 
 impl OutputKeys {
@@ -1292,10 +1283,7 @@ pub fn stream_anthropic(
     stream
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the state upstream's closure shares"
-)]
+#[allow(clippy::too_many_arguments, reason = "the state of one stream")]
 async fn run_stream(
     model: &Model,
     normalized_context: &TranscriptContext,
@@ -1936,7 +1924,6 @@ pub fn stream_simple(
     if get_anthropic_federation(model, api_key.as_deref(), headers, env).is_none()
         && let Err(error) = assert_request_auth(&model.provider, api_key.as_deref(), headers)
     {
-        // Upstream throws synchronously; callers' lazy wrappers turn the throw into an error stream.
         let signal = options.as_ref().and_then(|options| options.signal.clone());
         return lazy_stream(model, async move { Err(error) }, None, signal);
     }
@@ -2029,7 +2016,7 @@ fn accept_headers() -> ProviderHeaders {
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "upstream's createClient takes these arguments"
+    reason = "each argument is a setting of the client"
 )]
 fn create_client(
     model: &Model,
@@ -2997,11 +2984,6 @@ fn map_stop_reason(
     }
 }
 
-// From packages/ai/src/api/github-copilot-headers.ts (phase 7): the parts this file needs. sync/paths.toml maps
-// `inferCopilotInitiator`, `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` to this file.
-
-/// `inferCopilotInitiator` of github-copilot-headers.ts.
-///
 /// Copilot expects X-Initiator to indicate whether the request is user-initiated
 /// or agent-initiated (e.g. follow-up after assistant/tool messages).
 fn infer_copilot_initiator(messages: &[Message]) -> &'static str {
@@ -3011,8 +2993,6 @@ fn infer_copilot_initiator(messages: &[Message]) -> &'static str {
     }
 }
 
-/// `hasCopilotVisionInput` of github-copilot-headers.ts.
-///
 /// Copilot requires Copilot-Vision-Request header when sending images
 fn has_copilot_vision_input(messages: &[Message]) -> bool {
     messages.iter().any(|msg| match msg {
@@ -3030,7 +3010,6 @@ fn has_copilot_vision_input(messages: &[Message]) -> bool {
     })
 }
 
-/// `buildCopilotDynamicHeaders` of github-copilot-headers.ts.
 fn build_copilot_dynamic_headers(messages: &[Message], has_images: bool) -> ProviderHeaders {
     let mut headers = ProviderHeaders::from([
         (
@@ -3050,12 +3029,11 @@ fn build_copilot_dynamic_headers(messages: &[Message], has_images: bool) -> Prov
     headers
 }
 
-// What @anthropic-ai/sdk 0.129.0 does for `client.beta.messages.create(body, options).asResponse()` (crate docs,
-// deviations).
+// What @anthropic-ai/sdk 0.129.0 does for `client.beta.messages.create(body, options).asResponse()`.
 
 /// The SDK version the request names.
 const SDK_VERSION: &str = "0.129.0";
-/// `process.version` of the Node the requests claim to come from: the dev shell's Node.
+/// `process.version` of the Node the requests claim to come from.
 pub const NODE_RUNTIME_VERSION: &str = "v24.22.3";
 /// The SDK's `DEFAULT_TIMEOUT`: 10 minutes.
 const DEFAULT_TIMEOUT_MS: f64 = 600_000.0;
@@ -3066,7 +3044,7 @@ struct AnthropicClient {
     auth_token: Option<String>,
     base_url: String,
     fetch: Option<FetchFunction>,
-    /// `config` for workload identity federation, whose token exchange is not ported.
+    /// `config` for workload identity federation, whose token exchange is not implemented.
     federation: Option<AnthropicFederationConfig>,
     default_headers: ProviderHeaders,
 }
@@ -3328,7 +3306,7 @@ impl AnthropicClient {
         let workspace_id = body.shift_remove("workspace_id");
 
         if self.federation.is_some() {
-            return Err(SendError::Other(error(FEDERATION_NOT_PORTED)));
+            return Err(SendError::Other(error(FEDERATION_NOT_SUPPORTED)));
         }
 
         let timeout = options.timeout.unwrap_or(DEFAULT_TIMEOUT_MS);
@@ -3552,8 +3530,8 @@ mod tests {
     struct Scenario {
         model: Value,
         context: Value,
-        /// The options object upstream gets; the port reads `apiKey`, `sessionId`, `maxRetries`, `cacheRetention`,
-        /// `reasoning` and `toolChoice` from it and puts the rest in `extra`.
+        /// The options object. `apiKey`, `sessionId`, `maxRetries`, `cacheRetention`, `reasoning` and `toolChoice`
+        /// are read from it, and the rest goes in `extra`.
         options: Value,
         simple: bool,
         responses: Vec<CannedResponse>,
@@ -3802,7 +3780,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn events_nested_1_000_and_100_000_levels_deep_stream_as_upstream() {
+    async fn events_nested_1_000_and_100_000_levels_deep_stream_as_typescript() {
         for depth in [1_000, 100_000] {
             let deep = format!("{}{}", "[".repeat(depth - 2), "]".repeat(depth - 2));
             let mut chunks = sse(&text_events("msg_deep"));
@@ -3844,11 +3822,11 @@ mod tests {
         }
     }
 
-    /// A tool call whose `content_block_start` input nests 100,000 levels deep, which upstream keeps as the call's
+    /// A tool call whose `content_block_start` input nests 100,000 levels deep, which pi-ai keeps as the call's
     /// arguments until the streamed arguments replace them, read on a thread with a 2 MiB stack by a hook that
     /// keeps every event it sees and then lets them go.
     #[test]
-    fn a_tool_call_started_with_input_nested_100_000_levels_deep_streams_as_upstream() {
+    fn a_tool_call_started_with_input_nested_100_000_levels_deep_streams_as_typescript() {
         let deep = format!("{}{}", "[".repeat(99_998), "]".repeat(99_998));
         let mut chunks = sse(&[
             message_start("msg_tool"),
@@ -3890,11 +3868,11 @@ mod tests {
         );
     }
 
-    /// A content block of a type upstream does not know, nested 100,000 levels deep in its `content_block_start`,
+    /// A content block of a type pi-ai does not know, nested 100,000 levels deep in its `content_block_start`,
     /// and in a delta for it, before a text block, read on a thread with a 2 MiB stack with a hook that is passed
     /// every event.
     #[test]
-    fn an_unknown_content_block_nested_100_000_levels_deep_streams_as_upstream() {
+    fn an_unknown_content_block_nested_100_000_levels_deep_streams_as_typescript() {
         let deep = format!("{}{}", "[".repeat(99_999), "]".repeat(99_999));
         let mut chunks = sse(&[
             message_start("msg_unknown"),
@@ -3936,7 +3914,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn text_stream_matches_upstream() {
+    async fn text_stream_matches_typescript() {
         let results = run_rust(&[scenario(
             json!({ "apiKey": "sk-ant-api" }),
             ok(&text_events("msg_text")),
@@ -3980,8 +3958,7 @@ mod tests {
         assert_eq!(headers["x-app"], "cli");
     }
 
-    /// Upstream's `streamSimple` throws without auth; the port's stream ends with the error the lazy wrapper makes
-    /// of the throw.
+    /// Without auth the stream ends with an error.
     #[tokio::test]
     async fn stream_simple_without_auth_ends_with_the_error() {
         let model: Model = pi_js::from_value(model(json!({}))).unwrap();
@@ -3995,7 +3972,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn abort_matches_upstream() {
+    async fn abort_matches_typescript() {
         let results = run_rust(&[Scenario {
             abort_after_events: Some(3),
             ..scenario(
@@ -4013,7 +3990,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unknown_content_blocks_are_sent_as_upstream_sends_them() {
+    async fn unknown_content_blocks_are_sent_as_typescript_sends_them() {
         let file = json!({ "type": "file", "file": "x.csv", "name": "x.csv", "mimeType": "text/csv", "size": 1, "number": 1 });
         // The agent app's stored image: an image block without `data`.
         let stored_image = json!({ "type": "image", "file": "a.png", "mimeType": "image/png", "width": 1, "height": 1 });
@@ -4042,7 +4019,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stream_simple_thinking_and_threads_match_upstream() {
+    async fn stream_simple_thinking_and_threads_match_typescript() {
         let reply = json!({ "role": "assistant", "content": [{ "type": "text", "text": "Hello" }],
             "api": "anthropic-messages", "provider": "anthropic", "model": "claude-x",
             "usage": { "input": 10, "output": 5, "cacheRead": 2, "cacheWrite": 3, "totalTokens": 20,
@@ -4080,7 +4057,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejected_thread_is_resent_as_a_new_thread_as_upstream_does() {
+    async fn rejected_thread_is_resent_as_a_new_thread_as_typescript_does() {
         let reply = json!({ "role": "assistant", "content": [{ "type": "text", "text": "Hello" }],
             "api": "anthropic-messages", "provider": "anthropic", "model": "claude-x",
             "usage": { "input": 10, "output": 5, "cacheRead": 2, "cacheWrite": 3, "totalTokens": 20,
@@ -4265,7 +4242,7 @@ mod tests {
     }
 
     #[test]
-    fn normalizes_tool_call_ids_as_upstream() {
+    fn normalizes_tool_call_ids_as_typescript() {
         assert_eq!(normalize_tool_call_id("call|1.x"), "call_1_x");
         assert_eq!(normalize_tool_call_id("a😀b"), "a__b");
         assert_eq!(normalize_tool_call_id(&"x".repeat(70)).len(), 64);

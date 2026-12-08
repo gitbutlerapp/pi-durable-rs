@@ -1,11 +1,1 @@
 /target
-__pycache__/
-# .port/ is scratch except what scripts/tasks.py commits (SUPERVISOR_FILES).
-/.port/*
-!/.port/log.jsonl
-!/.port/score.jsonl
-!/.port/audits.json
-!/.port/audits/
-# sqlite3 creates these next to a fixture it opens.
-/fixtures/db/*.sqlite-shm
-/fixtures/db/*.sqlite-wal

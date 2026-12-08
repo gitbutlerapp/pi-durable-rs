@@ -1,22 +1,17 @@
-//! Port of packages/schema/src/checks.ts at upstream 0b251093e.
-//!
 //! Check factories: each returns a closure that captures only its arguments, never the compiler, so a compiled
 //! schema keeps no compile-time state alive.
 //!
-//! Deviations:
 //! - Values are `serde_json::Value`. `undefined`, bigints and Uint8Arrays do not exist there, so the checks of the
 //!   `bytes`, `bigint` and `undefined` types pass no value, and a property is absent or has a value.
-//! - Not ported: the leaf codes (`Leaf`, `leafOf`, `leafOk`, `NO_LEAF`, the leaf part of `CODE`): upstream registers
-//!   leaf checks so object and array loops run them in a switch V8 inlines; Rust calls the closures, with the same
-//!   results. `INHERITED` (a key that names an `Object.prototype` member) has no meaning for a JSON map.
-//! - A recursive reference goes through a `Weak` slot (see `indirect`). Calling one whose slot was never set (its
-//!   node failed to build) returns false and records the call for `catch_empty_slots`, where upstream's throws a
-//!   TypeError.
+//! - Object and array loops call the leaf check closures directly. `INHERITED` (a key that names an `Object.prototype`
+//!   member) has no meaning for a JSON map.
+//! - A recursive reference goes through a `Weak` slot (see `indirect`). Calling one whose slot was never set (its node
+//!   failed to build) returns false and records the call for `catch_empty_slots`, where JavaScript throws a TypeError.
 //! - Numbers are `f64`, so `Bound` is `f64` and bigint bounds (TypeBox's `Type.BigInt`) are plain numbers.
-//! - Rust-only: `MAX_DEPTH`, `deeper`, `grow`, `catch_overflow` and `deeper_than` stand for V8's call stack. A walk
-//!   that follows references counts them, and past `MAX_DEPTH` the public call fails with `StackOverflow`
-//!   ("Maximum call stack size exceeded") where upstream's throws a RangeError; the native stack grows as needed
-//!   instead of overflowing, which would abort the process.
+//! - `MAX_DEPTH`, `deeper`, `grow`, `catch_overflow` and `deeper_than` stand for V8's call stack. A walk that follows
+//!   references counts them, and past `MAX_DEPTH` the public call fails with `StackOverflow` ("Maximum call stack size
+//!   exceeded") where JavaScript throws a RangeError; the native stack grows as needed instead of overflowing, which
+//!   would abort the process.
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -137,15 +132,15 @@ thread_local! {
     static EMPTY_SLOT_CALLED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Rust-only: what an indirection whose node failed to build does when called. Upstream calls `undefined` and
-/// throws a TypeError; this records the call for `catch_empty_slots` and returns false.
+/// What an indirection whose node failed to build does when called. JavaScript calls `undefined` and throws a
+/// TypeError; this records the call for `catch_empty_slots` and returns false.
 pub fn empty_slot_called() -> bool {
     EMPTY_SLOT_CALLED.set(true);
     false
 }
 
-/// Rust-only: the result of `run`, or `None` when it called an indirection whose node failed to build, as
-/// upstream's `try { ... } catch { return undefined; }` around a check call gives undefined when the check throws.
+/// The result of `run`, or `None` when it called an indirection whose node failed to build, as a `try { ... } catch {
+/// return undefined; }` around a check call gives undefined when the check throws.
 pub fn catch_empty_slots<T>(run: impl FnOnce() -> T) -> Option<T> {
     let outer = EMPTY_SLOT_CALLED.replace(false);
     let result = run();
@@ -153,31 +148,31 @@ pub fn catch_empty_slots<T>(run: impl FnOnce() -> T) -> Option<T> {
     (!called).then_some(result)
 }
 
-/// Rust-only: how many references a check (or the explainer's walk) may follow inside one another, and how deeply a
-/// value given to coerce() may nest, before the call fails with "Maximum call stack size exceeded": pi-js's shared
-/// limit (`pi_js::depth`).
+/// How many references a check (or the explainer's walk) may follow inside one another, and how deeply a value given to
+/// coerce() may nest, before the call fails with "Maximum call stack size exceeded": pi-js's shared limit
+/// (`pi_js::depth`).
 ///
-/// Upstream recurses on V8's call stack, and a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`) or a value
-/// nested deeper than the stack holds throws `RangeError: Maximum call stack size exceeded`, which its callers catch.
-/// Rust's native stack overflow aborts the process instead, so every recursive walk counts its depth here and fails
-/// the public call once it passes this limit. Node 24 ran out at the pin for nested arrays against
-/// `{ "type": "array", "items": { "$ref": "#" } }` at 3,906 levels in check(), 1,171 in errors() and 2,343 in
-/// parse(); the limit sits below the lowest of them, so a value Rust refuses fails upstream in some call too.
+/// The TypeScript pi-schema recurses on V8's call stack, and a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`)
+/// or a value nested deeper than the stack holds throws `RangeError: Maximum call stack size exceeded`, which its
+/// callers catch. Rust's native stack overflow aborts the process instead, so every recursive walk counts its depth
+/// here and fails the public call once it passes this limit. Node 24 ran out for nested arrays against `{ "type":
+/// "array", "items": { "$ref": "#" } }` at 3,906 levels in check(), 1,171 in errors() and 2,343 in parse(); the limit
+/// sits below the lowest of them, so a value Rust refuses fails in TypeScript in some call too.
 pub use pi_js::depth::{MAX_DEPTH, clone_value, deeper_than, grow};
 
 thread_local! {
     /// How many references the running walks on this thread follow inside one another.
     static DEPTH: Cell<usize> = const { Cell::new(0) };
     /// Whether a walk passed [`MAX_DEPTH`] since the innermost `catch_overflow`: every later step returns at once,
-    /// as upstream's throw unwinds every frame.
+    /// as a JavaScript throw unwinds every frame.
     static OVERFLOWED: Cell<bool> = const { Cell::new(false) };
     /// How many `catch_overflow` calls run on this thread, inside one another.
     static CATCHING: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Rust-only: one step of a walk through a reference: `step` one level deeper, or `tripped` once the walks are
-/// [`MAX_DEPTH`] deep or one of them already passed it. `tripped` gives the step's result for a call that fails:
-/// `catch_overflow` turns the whole call into the error.
+/// One step of a walk through a reference: `step` one level deeper, or `tripped` once the walks are [`MAX_DEPTH`] deep
+/// or one of them already passed it. `tripped` gives the step's result for a call that fails: `catch_overflow` turns
+/// the whole call into the error.
 pub fn deeper<R>(tripped: impl FnOnce() -> R, step: impl FnOnce() -> R) -> R {
     let depth = DEPTH.get();
     if depth == 0 && CATCHING.get() == 0 {
@@ -211,8 +206,8 @@ impl Drop for EndCatch {
     }
 }
 
-/// Rust-only: the result of `run`, or `StackOverflow` when a walk in it passed [`MAX_DEPTH`], as upstream's
-/// RangeError fails the call (or reaches the `catch` around it).
+/// The result of `run`, or `StackOverflow` when a walk in it passed [`MAX_DEPTH`], as a JavaScript RangeError fails the
+/// call (or reaches the `catch` around it).
 pub fn catch_overflow<T>(run: impl FnOnce() -> T) -> Result<T, StackOverflow> {
     let outer = OVERFLOWED.replace(false);
     CATCHING.set(CATCHING.get() + 1);
@@ -331,7 +326,7 @@ pub fn string_check(
     })
 }
 
-/// A number bound. Upstream also takes a bigint (TypeBox's `Type.BigInt` writes its bounds as bigints); JSON has
+/// A number bound. TypeScript also takes a bigint (TypeBox's `Type.BigInt` writes its bounds as bigints); JSON has
 /// only numbers.
 pub type Bound = f64;
 
@@ -739,8 +734,8 @@ pub fn tagged_check(key: String, tags: Vec<Value>, checks: Vec<Check>) -> Check 
 /// JSON equality, as `const`, `enum` and `uniqueItems` compare: the same primitives, arrays with equal items in
 /// order, objects with the same keys and equal values (key order does not matter).
 ///
-/// Rust-only: it adds stack as the values nest, where upstream's throws a RangeError past V8's stack (a
-/// `uniqueItems` array of two deeply nested equal items).
+/// It adds stack as the values nest, where JavaScript throws a RangeError past V8's stack (a `uniqueItems` array of two
+/// deeply nested equal items).
 pub fn deep_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Array(x), Value::Array(y)) => {

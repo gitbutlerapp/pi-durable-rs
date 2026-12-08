@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/harness/registry.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Extensions are held as `Arc<Extension<T>>`, so a snapshot shares them with the installer as JavaScript shares
-//!   objects. `uninstall` matches by name, as upstream does.
-//! - A thrown `new Error(message)` is an [`AbortReason`] holding a [`PlainError`], a `TypeError` one holding a Chord
-//!   [`TypeError`].
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 

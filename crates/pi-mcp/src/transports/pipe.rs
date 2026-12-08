@@ -1,6 +1,3 @@
-//! Port of packages/mcp/src/transports/pipe.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `McpPipe` is a trait. `exited` is a method that returns a new future each call; every one settles the same
 //!   way, as awaiting one promise twice does. A rejection is `Err`.
 //! - `McpPipeHandlers` is a struct whose `on_stdout` and `on_stderr` feed the transport's line reader.

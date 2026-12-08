@@ -1,14 +1,7 @@
-//! Port of packages/durable/src/storage/sqlite/commit.ts at upstream 0b251093e.
-//!
 //! One `SqliteStorage.commit()` call in a few statements whatever its number of batches: the check state of all its
 //! batches read up front (`CommitState`), each batch checked in memory against what the batches before it left, and the
-//! accepted batches written per table (`PendingWrites`, through `statements.ts`). Over a remote SQLite every statement
+//! accepted batches written per table (`PendingWrites`, through `statements`). Over a remote SQLite every statement
 //! is a round trip while the write lock is held; a group of commits must not cost one round trip per write.
-//!
-//! Deviations from upstream:
-//! - Plain `new Error(message)` throws are [`SqliteStorageError`], whose `cause` is upstream's `{ cause }`.
-//! - Maps keyed by ID are `IndexMap`s, which keep insertion order as JavaScript's `Map` does.
-//! - `DocumentAction.copy` is the `DocumentCopySource`; a resolved copy's content is set on the action, as upstream does.
 
 use std::fmt;
 
@@ -29,7 +22,7 @@ use crate::types::{
     StorageWrite,
 };
 
-/// What upstream throws as `new Error(message)`, with its `cause` when it has one.
+/// A storage failure, with its `cause` when it has one.
 #[derive(Clone)]
 pub struct SqliteStorageError {
     pub message: String,

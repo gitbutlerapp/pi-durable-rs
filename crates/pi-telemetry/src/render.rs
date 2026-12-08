@@ -1,5 +1,3 @@
-//! Port of packages/telemetry/src/render.ts at upstream 0b251093e.
-
 use std::collections::HashMap;
 
 use indexmap::IndexMap;

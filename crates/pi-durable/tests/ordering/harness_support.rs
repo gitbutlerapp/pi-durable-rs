@@ -1,6 +1,7 @@
 //! Helpers of the ordering tests that drive a Harness: a Harness over [`TestStorage`] with three tasks, `gated`, which
 //! completes once the test opens its gate, `looping`, which commits to its conversation's note until a commit is
-//! rejected, and `waiter`, which waits for the task its input names and then completes; and a Harness over [`TestStorage`] whose conversations answer with the faux provider.
+//! rejected, and `waiter`, which waits for the task its input names and then completes; and a Harness over
+//! [`TestStorage`] whose conversations answer with the faux provider.
 
 use std::collections::HashMap;
 use std::sync::Arc;

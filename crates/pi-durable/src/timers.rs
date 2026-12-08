@@ -1,19 +1,3 @@
-//! Port of packages/durable/src/timers.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `setTimeout` is a task on the current tokio runtime that sleeps, then calls the callback; disarming aborts the
-//!   task; off a core, on a thread with no runtime, the timer sleeps on a thread of its own, which disarming wakes, so
-//!   the thread ends and drops the callback at once, as `clearTimeout` releases it. A tokio timer never keeps a process
-//!   alive, so every timer is what an unreferenced Node timer is, and the native timer declines no background timer:
-//!   Rust never runs in Cloudflare Workers.
-//! - A host `setTimer` that throws returns `Err` with the thrown value.
-//! - `setTimeout`'s delay rules (1 ms for NaN or a delay below 1, whole fractional delays) are `set_timeout`.
-//! - A timer armed on a core thread (`session::core_thread`) calls back on it: the native timer sleeps on the core's own
-//!   runtime, as `setTimeout` fires on the event loop that always runs, never on the runtime the Session was opened on,
-//!   which its caller may keep idle; a host timer that fires on another thread calls back on the core too
-//!   (`CoreHandle::enter`). A timer disarmed after it fired but before its callback ran does not call back, as a
-//!   cleared JavaScript timer does not.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -137,7 +121,7 @@ pub fn native_set_timer() -> SetTimer {
     Arc::new(|callback, delay_ms, options| Ok(Some(native_timer(callback, delay_ms, options))))
 }
 
-/// Rust only, for tests: a host `SetTimer` whose timers sleep on `runtime` and call back on the core that armed them.
+/// For tests: a host `SetTimer` whose timers sleep on `runtime` and call back on the core that armed them.
 /// The native timers of a Session sleep on its core's runtime, whose clock a test cannot pause; a test that pauses its
 /// own runtime's clock passes this, so the Session's timers follow that clock.
 #[cfg(any(test, feature = "test-hooks"))]
@@ -152,7 +136,7 @@ pub fn timer_on(runtime: tokio::runtime::Handle) -> SetTimer {
     })
 }
 
-/// The error reported when the host declines a foreground timer, upstream's plain `Error`.
+/// The error reported when the host declines a foreground timer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("HarnessOptions.setTimer declined a timer that paces work; using setTimeout")]
 pub struct DeclinedTimer;

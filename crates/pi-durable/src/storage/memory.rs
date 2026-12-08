@@ -1,27 +1,3 @@
-//! Port of packages/durable/src/storage/memory.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `clone` and `freeze` are Rust ownership: reads return owned copies, and a prepared commit's writes sit behind an
-//!   `Arc<[StorageWrite]>` that nothing can change. Document values are Chord's persistent [`Json`], whose clones share
-//!   their immutable containers.
-//! - The state, the next ID, the next seq and the closed flag sit behind one mutex, so `MemoryStorage` is `Sync`.
-//!   JavaScript runs `prepareCommit()` and `apply()` back to back with nothing in between, so no commit can change
-//!   the state between one batch's check and its write. Rust takes a second mutex, `commit_lock`, for the whole of
-//!   `commit()` and `close()`, so concurrent commits on a multi-threaded runtime run one after the other. A prepared
-//!   commit whose `apply` runs after another commit applied fails with [`MemoryStorageError`] instead of writing a
-//!   duplicate seq; upstream applies it unchecked.
-//! - Plain `new Error(message)` throws are [`MemoryStorageError`], whose `cause` is upstream's `{ cause }`.
-//! - Index keys are typed: `scopeKey` is the [`DocumentScope`] and `addressKey` the [`DocumentAddress`], where upstream
-//!   joins the same parts with `JSON.stringify`.
-//! - ID bounds are `i64` with `i64::MIN` and `i64::MAX` for upstream's infinities, because a cursor may hold any safe
-//!   integer.
-//! - `documentDeltaBatches` checks every revision after the base before Chord replays them, instead of throwing in the
-//!   middle of the replay. Both throw the same error for the same stored revisions unless the ops themselves fail too.
-//! - `PreparedMemoryCommit.apply` is a boxed closure that returns a `Result`, so a caller can replace it, as upstream's
-//!   tests do through a subclass. Overriding `prepareCommit` in a subclass is [`MemoryStorage::with_prepare_override`].
-//! - `page()` of an empty first page with more items (a `limit` of 0) fails with the `TypeError` JavaScript throws
-//!   for `items.at(-1)!.id`.
-
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -48,7 +24,7 @@ use crate::types::{
 /// `Number.MAX_SAFE_INTEGER`.
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
-/// What upstream throws as `new Error(message)`, with its `cause` when it has one.
+/// A storage failure, with its `cause` when it has one.
 #[derive(Clone)]
 pub struct MemoryStorageError {
     pub message: String,
@@ -395,7 +371,7 @@ struct Inner {
 pub struct MemoryStorage {
     inner: Mutex<Inner>,
     /// Held for the whole of `commit()` and `close()`, so each batch's `prepare_commit` and `apply` see no other
-    /// commit in between, as in single-threaded JavaScript.
+    /// commit in between.
     commit_lock: Mutex<()>,
     prepare_override: Option<PrepareOverride>,
 }
@@ -445,8 +421,7 @@ impl MemoryStorage {
         }
     }
 
-    /// A storage whose `prepare_commit` passes what it prepared through `prepare_override`, as a subclass overriding
-    /// `prepareCommit()` and calling `super.prepareCommit()` does upstream.
+    /// A storage whose `prepare_commit` passes what it prepared through `prepare_override`.
     pub fn with_prepare_override(prepare_override: PrepareOverride) -> Self {
         Self {
             prepare_override: Some(prepare_override),

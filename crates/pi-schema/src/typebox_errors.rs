@@ -1,21 +1,20 @@
-//! TypeBox 1.3.27's validation errors with their en_US messages: `Errors(schema, value)` of typebox/value (the
-//! engine in typebox/build/schema/engine, the messages of typebox/build/system/locale/en_US.mjs).
+//! TypeBox 1.3.27's validation errors with their en_US messages: `Errors(schema, value)` of typebox/value.
 //!
-//! Upstream code that validates with TypeBox (`Compile(schema).Errors(value)`) prints these errors, so a port that
+//! TypeScript code that validates with TypeBox (`Compile(schema).Errors(value)`) prints these errors, so Rust code that
 //! prints them needs TypeBox's error list, not the one pi-schema's `errors()` gives: TypeBox reports one `required`
 //! error per object naming every missing property, walks every keyword of a failing schema instead of stopping at the
 //! first, adds the errors of every failing `anyOf` branch before the `anyOf` error, and stops at 8 errors
 //! (`Settings.maxErrors`).
 //!
-//! Each keyword follows its engine file: `error_schema` is `ErrorSchema` of schema.mjs with the keywords in the same
-//! order, and `check_schema` answers what `CheckSchema` answers. Values are JSON, so:
+//! Each keyword follows TypeBox's engine: `error_schema` is `ErrorSchema` with the keywords in the same order, and
+//! `check_schema` answers what `CheckSchema` answers. Values are JSON, so:
 //! - `HasPropertyKey(value, key)` (`key in value`) is an own key of the object. JavaScript also finds keys of
 //!   `Object.prototype` (`toString`, `valueOf`) on any object; a schema that names one of those as a property is not
 //!   supported.
 //! - The bigint, `undefined` and exact optional branches never apply.
 //! - Object keys are enumerated in JavaScript's order (array indices first, ascending), as `Object.entries` gives them.
 //!
-//! Not ported: `$ref`, `$recursiveRef` and `$dynamicRef` (they need TypeBox's schema stack), `format` (it needs
+//! Left out: `$ref`, `$recursiveRef` and `$dynamicRef` (they need TypeBox's schema stack), `format` (it needs
 //! TypeBox's format registry), `unevaluatedItems` and `unevaluatedProperties` (they need the evaluated keys the
 //! check context collects) and `~refine`. These keywords pass here. No caller's schema uses them yet.
 //!
@@ -68,7 +67,7 @@ pub fn check(schema: &Value, value: &Value) -> bool {
     check_schema(schema, value)
 }
 
-/// `en_US(error)` of system/locale/en_US.mjs.
+/// `en_US(error)`.
 pub fn en_us(keyword: &str, params: &Map<String, Value>) -> String {
     let param = |name: &str| params.get(name).cloned().unwrap_or(Value::Null);
     let text = |name: &str| js_text(&param(name));
@@ -136,7 +135,7 @@ struct RawError {
     params: Map<String, Value>,
 }
 
-/// `ErrorContext` of _context.mjs: the errors found so far, up to [`MAX_ERRORS`].
+/// `ErrorContext`: the errors found so far, up to [`MAX_ERRORS`].
 #[derive(Default)]
 struct ErrorContext {
     errors: Vec<RawError>,
@@ -242,7 +241,7 @@ fn items_keyword(schema: &Map<String, Value>) -> Option<&Value> {
     })
 }
 
-// Value guards (guard/guard.mjs).
+// Value guards.
 
 fn is_object_not_array(value: &Value) -> bool {
     value.is_object()
@@ -314,7 +313,7 @@ fn consume_modifiers(units: &[u16], mut index: usize) -> usize {
     index
 }
 
-/// `NextGraphemeClusterIndex` of guard/string.mjs.
+/// `NextGraphemeClusterIndex`.
 fn next_grapheme_cluster_index(units: &[u16], cluster_start: usize) -> usize {
     let start = code_point_at(units, cluster_start);
     let mut cluster_end = consume_modifiers(units, cluster_start + code_point_length(start));
@@ -416,7 +415,7 @@ fn regexp_test(pattern: &str, text: &str) -> bool {
     shared_regex(pattern).is_ok_and(|regex| regex.test(text))
 }
 
-/// `GetPropertiesPattern` of additionalProperties.mjs.
+/// `GetPropertiesPattern`.
 fn properties_pattern(schema: &Map<String, Value>) -> String {
     let mut patterns: Vec<String> = Vec::new();
     if let Some(pattern_properties) = schema_map_keyword(schema, "patternProperties") {
@@ -447,7 +446,7 @@ fn properties_pattern(schema: &Map<String, Value>) -> String {
     }
 }
 
-/// `ErrorSchema` of schema.mjs. Every keyword runs, so all of a schema's failures are reported.
+/// `ErrorSchema`. Every keyword runs, so all of a schema's failures are reported.
 fn error_schema(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -612,7 +611,7 @@ fn error_schema(
                 error_items(context, schema_path, instance_path, s, items_schema, items);
         }
         if let Some(max_contains) = number_keyword(s, "maxContains") {
-            // maxContains.mjs's `IsValid` asks only for `contains`, whatever `minContains` is.
+            // TypeBox's `maxContains` `IsValid` asks only for `contains`, whatever `minContains` is.
             let is_max = match contains {
                 Some(contains) => {
                     items
@@ -645,7 +644,7 @@ fn error_schema(
                 );
         }
         if let Some(min) = min_contains {
-            // minContains.mjs's `IsValid` asks only for `contains`, whatever `minContains` is.
+            // TypeBox's `minContains` `IsValid` asks only for `contains`, whatever `minContains` is.
             let is_min = match contains {
                 Some(contains) => {
                     items
@@ -899,7 +898,7 @@ fn limit_value(schema: &Map<String, Value>, name: &str) -> Value {
     schema.get(name).cloned().unwrap_or(Value::Null)
 }
 
-/// `ErrorType` of type.mjs.
+/// `ErrorType`.
 fn error_type(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -936,7 +935,7 @@ fn error_type(
         )
 }
 
-/// `ErrorRequired` of required.mjs: one error naming every missing property.
+/// `ErrorRequired`: one error naming every missing property.
 fn error_required(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -958,7 +957,7 @@ fn error_required(
         )
 }
 
-/// `ErrorAdditionalProperties` of additionalProperties.mjs.
+/// `ErrorAdditionalProperties`.
 fn error_additional_properties(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -993,7 +992,7 @@ fn error_additional_properties(
         )
 }
 
-/// `ErrorDependencies` of dependencies.mjs.
+/// `ErrorDependencies`.
 fn error_dependencies(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1031,7 +1030,7 @@ fn error_dependencies(
     is_length || is_every
 }
 
-/// `ErrorDependentRequired` of dependentRequired.mjs.
+/// `ErrorDependentRequired`.
 fn error_dependent_required(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1059,7 +1058,7 @@ fn error_dependent_required(
     is_length || is_every
 }
 
-/// `ErrorPatternProperties` of patternProperties.mjs.
+/// `ErrorPatternProperties`.
 fn error_pattern_properties(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1085,7 +1084,7 @@ fn error_pattern_properties(
     result
 }
 
-/// `ErrorProperties` of properties.mjs.
+/// `ErrorProperties`.
 fn error_properties(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1111,7 +1110,7 @@ fn error_properties(
     result
 }
 
-/// `ErrorPropertyNames` of propertyNames.mjs.
+/// `ErrorPropertyNames`.
 fn error_property_names(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1142,7 +1141,7 @@ fn error_property_names(
         )
 }
 
-/// `ErrorItems` of items.mjs.
+/// `ErrorItems`.
 fn error_items(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1183,7 +1182,7 @@ fn error_items(
     result
 }
 
-/// `ErrorUniqueItems` of uniqueItems.mjs. TypeBox compares items by hash; this compares them as `IsDeepEqual` does.
+/// `ErrorUniqueItems`. TypeBox compares items by hash; this compares them as `IsDeepEqual` does.
 fn error_unique_items(
     context: &mut ErrorContext,
     schema_path: &str,
@@ -1211,9 +1210,9 @@ fn error_unique_items(
         )
 }
 
-/// `Hashing.Hash` of system/hashing/hash.mjs for a JSON value: FNV-1a 64 over a type marker per value, a number's
-/// little-endian f64 bytes, a string's UTF-8 bytes, an array's items, and an object's keys (sorted by UTF-16 code
-/// units, without `constructor`) each followed by its value.
+/// `Hashing.Hash` for a JSON value: FNV-1a 64 over a type marker per value, a number's little-endian f64 bytes, a
+/// string's UTF-8 bytes, an array's items, and an object's keys (sorted by UTF-16 code units, without `constructor`)
+/// each followed by its value.
 fn hash(value: &Value) -> u64 {
     const ARRAY: u8 = 0;
     const BOOLEAN: u8 = 2;
@@ -1265,7 +1264,7 @@ fn hash(value: &Value) -> u64 {
     state
 }
 
-/// `ErrorIf` of if.mjs.
+/// `ErrorIf`.
 fn error_if(
     context: &mut ErrorContext,
     schema_path: &str,

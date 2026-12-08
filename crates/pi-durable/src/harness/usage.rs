@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/harness/usage.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `addUsage(total: Draft<Usage> | Usage, ...)` is two functions: [`add_usage`] on a draft and [`add_usage_value`]
-//!   on a plain value.
-//! - The `Object.hasOwn` and `Object.defineProperty` guards against prototype keys (`toString`, `__proto__`) have no
-//!   Rust meaning: maps hold only their own keys.
-
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};
 

@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/regex.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: `new RegExp(value, "u")` is `regress` with the `u` flag, the ECMAScript engine of `crate::shared`.
+//! `new RegExp(value, "u")` is `regress` with the `u` flag, the ECMAScript engine of `crate::shared`.
 //! `regress` accepts a quantifier after `\b` or `\B`, which JavaScript rejects with the `u` flag;
 //! `has_quantified_word_boundary` rejects it first.
 

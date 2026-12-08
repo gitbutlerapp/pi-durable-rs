@@ -1,18 +1,16 @@
-//! Port of packages/schema/src/shared.ts at upstream 0b251093e.
-//!
 //! Regular expressions shared across all compiled schemas while one still uses them: tool schemas repeat a few
 //! patterns many times, and a compiled regex is large. The cache holds its values weakly and drops an entry once its
 //! regex is dropped, so it keeps nothing alive.
 //!
-//! Deviations: the regex engine is `regress`, which implements ECMAScript regular expressions. Upstream's `WeakRef`
-//! and `FinalizationRegistry` become `Weak` and the `Drop` of `SharedRegex`. An invalid pattern is an error
-//! (`InvalidRegex`) where upstream's `RegExp` constructor throws a SyntaxError. Its message is V8's: `v8_reason` maps
-//! regress's reason to the text V8 gives for the same pattern, for the errors both engines report; a reason with no
-//! V8 counterpart (regress's own nesting and size limits) keeps regress's text.
+//! The regex engine is `regress`, which implements ECMAScript regular expressions. JavaScript's `WeakRef` and
+//! `FinalizationRegistry` become `Weak` and the `Drop` of `SharedRegex`. An invalid pattern is an error
+//! (`InvalidRegex`) where JavaScript's `RegExp` constructor throws a SyntaxError. Its message is V8's: `v8_reason` maps
+//! regress's reason to the text V8 gives for the same pattern, for the errors both engines report; a reason with no V8
+//! counterpart (regress's own nesting and size limits) keeps regress's text.
 //!
-//! Rust-only: `js_keys` and `js_entries` enumerate a JSON object in JavaScript's own-key order. Every walk over a schema
-//! or value object where upstream calls `Object.keys`, `Object.entries` or for...in uses them, since the order shows:
-//! in the order of errors, the first discriminating key of a union, the order coercion applies patterns in, the first
+//! `js_keys` and `js_entries` enumerate a JSON object in JavaScript's own-key order. Every walk over a schema or value
+//! object where JavaScript would call `Object.keys`, `Object.entries` or for...in uses them, since the order shows: in
+//! the order of errors, the first discriminating key of a union, the order coercion applies patterns in, the first
 //! compile error, and which of two subschemas with one `$id` the resolver keeps.
 
 use std::collections::HashMap;

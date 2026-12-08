@@ -1,5 +1,3 @@
-//! Port of packages/mcp/src/config.ts at upstream 0b251093e.
-//!
 //! The `mcpServers` configuration shape that MCP clients share, so configurations can be copied between
 //! them: stdio servers (`command`, `args`, `env`, `cwd`), Streamable HTTP servers (`url`, `headers`,
 //! `oauth`), and `enabled`, `description`, `timeout` and `protocol` for both.
@@ -19,9 +17,8 @@
 //! The shape itself lives in `config_schema.rs`: a JSON Schema the configuration types derive from,
 //! whose parts applications compose into published schemas for their config files.
 //!
-//! Deviations:
 //! - A valid entry's config is the typed struct read from the entry; the fields it does not name are in its
-//!   `extra` map (upstream's `& Record<string, unknown>`), so the entry is kept as given except for key order.
+//!   `extra` map, so the entry is kept as given except for key order.
 //! - `URL.canParse` and `new URL(...)` are the `url` crate's WHATWG parser.
 
 use std::sync::Arc;

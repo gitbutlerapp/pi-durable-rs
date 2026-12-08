@@ -1,18 +1,11 @@
-//! Port of packages/coding-agent/src/core/skills.ts at upstream 867444aa6.
-//!
-//! Not ported: `copyString`: upstream copies a skill's name and description so that V8 does not keep the whole
-//! SKILL.md alive behind a sliced string (#12649). A Rust `String` owns its bytes, and `loadSkillFromFile` already
-//! builds the name and description as owned copies of the parsed frontmatter.
-//!
-//! Deviations from upstream:
 //! - The `ignore` package is the `ignore` crate's gitignore matcher, case insensitive as `ignore()` is by default.
 //!   [`IgnoreMatcher`] keeps the patterns added so far and rebuilds the matcher on each `add`; patterns the crate
 //!   rejects are left out where `ignore` would keep them.
 //! - `readdirSync` lists entries sorted by name, as libuv's scandir returns them.
-//! - Errors that upstream turns into diagnostics carry Node's message (`ENOENT: no such file or directory, stat
+//! - Errors that become diagnostics carry Node's message (`ENOENT: no such file or directory, stat
 //!   '<path>'`), made by [`ErrnoException`].
 //! - `path.basename` and `path.dirname` are small helpers here for the normalized paths this file passes; the
-//!   `node:path` port in utils/paths.rs has neither.
+//!   `node:path` code in utils/paths.rs has neither.
 //! - `loadSkills` returns the error `resolvePath` and `getAgentDir` throw for a file URL Node rejects.
 
 use std::collections::HashSet;
@@ -590,7 +583,7 @@ pub enum FileReadTool {
 /// (they can only be invoked explicitly via /skill:name commands).
 ///
 /// `file_read_tool` names the tool that loads skill files; `Indirect` names none, for a reader that
-/// is reachable only through another tool. Upstream's default is `Read`.
+/// is reachable only through another tool. The TypeScript pi's default is `Read`.
 pub fn format_skills_for_prompt(skills: &[Skill], file_read_tool: FileReadTool) -> String {
     let visible_skills: Vec<&Skill> = skills
         .iter()
@@ -650,7 +643,7 @@ fn escape_xml(str: &str) -> String {
 pub struct LoadSkillsOptions {
     /// Working directory for project-local skills.
     pub cwd: String,
-    /// Agent config directory for global skills. `None` uses `getAgentDir()`, as upstream does for a missing value.
+    /// Agent config directory for global skills. `None` uses `getAgentDir()`.
     pub agent_dir: Option<String>,
     /// Explicit skill paths (files or directories)
     pub skill_paths: Vec<String>,
@@ -829,8 +822,8 @@ mod tests {
         fs::write(path, content).unwrap();
     }
 
-    /// The same tree upstream's `loadSkillsFromDir` loads as `a/SKILL.md`, `b/deep/SKILL.md`, `c/link/SKILL.md` and
-    /// `root.md` (checked against the TypeScript at the pin).
+    /// The same tree the TypeScript pi's `loadSkillsFromDir` loads as `a/SKILL.md`, `b/deep/SKILL.md`,
+    /// `c/link/SKILL.md` and `root.md`.
     #[test]
     fn follows_ignore_files_symlinks_and_skill_roots() {
         let temp = tempfile::tempdir().unwrap();

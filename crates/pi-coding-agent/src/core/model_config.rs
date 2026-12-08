@@ -1,18 +1,13 @@
-//! Port of packages/coding-agent/src/core/model-config.ts at upstream 0b251093e.
-//!
 //! Immutable, credential-blind models.json snapshot.
 //!
-//! Deviations:
 //! - The TypeBox schemas are their JSON (`Type.Object` is `{ type: "object", properties, required }`, `Type.Record`
-//!   with string keys is `patternProperties` `"^.*$"`), checked with pi-schema's port of TypeBox's checker and errors
+//!   with string keys is `patternProperties` `"^.*$"`), checked with pi-schema's TypeBox checker and errors
 //!   (`pi_schema::typebox_errors`) instead of `typebox/compile`, so the errors and their messages are TypeBox's. The
 //!   static types (`Static<typeof ...>`) are serde structs.
-//! - `stripJsonComments` comes from packages/coding-agent/src/utils/json.ts, which sync/paths.toml leaves out of the
-//!   port; [`strip_json_comments`] below is that function. sync/paths.toml maps that function to this file, so the
-//!   sync follows upstream's changes to it.
+//! - [`strip_json_comments`] below is `stripJsonComments`.
 //! - `deepFreeze(structuredClone(provider))` is an `Arc` of an owned value: nothing can change it.
-//! - A path `normalizePath` cannot convert (a malformed `file:` URL) makes upstream's `load` reject; here it is a
-//!   load error (`Failed to load models.json: ...`).
+//! - A path `normalizePath` cannot convert (a malformed `file:` URL) is a load error (`Failed to load models.json:
+//!   ...`).
 
 use std::sync::{Arc, LazyLock};
 
@@ -35,8 +30,7 @@ use crate::core::pi_ai_schemas::{
 use crate::utils::paths::{PathInputOptions, normalize_path};
 use crate::utils::text::strip_bom;
 
-/// `stripJsonComments` of utils/json.ts: strip `//` line comments and trailing commas from JSON, leaving string
-/// literals untouched.
+/// `stripJsonComments`: strip `//` line comments and trailing commas from JSON, leaving string literals untouched.
 pub fn strip_json_comments(input: &str) -> String {
     static COMMENTS: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#""(?:\\[^\n\r\u{2028}\u{2029}]|[^"\\])*"|//[^\n]*"#).expect("valid regex")

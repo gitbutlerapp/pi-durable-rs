@@ -1,15 +1,11 @@
-//! Port of packages/chord/src/delta/pending.ts at upstream 0b251093e.
+//! `Watch` folds its pending frames here.
 //!
-//! early: needed by chord-watch (`Watch` folds its pending frames here). Task chord-delta-pending owns this file and
-//! ports its tests; this port covers the whole upstream file.
-//!
-//! Deviations from upstream:
 //! - A batch is an `Arc<[Op]>`, the batch kept by reference in the `batch` state and handed back by `take()` as the
 //!   same allocation. Ops are owned values, so "received op arrays and tuples are never mutated" holds by type: a fold
 //!   clones the ops it keeps.
 //! - The leaf index is keyed by the path itself instead of its `JSON.stringify` text. Both are injective; a path with
-//!   the index `1` and one with the key `"1"` are different keys here and may share one upstream, which the doc comment
-//!   of `pathKey` says does not matter.
+//!   the index `1` and one with the key `"1"` are different keys here and share one key in TypeScript chord, which the
+//!   doc comment of `pathKey` says does not matter.
 //! - `take()` on an empty queue returns an empty batch of its own instead of the shared `NO_OPS` object.
 //! - An append that merges into a pending append extends that op's text in place instead of making a new tuple. The
 //!   pending op is the queue's own clone, never a received one, and a JavaScript string concatenation is a rope that

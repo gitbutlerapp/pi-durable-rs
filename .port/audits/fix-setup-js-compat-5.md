@@ -1,7 +1,0 @@
-# Audit of fix-setup-js-compat-5 at 2fb00edf3
-
-AUDIT: findings
-FINDINGS:
-- [bug] crates/pi-mcp/src/protocol/content.rs:229: upstream's blockToLlmContent returns `{type:"text", text}` for a text block whatever extra members it holds, and JSON.parse reads any depth; Rust reads each block with pi_js::from_value, which since this commit refuses input nested more than MAX_READ_DEPTH (130,944) levels (crates/pi-js/src/depth.rs:94), and the fallback turns such a text, image or resource block into ContentBlock::Unsupported, so the model gets "[unsupported MCP content text]" instead of the text. Upstream throws nowhere on this path, so the cap goes beyond the task's "refuse where upstream throws".
-- [error-text] crates/pi-ai/src/auth/oauth/meta.rs:111: upstream readJson keeps any `typeof json === "object"` body, arrays included, so an invalid device authorization response that is an array gives "Invalid Meta device authorization response: [...]"; Rust's read_json keeps only objects and gives "Invalid Meta device authorization response: null".
-- [error-text] crates/pi-ai/src/auth/oauth/meta.rs:149: upstream's `JSON.stringify(json)` in the "Invalid Meta device authorization response" error throws `RangeError: Maximum call stack size exceeded` for a body nested past the stack; Rust's json_text copies the body and writes its full text into the auth error at any depth, instead of failing with StackOverflow (pi_js::try_stringify) past MAX_DEPTH as the other paths in this commit do.

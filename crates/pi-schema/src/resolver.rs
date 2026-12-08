@@ -1,13 +1,11 @@
-//! Port of packages/schema/src/resolver.ts at upstream 0b251093e.
-//!
 //! Reference resolution of one compile: schema resources, anchors and JSON Pointers over the root schema and the
 //! registered documents. A Resolver lives only while a schema compiles (or while its errors are explained).
 //!
-//! Deviations: upstream keys its maps by schema object identity; Rust keys them by the address of the borrowed
-//! `Value`, which stays put while the Resolver borrows the schema. `new URL(ref, base)` is the `url` crate, which
-//! implements the same WHATWG URL Standard. A JSON Pointer that steps into an array's `length` (`Object.hasOwn`
-//! holds for it) yields a number with no place in the schema; `length_value` keeps one `Value` per distinct length
-//! for the life of the process, so the target can be borrowed like every other.
+//! The maps are keyed by schema object identity: by the address of the borrowed `Value`, which stays put while the
+//! Resolver borrows the schema. `new URL(ref, base)` is the `url` crate, which implements the same WHATWG URL Standard.
+//! A JSON Pointer that steps into an array's `length` (`Object.hasOwn` holds for it) yields a number with no place in
+//! the schema; `length_value` keeps one `Value` per distinct length for the life of the process, so the target can be
+//! borrowed like every other.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};

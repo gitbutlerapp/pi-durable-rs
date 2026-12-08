@@ -1,12 +1,10 @@
-//! Port of packages/schema/src/annotations.ts at upstream 0b251093e.
-//!
 //! Annotation tracking for `unevaluatedProperties` and `unevaluatedItems`: annotating checks record which
 //! properties and items a schema evaluated. Only schemas that use those keywords compile into these closures.
 //!
-//! Deviations: a recursive reference goes through a `Weak` slot (`indirect_annotating`), where upstream's closure
-//! holds the slot strongly and relies on the garbage collector for the cycle. Upstream's dynamic scope is one array
-//! per compile, which is per call since JavaScript runs one check at a time; checks here are `Send + Sync`, so the
-//! scope (`DynamicScope`) is kept per thread, and two threads checking with one validator each see their own call's.
+//! A recursive reference goes through a `Weak` slot (`indirect_annotating`), where a JavaScript closure holds the slot
+//! strongly and relies on the garbage collector for the cycle. In JavaScript the dynamic scope is one array per
+//! compile, which is per call since JavaScript runs one check at a time; checks here are `Send + Sync`, so the scope
+//! (`DynamicScope`) is kept per thread, and two threads checking with one validator each see their own call's.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

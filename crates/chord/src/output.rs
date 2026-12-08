@@ -1,21 +1,18 @@
-//! Port of packages/chord/src/output.ts at upstream 0b251093e.
-//!
 //! Bounded output streams and adaptive progress commits: `OutputBuffer` keeps a head or tail window of a stream at a
 //! cost proportional to each chunk, and `Progress` paces commits of a changing value by their size.
 //!
-//! Deviations from upstream:
 //! - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
-//! - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, a port of Node's UTF-8 decoder.
+//! - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, which decodes UTF-8 as Node does.
 //! - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
 //! - `Progress` runs its write as a task: through the spawner it was given ([`Progress::with_spawn`]), such as a
-//!   Session's core, as a promise's reaction runs on the event loop, else on the tokio runtime of the thread that marks.
-//!   A mark without either, on a thread with no runtime, starts no write: the change stays dirty and the next mark on
-//!   a runtime, or the final commit, takes it. `SYSTEM_CLOCK`'s timer sleeps on the current runtime, or on a thread
-//!   of its own without one, which a disarm wakes, so a cleared timer ends its thread and drops its callback at once,
-//!   as `clearTimeout` releases it. Its waiters are oneshot channels. A waiter or a write whose sender is dropped
-//!   unsettled (the spawner dropped the write as its event loop stopped, or the Progress was dropped with waiters
-//!   that no commit took) stays pending, as a promise nothing resolves; it never reports success for a commit that
-//!   did not run. `onError` returns a `Result`: its `Err` is upstream's throw, which rejects the commit's promise and
+//!   Session's core, as a promise's reaction runs on the event loop, else on the tokio runtime of the thread that
+//!   marks. A mark without either, on a thread with no runtime, starts no write: the change stays dirty and the next
+//!   mark on a runtime, or the final commit, takes it. `SYSTEM_CLOCK`'s timer sleeps on the current runtime, or on a
+//!   thread of its own without one, which a disarm wakes, so a cleared timer ends its thread and drops its callback at
+//!   once, as `clearTimeout` releases it. Its waiters are oneshot channels. A waiter or a write whose sender is dropped
+//!   unsettled (the spawner dropped the write as its event loop stopped, or the Progress was dropped with waiters that
+//!   no commit took) stays pending, as a promise nothing resolves; it never reports success for a commit that did not
+//!   run. `onError` returns a `Result`: its `Err` is TypeScript chord's throw, which rejects the commit's promise and
 //!   so the `stop()` that waits for it.
 
 use std::sync::Arc;
@@ -531,7 +528,7 @@ fn lines(newlines: usize, terminated: bool) -> usize {
     newlines + usize::from(!terminated)
 }
 
-/// UTF-8 byte length of `content`. Upstream counts a lone surrogate as U+FFFD, three bytes; a Rust string holds
+/// UTF-8 byte length of `content`. TypeScript chord counts a lone surrogate as U+FFFD, three bytes; a Rust string holds
 /// none, so this is the string's length in bytes.
 pub fn utf8_byte_length(content: &str) -> usize {
     content.len()
@@ -607,8 +604,8 @@ pub type ProgressWaiter = oneshot::Sender<Result<(), AbortReason>>;
 pub type ProgressWrite =
     Box<dyn Fn() -> BoxFuture<'static, Result<usize, AbortReason>> + Send + Sync>;
 
-/// What `Progress` reports a failed write to. An `Err` is upstream's throw from `onError`: it rejects the commit, so the
-/// `stop()` that waits for that commit fails with it.
+/// What `Progress` reports a failed write to. An `Err` is TypeScript chord's throw from `onError`: it rejects the
+/// commit, so the `stop()` that waits for that commit fails with it.
 pub type ProgressOnError = Box<dyn Fn(AbortReason) -> Result<(), AbortReason> + Send + Sync>;
 
 /// The commit in flight: `Err` when `onError` threw.
@@ -654,10 +651,9 @@ impl Progress {
         Self::create(write, on_error, min_interval_ms, clock, None)
     }
 
-    /// Rust only: a Progress whose writes `spawn` runs, such as on a Session's core, whatever thread marks. A spawner
-    /// that drops a write (its event loop stopped) leaves it in flight for good, as a promise on a stopped event loop
-    /// never settles: the waiters of that commit and a `stop()` that waits for it stay pending, and no later commit
-    /// starts.
+    /// A Progress whose writes `spawn` runs, such as on a Session's core, whatever thread marks. A spawner that drops a
+    /// write (its event loop stopped) leaves it in flight for good, as a promise on a stopped event loop never settles:
+    /// the waiters of that commit and a `stop()` that waits for it stay pending, and no later commit starts.
     pub fn with_spawn(
         write: ProgressWrite,
         on_error: ProgressOnError,
@@ -699,8 +695,8 @@ impl Progress {
         self.schedule();
     }
 
-    /// Schedule a commit; the future settles with the commit that includes this change. A waiter no commit settles
-    /// (its write was dropped unrun, or the Progress was dropped) stays pending, as upstream's unresolved promise.
+    /// Schedule a commit; the future settles with the commit that includes this change. A waiter no commit settles (its
+    /// write was dropped unrun, or the Progress was dropped) stays pending, as TypeScript chord's unresolved promise.
     pub fn mark_and_wait(self: &Arc<Self>) -> BoxFuture<'static, Result<(), AbortReason>> {
         let (sender, receiver) = oneshot::channel();
         self.state.lock().waiters.push(sender);
@@ -732,8 +728,8 @@ impl Progress {
         .boxed()
     }
 
-    // Upstream runs on one thread. Here a timer and the tool may mark at once, so the checks and the claim of the timer
-    // or of the write happen under one lock: at most one timer is armed and one write in flight.
+    // TypeScript chord runs on one thread. Here a timer and the tool may mark at once, so the checks and the claim of
+    // the timer or of the write happen under one lock: at most one timer is armed and one write in flight.
     fn schedule(self: &Arc<Self>) {
         let mut state = self.state.lock();
         if state.stopped || state.timer.is_some() || state.in_flight.is_some() {
@@ -749,8 +745,8 @@ impl Progress {
         // The timer holds the slot while the host arms it, so a reentrant mark arms no second one.
         state.timer = Some(ArmedTimer { id, disarm: None });
         drop(state);
-        // The pending timer keeps the Progress, as upstream's closure does, so a commit it paces is written even when
-        // every other handle is gone; `stop` disarms it.
+        // The pending timer keeps the Progress, as TypeScript chord's closure does, so a commit it paces is written
+        // even when every other handle is gone; `stop` disarms it.
         let progress = self.clone();
         let disarm = (self.clock.set_timer)(
             Box::new(move || {
@@ -888,7 +884,7 @@ mod tests {
         assert_eq!(writes.load(Ordering::SeqCst), 1);
         let weak = Arc::downgrade(&progress);
         drop(progress);
-        // Upstream's timer closes over the Progress, so the pending commit is still written.
+        // TypeScript chord's timer closes over the Progress, so the pending commit is still written.
         assert!(weak.upgrade().is_some());
         now.store(1000, Ordering::SeqCst);
         let callback = timers.lock().pop().unwrap();
@@ -928,8 +924,8 @@ mod tests {
         assert_eq!(writes.load(Ordering::SeqCst), 1);
     }
 
-    /// A Progress with a spawner writes where it spawns, whatever thread marks, as upstream's write runs on its event
-    /// loop.
+    /// A Progress with a spawner writes where it spawns, whatever thread marks, as TypeScript chord's write runs on its
+    /// event loop.
     #[test]
     fn a_progress_with_a_spawner_writes_where_it_spawns_whatever_thread_marks() {
         let runtime = tokio::runtime::Builder::new_multi_thread()

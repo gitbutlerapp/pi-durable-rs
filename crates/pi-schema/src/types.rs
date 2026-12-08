@@ -1,10 +1,8 @@
-//! Port of packages/schema/src/types.ts at upstream 0b251093e.
-//!
 //! Public types: the schema accepted by compile(), its options, and the errors a failed value produces.
 //!
-//! Deviations: values are `serde_json::Value`, so a check takes `&Value`; JavaScript-only values (`undefined`, a
+//! Values are `serde_json::Value`, so a check takes `&Value`; JavaScript-only values (`undefined`, a
 //! bigint, a Uint8Array) do not exist in Rust and no check sees one. `Check` is an `Arc` closure, so a shared check
-//! is compared with `Arc::ptr_eq` where upstream compares functions with `===`.
+//! is compared with `Arc::ptr_eq` where JavaScript compares functions with `===`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -81,11 +79,9 @@ pub type SchemaObject = serde_json::Map<String, Value>;
 /// A compiled boolean check.
 pub type Check = Arc<dyn Fn(&Value) -> bool + Send + Sync>;
 
-/// Why compile() failed: the `Error` upstream throws, with its message.
+/// Why compile() failed, with the message the TypeScript pi-schema throws.
 ///
-/// Rust-only: upstream throws `Error`s (and a regex `SyntaxError`) with these messages; the compiler's internal
-/// restart for `$dynamicRef` (upstream's thrown `RESTART` symbol) is the variant `Restart`, which never leaves
-/// compile().
+/// The compiler's internal restart for `$dynamicRef` is the variant `Restart`, which never leaves compile().
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CompileError {
     /// A malformed schema or a `$ref` that names nothing.
@@ -99,8 +95,8 @@ pub enum CompileError {
     Restart,
 }
 
-/// Rust-only: upstream's `RangeError: Maximum call stack size exceeded`, which check(), errors(), coerce() and parse()
-/// throw for a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`) or a value nested deeper than the call stack
-/// holds. Rust counts the depth instead of overflowing its stack (`checks::MAX_DEPTH`) and returns this.
-/// It is pi-js's shared error (`pi_js::depth`).
+/// `RangeError: Maximum call stack size exceeded`, which check(), errors(), coerce() and parse() throw in JavaScript
+/// for a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`) or a value nested deeper than the call stack holds.
+/// Rust counts the depth instead of overflowing its stack (`checks::MAX_DEPTH`) and returns this. It is pi-js's shared
+/// error (`pi_js::depth`).
 pub use pi_js::depth::StackOverflow;

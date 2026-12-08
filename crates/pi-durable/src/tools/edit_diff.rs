@@ -1,15 +1,4 @@
-//! Port of packages/durable/src/tools/edit-diff.ts at upstream 0b251093e.
-//!
 //! Shared diff computation utilities for the edit and similar tools.
-//!
-//! Deviations from upstream:
-//! - The `diff` package 8.0.4 is ported here, as far as this file uses it: `diff_lines` is its `diffLines` with
-//!   base.js's Myers search and tie-breaking, and `generate_unified_patch` formats the change objects as
-//!   `createTwoFilesPatch(..., { headerOptions: FILE_HEADERS_ONLY })` does.
-//! - Match offsets (`index`, `matchLength`, `matchIndex`) are UTF-8 byte offsets, not UTF-16 code units. They only
-//!   slice and compare positions within one string, which gives the same results in either unit.
-//! - The thrown `Error`s are [`EditDiffError`], with upstream's messages. `normalize("NFKC")` is `icu_normalizer`.
-//! - `generateDiffString` returns a [`DiffStringResult`]; default parameters are `Option`s.
 
 use std::borrow::Cow;
 
@@ -267,8 +256,8 @@ pub fn apply_replacements_preserving_unchanged_lines(
 pub struct FuzzyMatchResult<'a> {
     /// Whether a match was found
     pub found: bool,
-    /// The index where the match starts (in the content that should be used for replacement); `None` for upstream's
-    /// -1
+    /// The index where the match starts (in the content that should be used for replacement); `None` when there
+    /// is no match
     pub index: Option<usize>,
     /// Length of the matched text
     pub match_length: usize,
@@ -1067,7 +1056,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_upstream_errors() {
+    fn reports_typescript_errors() {
         let error = |content: &str, edits: &[Edit]| {
             apply_edits_to_normalized_content(content, edits, "f")
                 .unwrap_err()
@@ -1110,7 +1099,7 @@ mod tests {
         );
     }
 
-    // Expected texts from the `diff` package 8.0.4 at the upstream pin.
+    // Expected texts from the `diff` package 8.0.4.
     #[test]
     fn unified_patch_matches_the_diff_package() {
         let patch = generate_unified_patch(

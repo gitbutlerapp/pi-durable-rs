@@ -1,17 +1,12 @@
-//! Port of packages/ai/src/auth/oauth/openai-codex.ts at upstream 0b251093e.
-//!
 //! OpenAI Codex (ChatGPT OAuth) flow
 //!
-//! NOTE: This module uses Node.js crypto and http (via callback-server.ts) for the OAuth callback.
-//! It is only intended for CLI use, not browser environments.
-//!
-//! Deviations:
-//! - `fetch` is `crate::types::global_fetch()`. A request reads its whole body under the request's signal, so a
+//! - Requests go through `crate::types::global_fetch()`. A request reads its whole body under the request's signal, so a
 //!   response is its status, status text and body text. The status text is undici's `response.statusText`
 //!   (`response_status_text`): the server's own HTTP/1 reason phrase, or `""` for HTTP/2 and a response a custom
 //!   `fetch` builds.
-//! - `node:crypto`'s `randomBytes` is `rand`, so `createState` never throws.
-//! - `atob` is a forgiving base64 decode whose bytes become one character each, as `atob` returns a binary string.
+//! - `create_state` draws its random bytes from `rand` and never fails.
+//! - `atob` is a forgiving base64 decode whose bytes become one character each, as JavaScript's `atob` returns a
+//!   binary string.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -780,7 +775,7 @@ mod tests {
             .to_string()
     }
 
-    // Upstream, under Node 24 with undici: `statusText` is the server's reason phrase as sent, `""` when the
+    // Under Node 24 with undici, `statusText` is the server's reason phrase as sent, `""` when the
     // status line has none, and `""` for `new Response("", { status: 401 })`.
     #[tokio::test]
     async fn token_failure_without_a_body_shows_undici_s_status_text() {

@@ -1,6 +1,3 @@
-//! Port of packages/codemode/src/declarations.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - Functions that take `Pick<CodemodeTool, ...>` take a `CodemodeToolDeclaration`, the tool's fields without
 //!   `execute`. `CodemodeToolDeclaration::from(&tool)` makes one from a `CodemodeTool`.
 //! - Lengths (`maxChars`, the 80 character tag limit) are UTF-16 code units, and property names sort by UTF-16 code
@@ -55,7 +52,7 @@ fn is_identifier(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
 }
 
-/// The fields of a `CodemodeTool` that declarations render, upstream's `Pick<CodemodeTool, ...>`.
+/// The fields of a `CodemodeTool` that declarations render.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CodemodeToolDeclaration<'a> {
     pub name: &'a str,

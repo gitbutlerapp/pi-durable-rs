@@ -1,15 +1,5 @@
-//! Port of packages/durable/src/harness/task-graph.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `TaskGraphNode` declares `conversations` before `blocked`, the order `nodeOf()` writes them in, so a node
-//!   serializes with upstream's key order.
-//! - The mount's value is a [`TaskGraph`] struct. A publication derives its operations and applies the same edits to
-//!   a copy of the value (`applyImmutable`); a new task's key goes where JavaScript lists an integer-like key, in
-//!   ascending ID order.
-//! - `TaskGraphView` keeps its state behind an `Arc`, so the Session's listeners can reach it.
-//! - `GraphObserver` has `is_watch()`, for `closeEndOf()`'s `instanceof Watch`.
-//! - `observe`, `watch` and `attach` are plain functions that put the attachment on the Session line at the call, as
-//!   upstream's do before their first `await`, and return the rest as a future.
+//! `TaskGraphNode` declares `conversations` before `blocked`, so a node serializes in the key order the TypeScript
+//! pi-durable writes.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,7 +44,7 @@ pub enum TaskGraphOutcome {
     Faulted,
 }
 
-/// A live task's durable status without its checkpoint and outcome payloads (spec §9.4).
+/// A live task's durable status without its checkpoint and outcome payloads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum TaskGraphState {
@@ -103,7 +93,7 @@ pub struct TaskGraphNode {
     pub blocked: Option<BlockedReason>,
 }
 
-/// Every live task of the Session (spec §9.4).
+/// Every live task of the Session.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TaskGraph {
     /// Every live task, keyed by its decimal ID.
@@ -306,14 +296,14 @@ impl TaskGraphView {
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>> {
-        // The guard drops its detach once it detaches or ends; until then the detach keeps the Session and its owner,
-        // as upstream's report does. The report holds the Session weakly (`guard_report`), since work the observer's
+        // The guard drops its detach once it detaches or ends; until then the detach keeps the Session and its owner.
+        // The report holds the Session weakly (`guard_report`), since work the observer's
         // `advance` returns holds it on the Session's core.
         let session = self.inner.session.keep_alive();
         let attaching = attach(
             &self.inner,
             move |_value, release| {
-                // `(error) => this.#session.report(error)`: the guard's context is dropped, so a listener error
+                // The guard's context is dropped, so a listener error
                 // records no report event on a context.
                 let report = session.guard_report(false);
                 let guarded = Arc::new(guard_observer(
@@ -355,7 +345,7 @@ impl TaskGraphView {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>> {
-        // The watch drops the report once it ends; until then it keeps the Session and its owner, as upstream's does.
+        // The watch drops the report once it ends; until then it keeps the Session and its owner.
         let session = self.inner.session.keep_alive();
         let spawn = self.inner.session.core().watch_spawn();
         let attaching = attach(
@@ -441,7 +431,7 @@ fn same_observer(a: &Arc<dyn GraphObserver>, b: &Arc<dyn GraphObserver>) -> bool
 }
 
 /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Until it runs
-/// it keeps the graph, its Session and its owner, and the mount, as upstream's closure does: an attached observer
+/// it keeps the graph, its Session and its owner, and the mount: an attached observer
 /// someone references keeps what it observes. The cycle through the mount's observers ends when it runs.
 fn release(inner: &Arc<Inner>, mount: &SharedMount, slot: &ObserverSlot) -> Detach {
     let attached = Mutex::new(Some((
@@ -865,7 +855,7 @@ mod tests {
     }
 
     #[test]
-    fn nodes_have_upstreams_key_order() {
+    fn nodes_have_typescripts_key_order() {
         let sleeping = task(
             5,
             json!({
@@ -1038,8 +1028,8 @@ mod tests {
         })
         .await
         .unwrap();
-        // Upstream's guard report is `(error) => this.#session.report(error)`: the commit's frame context is dropped,
-        // so the Harness records no report event on it.
+        // The guard reports to the Session without the commit's frame context, so the Harness records no report event
+        // on it.
         assert_eq!(
             reports.reports.lock().clone(),
             vec![(
@@ -1050,9 +1040,8 @@ mod tests {
         );
     }
 
-    /// Rust only: a graph observer's `advance` may return work, as upstream's guard (`task-graph.ts:137`) takes a
-    /// returned promise. Until the work fails the observer gets every commit that changes the graph; its failure is
-    /// reported without a context, and the observer is detached and ended `listener_error`.
+    /// A graph observer's `advance` may return work. Until the work fails the observer gets every commit that changes
+    /// the graph; its failure is reported without a context, and the observer is detached and ended `listener_error`.
     #[tokio::test]
     async fn an_observer_whose_work_fails_is_reported_then_and_gets_commits_until_then() {
         use crate::harness::compaction::COMPACTION_TASK;
@@ -1173,7 +1162,7 @@ mod tests {
         let (weak_session, weak_inner) = (Arc::downgrade(&session), Arc::downgrade(&graph.inner));
         drop((session, graph));
         tokio::task::yield_now().await;
-        // Upstream's release closes over the graph, which holds the Session.
+        // The release holds the graph, which holds the Session.
         assert!(weak_session.upgrade().is_some());
         assert!(weak_inner.upgrade().is_some());
         watch.stop().await;

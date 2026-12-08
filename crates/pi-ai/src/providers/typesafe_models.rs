@@ -1,10 +1,5 @@
-//! Port of packages/ai/src/providers/typesafe.models.ts at upstream 0b251093e.
-//!
-//! This file is auto-generated upstream by catalog/generate.ts. It loads crates/pi-ai/data/typesafe.json, the catalog
-//! data upstream hydrates into packages/ai/src/providers/data/ (crates/pi-ai/data/SOURCE.md).
-//!
-//! Deviations:
-//! - The catalogs are maps from model id to model, built on first use; upstream builds them at import.
+//! The typesafe model catalog, loaded from crates/pi-ai/data/typesafe.json (see crates/pi-ai/data/SOURCE.md).
+//! The catalogs are maps from model id to model, built on first use.
 
 use std::sync::LazyLock;
 

@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/string-enum.ts at upstream 0b251093e.
-
 use pi_schema::builders::{Schema, unsafe_};
 use serde_json::{Map, Value};
 

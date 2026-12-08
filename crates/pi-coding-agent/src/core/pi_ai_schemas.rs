@@ -1,9 +1,6 @@
-//! Port of packages/coding-agent/src/core/pi-ai-schemas.ts at upstream 0b251093e.
-//!
 //! pi-ai's configuration schemas (built with pi-schema) as TypeBox schemas, for the coding agent's own TypeBox-built
 //! configuration schemas (models.json, settings.json): the same JSON, typed for TypeBox's `Static`.
 //!
-//! Deviations:
 //! - `Type.Unsafe<T>(schema)` only types a schema for TypeBox; the JSON is unchanged. Here each schema is its JSON
 //!   value, and the Rust types (`ProviderCompat`, `ModelCost`, ...) live with pi-ai's schemas.
 

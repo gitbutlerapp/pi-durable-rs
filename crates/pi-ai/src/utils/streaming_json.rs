@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/streaming-json.ts at upstream 0b251093e.
-//!
 //! Incremental, tolerant parsing of JSON text that arrives in pieces, such as streamed tool-call arguments.
 //!
 //! `StreamingJsonParser::append()` reads each piece once, so a stream costs time and memory linear in its length, and
@@ -34,23 +32,20 @@
 //! than the credit. So a document that keeps a very large container open (thousands of elements) shows a preview that
 //! lags a little behind the text, and no input makes the total work grow faster than the text.
 //!
-//! Deviations:
 //! - Snapshots are `SharedJson`, not `serde_json::Value`: a JSON tree whose containers sit behind `Arc` and whose
-//!   strings are prefixes of shared append-only buffers, so a snapshot shares what JavaScript shares (finished
-//!   containers, every string, the unterminated one included) and costs what upstream's costs. `SharedJson::to_value()`
-//!   converts a snapshot to a `serde_json::Value` at the edge, in time linear in its size.
-//!   `ToolCallArgumentsStream` returns the partial arguments as an `Arc<SharedObject>`, the same `Arc` while they did
-//!   not change (upstream compares object identity).
+//!   strings are prefixes of shared append-only buffers, so a snapshot shares finished containers and every string,
+//!   the unterminated one included. `SharedJson::to_value()` converts a snapshot to a `serde_json::Value` at the edge,
+//!   in time linear in its size. `ToolCallArgumentsStream` returns the partial arguments as an `Arc<SharedObject>`,
+//!   the same `Arc` while they did not change.
 //! - `append()` returns the changes as a slice the parser owns until the next piece. Their values are
 //!   `serde_json::Value`s.
 //! - A Rust string can't hold a lone surrogate. A `\uXXXX` escape of a high surrogate waits for the low half; changes
 //!   report the pair once it is complete, and an unpaired half becomes U+FFFD, as `String::from_utf16_lossy` writes
-//!   it. A snapshot shows a high surrogate whose low half has not arrived as U+FFFD, where upstream shows the lone half.
+//!   it. A snapshot shows a high surrogate whose low half has not arrived as U+FFFD.
 //! - Numbers are the values `serde_json` reads from the token, so they equal what `json_parse()` returns for the same
 //!   text. A number out of the `f64` range, `Infinity` in JavaScript, reads as `null`, as `JSON.stringify` writes it.
 //! - Values are converted and dropped without recursion, so a document nested 200,000 levels deep doesn't overflow
 //!   the stack.
-//! - `__proto__` is an ordinary key in a Rust map; upstream's `setMember` works around JavaScript prototypes.
 
 use std::fmt;
 use std::sync::Arc;
@@ -915,7 +910,7 @@ impl StreamingJsonParser {
         if open.target != Target::Value {
             return;
         }
-        // Upstream places the longer text in the open path here; a snapshot takes `open.view()` instead.
+        // A snapshot takes `open.view()`.
         if open.slot.is_some() {
             self.dirty = true;
         }
@@ -1034,7 +1029,7 @@ impl StreamingJsonParser {
                 value: value.to_value(),
             });
         }
-        // Upstream's open path holds the container itself; here it replaces the placeholder.
+        // The container replaces the placeholder.
         self.place(frame.slot.as_ref(), value);
         self.value_ended();
     }
@@ -1098,7 +1093,7 @@ impl StreamingJsonParser {
 
     /// A fresh snapshot: copies of the open containers, innermost first, each holding the copy of its open child.
     fn copy_open_path(&self, pending: Option<Pending>) -> Option<SharedJson> {
-        // Upstream keeps the open string's text in the open path; here the snapshot takes a view of it.
+        // The snapshot takes a view of the open string's text.
         let open_string = self
             .string
             .as_ref()

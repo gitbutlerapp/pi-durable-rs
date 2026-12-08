@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/idna/hostname.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Lengths are UTF-16 code units, as upstream's `.length`.
+//! Lengths are UTF-16 code units, as JavaScript's `.length`.
 
 use pi_js::utf16_len;
 

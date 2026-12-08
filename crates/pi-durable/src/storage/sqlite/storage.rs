@@ -1,25 +1,3 @@
-//! Port of packages/durable/src/storage/sqlite/storage.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The database is a boxed [`SqliteDatabase`]; rows are [`SqliteRow`]s read by column.
-//! - `nextId` sits behind a mutex and `closed` is an atomic, so `SqliteStorage` is `Sync`. `close()` keeps its result
-//!   behind an async mutex: every later call returns the first call's result, as upstream returns its one promise.
-//! - `admitRead` counts admitted reads with a guard, so a read whose future is dropped also leaves the count.
-//! - The overloads of `entry()` are `Storage::entry` and `Storage::entry_in`; upstream's
-//!   `Storage.entry() requires an entry ID` cannot happen with typed IDs.
-//! - A fork parent a conversation names but storage does not hold fails with `Unknown conversation: <id>`, where
-//!   upstream's `!` reads a property of `undefined` and throws a `TypeError`.
-//! - A transaction's callback owns what it uses, since Chord's transaction runs whether or not anyone awaits it: the
-//!   schema and `nextId` are shared behind `Arc`, the methods its callbacks call take them as arguments, and `commit`
-//!   copies its batches into the callback.
-//! - `watchCalls` is [`WatchedExecutor`], an executor that sets a shared flag when one of its calls fails.
-//! - A transaction callback's errors are [`Thrown`], which carries the thrown [`AbortReason`] through Chord's
-//!   `transaction`.
-//! - A Rust async function ends in the microtask in which upstream's promise settles, and an `await` of it goes on at
-//!   once, where upstream's goes on a microtask later. Wherever upstream awaits one of its own async functions, in
-//!   reads and commits alike, the Rust code awaits it with `.returned()` (`core_thread::returned`), so a read or a
-//!   commit resumes its caller in the microtask upstream's does (PORTING.md, "Runtime").
-
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -758,8 +736,8 @@ impl SqliteStorage {
         row.as_ref().map(record_of).transpose()
     }
 
-    /// A fork parent's record, which storage holds for every conversation it holds: upstream's
-    /// `(await this.readConversation(id))!`, so its callers await it as they would `readConversation`.
+    /// A fork parent's record, which storage holds for every conversation it holds, so its callers
+    /// await it as they would `readConversation`.
     async fn parent_conversation(
         &self,
         id: ConversationId,

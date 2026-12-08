@@ -8,9 +8,7 @@ version = "0.0.0"
 publish = false
 license = "MIT"
 
-# Every dependency is declared here with its features, and crates use `{ workspace = true }` without adding features,
-# so `cargo test -p <crate>` and `cargo test --workspace` build dependencies identically and nothing rebuilds between
-# them. A task that needs a new dependency adds it here and in its crate (RUNBOOK.md, "Shared files").
+# Crates use `{ workspace = true }` without adding features, so every build of a dependency is the same.
 [workspace.dependencies]
 pi-js = { path = "crates/pi-js" }
 pi-telemetry = { path = "crates/pi-telemetry" }
@@ -59,7 +57,6 @@ stacker = "0.1"
 thiserror = "2"
 tokio = { version = "1", features = ["full", "test-util"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
-toml = "1"
 tracing = "0.1"
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
@@ -70,13 +67,7 @@ pretty_assertions = "1"
 proptest = "1"
 tempfile = "3"
 
-# The scaffold declares every crate's dependencies up front so tasks rarely edit manifests; until the port is done
-# many are unused. Phase 6 removes the unused ones and drops these two lines.
-[workspace.lints.cargo]
-unused_dependencies = "allow"
-unused_workspace_dependencies = "allow"
-
-# Module paths mirror upstream's files (PORTING.md), so foo/foo.rs happens.
+# Some modules share their parent's name, such as harness/harness.rs.
 [workspace.lints.clippy]
 module_inception = "allow"
 

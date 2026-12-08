@@ -1,8 +1,3 @@
-//! Port of packages/durable/src/harness/telemetry.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `DURABLE_TELEMETRY_SCHEMA` is built from the same JSON that upstream's `as const` object is.
-
 use std::sync::LazyLock;
 
 use pi_telemetry::{TelemetrySchemaDefinition, define_telemetry_schema};

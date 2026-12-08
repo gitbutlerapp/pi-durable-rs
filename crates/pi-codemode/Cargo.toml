@@ -11,7 +11,6 @@ workspace = true
 
 [dependencies]
 pi-js = { workspace = true }
-pi-schema = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -23,13 +22,13 @@ async-trait = { workspace = true }
 wasmtime = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
-regex = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
+regex = { workspace = true }
 tempfile = { workspace = true }
 
 [[test]]
-name = "pi_codemode_upstream"
-path = "tests/upstream/main.rs"
+name = "integration"
+path = "tests/integration/main.rs"

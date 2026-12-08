@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/entries.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `defineEntry` returns the `TypeError` instead of throwing it; a non-string kind cannot exist in Rust.
-//! - The built-in kinds are statics, `UserEntry` as `USER_ENTRY` and so on.
-
 use std::marker::PhantomData;
 use std::sync::LazyLock;
 

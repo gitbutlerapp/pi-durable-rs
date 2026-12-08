@@ -1,9 +1,3 @@
-//! Port of packages/ai/src/providers/typesafe.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `typesafeSystemOneApi()` comes from packages/ai/src/api/typesafe-system-one.lazy.ts, a JavaScript lazy-loading
-//!   shim that sync/paths.toml leaves out. Its lazy import is a plain reference to `api::typesafe_system_one`, below.
-
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -15,7 +9,7 @@ use crate::models::{CreateProviderOptions, Provider, create_provider};
 use crate::providers::typesafe_models::TYPESAFE_CLASSIFIER_MODELS;
 use crate::types::{AnyModel, ProviderClassifier};
 
-/// `typesafeSystemOneApi()` of typesafe-system-one.lazy.ts: the API module as `ProviderClassifier`.
+/// The `typesafe-system-one` API module as `ProviderClassifier`.
 fn typesafe_system_one_api() -> ProviderClassifier {
     ProviderClassifier {
         classify: Arc::new(typesafe_system_one::classify),

@@ -1,5 +1,3 @@
-//! Port of packages/mcp/src/oauth/index.ts at upstream 0b251093e.
-
 pub mod auth_provider;
 pub mod callback;
 pub mod client_settings;

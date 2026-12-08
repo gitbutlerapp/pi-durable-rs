@@ -1,23 +1,21 @@
-//! Port of yaml 2.9.0 dist/nodes/toJS.js and the `toJSON` methods it calls: `Scalar`, `YAMLMap`, `YAMLSeq`,
-//! `Pair`, `Alias` (with `getAliasCount` and the `maxAliasCount` limit), `YAMLSet`, `YAMLOMap`, and
-//! dist/nodes/addPairToJSMap.js with the merge of dist/schema/yaml-1.1/merge.js. `Document.toJS` is
+//! `toJS` and the `toJSON` methods it calls: `Scalar`, `YAMLMap`, `YAMLSeq`, `Pair`, `Alias` (with `getAliasCount` and
+//! the `maxAliasCount` limit), `YAMLSet`, `YAMLOMap`, and `addPairToJSMap` with the yaml-1.1 merge. `Document.toJS` is
 //! [`document_to_js`].
 //!
 //! `YAML.parse` calls `toJS` with `keep: true` (scalars keep their `Date` and `Buffer` values) and `mapAsMap: false`.
 //! Where JavaScript throws, these functions return the error, which `YAML.parse` throws as it is.
 //!
-//! Objects go into the context's [`Heap`] (see value.rs). As upstream's `ctx.onCreate`, an anchored collection is
-//! the anchor's result as soon as it is created, so an alias inside it refers to it and makes a cycle. A scalar
-//! keeps its `Date` or `Buffer` object (`keep: true` returns `this.value`), so every conversion of one scalar node
-//! gives the same object.
+//! Objects go into the context's [`Heap`] (see value.rs). As with `ctx.onCreate`, an anchored collection is the
+//! anchor's result as soon as it is created, so an alias inside it refers to it and makes a cycle. A scalar keeps its
+//! `Date` or `Buffer` object (`keep: true` returns `this.value`), so every conversion of one scalar node gives the same
+//! object.
 //!
-//! Deviations from upstream:
 //! - `Alias.resolve` scans the document's alias and anchor nodes for every alias, and `getAliasCount` visits the
 //!   whole document for every alias it meets. Here the target of every alias is computed once, in one pass, which
 //!   gives the same targets, and the alias count of a subtree without aliases, which never changes, once.
-//! - Merges recurse without a limit upstream, until the call stack runs out: a map that merges itself (`&a {!!merge
-//!   <<: *a}`) throws `RangeError: Maximum call stack size exceeded`. Here more than [`MAX_MERGE_DEPTH`] nested
-//!   merges throw that error. Node 24 merged a chain of 3,000 maps, each merging the one before, without running
+//! - In the `yaml` package merges recurse without a limit, until the call stack runs out: a map that merges itself (`&a
+//!   {!!merge <<: *a}`) throws `RangeError: Maximum call stack size exceeded`. Here more than [`MAX_MERGE_DEPTH`]
+//!   nested merges throw that error. Node 24 merged a chain of 3,000 maps, each merging the one before, without running
 //!   out of stack (the chain took 77 seconds there).
 
 use std::collections::HashMap;
@@ -241,7 +239,6 @@ pub fn scalar_value_to_string(value: &ScalarValue) -> String {
 }
 
 // ------------------------------------------------------------------------------------------------------------
-// Alias.js
 // ------------------------------------------------------------------------------------------------------------
 
 /// `Alias.resolve(doc, ctx)`: the last node with this anchor before the alias.
@@ -376,7 +373,6 @@ fn pair_alias_count(ctx: &mut ToJsContext<'_>, pair: &Pair) -> (f64, bool) {
 }
 
 // ------------------------------------------------------------------------------------------------------------
-// addPairToJSMap.js and merge.js
 // ------------------------------------------------------------------------------------------------------------
 
 /// `addPairToJSMap(ctx, map, pair)`; `map` is a plain object, a `Map` or a `Set`.
@@ -649,7 +645,7 @@ fn to_string(heap: &Heap, value: &Value, joining: &mut Vec<ObjectId>) -> String 
     })
 }
 
-/// `Date.prototype.toString` in UTC. JavaScript uses the local time zone; the port assumes UTC.
+/// `Date.prototype.toString` in UTC. JavaScript uses the local time zone; this assumes UTC.
 fn date_to_string(ms: f64) -> String {
     let Some(iso) = crate::value::date_to_iso_string(ms) else {
         return "Invalid Date".to_owned();

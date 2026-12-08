@@ -1,9 +1,7 @@
-//! Port of packages/schema/src/formats/typebox/idna/pattern/pattern.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: every pattern is a `Pattern`, the ECMAScript source and flags compiled with `regress` on first use.
-//! The composite patterns join the sources of their parts as upstream does. Rust strings hold no lone surrogates, so
+//! Every pattern is a `Pattern`, the ECMAScript source and flags compiled with `regress` on first use.
+//! The composite patterns join the sources of their parts as TypeBox does. Rust strings hold no lone surrogates, so
 //! `RE_HIGH_SURROGATE` never matches.
 
 use std::sync::LazyLock;

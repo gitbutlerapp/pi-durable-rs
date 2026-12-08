@@ -1,14 +1,13 @@
 //! Storage compatibility: the fixture databases of each schema version migrate and read in Rust.
 //!
-//! `fixtures/db/v1.sqlite` (written by upstream v1.3.0, schema v1), `v2.sqlite` (v1.6.1, schema v2) and `v3.sqlite`
-//! (the pin, schema v3) were written by upstream's Harness with the faux provider on each release. Each test copies a
-//! fixture, lets Rust migrate the copy (`open_node_sqlite_storage`) to schema v3, and then reads every record of it:
-//! each scan in small pages, each record by ID, submissions by request ID, tasks by kind and documents by address,
-//! which read the indexed columns schema v3 turned from JSON literals into plain text. Documents are also read at
-//! every commit seq up to the newest one the reads saw, which reaches the retired incarnations, among them the only
-//! keyed documents of the fixtures, and every revision of each document.
+//! The TypeScript pi-durable's Harness wrote `fixtures/v1.sqlite` (v1.3.0, schema v1), `v2.sqlite` (v1.6.1, schema v2)
+//! and `v3.sqlite` (schema v3) with the faux provider. Each test copies a fixture, lets Rust migrate the copy
+//! (`open_node_sqlite_storage`) to schema v3, and then reads every record of it: each scan in small pages, each record
+//! by ID, submissions by request ID, tasks by kind and documents by address, which read the indexed columns schema v3
+//! turned from JSON literals into plain text. Documents are also read at every commit seq up to the newest one the
+//! reads saw, which reaches the retired incarnations, among them the only keyed documents of the fixtures, and every
+//! revision of each document.
 
-use pi_spawn::Command;
 use std::path::{Path, PathBuf};
 
 use chord::context::{BACKGROUND_CONTEXT, Context};
@@ -21,34 +20,44 @@ use pi_durable::types::{
 };
 use pi_js::AbortReason;
 use pretty_assertions::assert_eq;
+use rusqlite::types::ValueRef;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 /// Page size of every scan: small, so the scans also follow cursors.
 const PAGE: usize = 3;
 
-/// The workspace root: the main checkout or a slot.
-fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// The fixture databases.
+fn fixtures_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compat/fixtures")
 }
 
-/// The schema version a database file records, read with the sqlite3 command line tool.
+/// The schema version a database file records.
 fn schema_version(path: &Path) -> String {
     sqlite3(path, "SELECT version FROM durable_schema")
 }
 
-fn sqlite3(path: &Path, command: &str) -> String {
-    let output = Command::new("sqlite3")
-        .arg(path)
-        .arg(command)
-        .output_blocking()
-        .expect("run sqlite3 from the dev shell (. scripts/dev-env.sh)");
-    assert!(
-        output.status.success(),
-        "sqlite3 {command} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap()
+/// The first column of each row `query` returns, one line per row, as the sqlite3 command line tool prints it.
+fn sqlite3(path: &Path, query: &str) -> String {
+    let connection = rusqlite::Connection::open(path)
+        .unwrap_or_else(|error| panic!("cannot open {}: {error}", path.display()));
+    let mut statement = connection
+        .prepare(query)
+        .unwrap_or_else(|error| panic!("{query} failed: {error}"));
+    let mut rows = statement.query([]).unwrap();
+    let mut out = String::new();
+    while let Some(row) = rows.next().unwrap() {
+        match row.get_ref(0).unwrap() {
+            ValueRef::Null => {}
+            ValueRef::Integer(value) => out.push_str(&value.to_string()),
+            ValueRef::Real(value) => out.push_str(&value.to_string()),
+            ValueRef::Text(text) | ValueRef::Blob(text) => {
+                out.push_str(&String::from_utf8_lossy(text));
+            }
+        }
+        out.push('\n');
+    }
+    out
 }
 
 async fn open(path: &Path) -> SqliteStorage {
@@ -57,9 +66,9 @@ async fn open(path: &Path) -> SqliteStorage {
         .unwrap_or_else(|error| panic!("Rust could not open {}: {error:?}", path.display()))
 }
 
-/// Migrates a copy of `fixtures/db/<name>.sqlite`, which records schema `version`, and reads every record of it.
+/// Migrates a copy of `fixtures/<name>.sqlite`, which records schema `version`, and reads every record of it.
 async fn check_reads(name: &str, version: &str) {
-    let fixture = workspace_root().join(format!("fixtures/db/{name}.sqlite"));
+    let fixture = fixtures_dir().join(format!("{name}.sqlite"));
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("rust.sqlite");
     std::fs::copy(&fixture, &path)
@@ -431,7 +440,7 @@ async fn v3_opens_and_reads_every_record() {
 #[test]
 fn the_fixtures_cover_every_built_in_record_kind() {
     for (name, quoted) in [("v1", true), ("v2", true), ("v3", false)] {
-        let path = workspace_root().join(format!("fixtures/db/{name}.sqlite"));
+        let path = fixtures_dir().join(format!("{name}.sqlite"));
         let entry_kinds = sqlite3(
             &path,
             "SELECT DISTINCT json_extract(record, '$.kind') FROM entries ORDER BY 1",

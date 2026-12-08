@@ -1,8 +1,5 @@
-//! Port of packages/ai/src/api/strict-tool-limits.ts at upstream 0b251093e.
-//!
-//! Deviations: the set of sessions is an `IndexSet` behind a mutex, which keeps insertion order as a JavaScript `Set`
-//! does. Upstream registers its session resource cleanup when the module loads; Rust registers it on the first use of
-//! the set, which is before any session can be in it.
+//! The set of sessions is an `IndexSet` behind a mutex, which keeps insertion order. The session resource cleanup is
+//! registered on the first use of the set, which is before any session can be in it.
 
 use std::sync::{Arc, LazyLock};
 
@@ -41,7 +38,7 @@ static SESSIONS_OVER_STRICT_TOOL_LIMITS: LazyLock<Mutex<IndexSet<String>>> = Laz
         }
         Ok(())
     }));
-    // Registered for the life of the process, as upstream's module-level registration.
+    // Registered for the life of the process.
     std::mem::forget(unregister);
     Mutex::new(IndexSet::new())
 });
@@ -50,7 +47,7 @@ const MAX_SESSIONS_OVER_STRICT_TOOL_LIMITS: usize = 10_000;
 /// Records that a session's strict tools exceeded Claude's limits; does nothing without a session. Keeps at most
 /// `MAX_SESSIONS_OVER_STRICT_TOOL_LIMITS` sessions.
 ///
-/// Entries are normally freed by `cleanupSessionResources(sessionId)` when a session ends. The cap bounds memory for
+/// Entries are normally freed by `cleanup_session_resources` when a session ends. The cap bounds memory for
 /// library users that never call it; a dropped session just pays one more rejection.
 pub fn mark_strict_tool_limits_exceeded(session_id: Option<&str>) {
     let Some(session_id) = session_id else {

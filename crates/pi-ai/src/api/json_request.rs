@@ -1,14 +1,9 @@
-//! Port of packages/ai/src/api/json-request.ts at upstream 0b251093e.
+//! Requests return a [`JsonRequestError`]. [`JsonHttpError`] carries the `status`, `headers` and `body` of an HTTP
+//! failure or a timeout. The other variants are the missing API key, a failed request or body read, a body that is no
+//! JSON, a failing `on_payload` or `on_response` hook, and the errors of the retry loop. A hook's error is retried when
+//! its type is one of this crate's provider errors with a retryable status (`thrown_provider_error_fields`).
 //!
-//! Deviations:
-//! - Upstream throws an `Error` with `status`, `headers` and `body` fields for an HTTP failure or a timeout, and lets
-//!   any other error through. Rust returns a [`JsonRequestError`]: [`JsonHttpError`] carries the fields, and the
-//!   other variants are the missing API key, a failed `fetch` or body read, a body that is no JSON, a throwing
-//!   `onPayload` or `onResponse`, and the errors of `retryProviderRequest`. A hook's error is retried when its type is
-//!   one of this crate's provider errors with a retryable status (`thrown_provider_error_fields`), as upstream
-//!   retries a thrown error by its `status` and `headers`.
-//! - `fetch` takes no signal in Rust: each attempt races the request and its body against the combined signal.
-//! - `isRecord(unknown)` takes a JSON value.
+//! Each attempt races the request and its body against the combined abort signal.
 
 use std::fmt;
 
@@ -78,15 +73,15 @@ impl AsProviderError for JsonRequestError {
                 status: error.status,
                 headers: error.headers.as_ref(),
             }),
-            // A hook's throw is retried as upstream retries it: by the shape of the thrown error, such as an SDK
-            // `APIError` with status 429 thrown from `onResponse`.
+            // A hook's error is retried by its shape, such as an SDK `APIError` with status 429 returned from
+            // `on_response`.
             JsonRequestError::Hook(error) => thrown_provider_error_fields(error.as_ref()),
             _ => None,
         }
     }
 }
 
-/// `isRecord(value)`: a JSON object.
+/// Returns true when the value is a JSON object.
 pub fn is_record(value: &Value) -> bool {
     value.is_object()
 }
@@ -455,8 +450,8 @@ mod tests {
         assert_eq!(error.to_string(), "No API key for provider: pi");
     }
 
-    /// Upstream retries an error `onResponse` throws when its shape is a provider error with a retryable status, such
-    /// as the Anthropic SDK's `RateLimitError`; a throw of any other error fails at once.
+    /// An error `onResponse` throws is retried when its shape is a provider error with a retryable status, such as
+    /// the Anthropic SDK's `RateLimitError`; a throw of any other error fails at once.
     #[tokio::test]
     async fn retries_a_hook_error_with_a_retryable_status() {
         use crate::api::anthropic_messages::AnthropicApiError;

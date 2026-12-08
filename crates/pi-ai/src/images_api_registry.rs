@@ -1,12 +1,6 @@
-//! Port of packages/ai/src/images-api-registry.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `ImagesFunction` (types.ts) is defined here until types.rs has it. Its options type parameter is erased:
-//!   every images function takes `ProviderImagesOptions` (`ImagesOptions & Record<string, unknown>`), and a
-//!   provider reads its own options from it.
-//! - A rejected promise is an `ImagesError`. The error a provider throws is `ImagesError::Provider`.
-//! - `ImagesApiProvider` and its internal form are one struct: the registry stores the provider with its function
-//!   wrapped in the API check.
+//! Every images function takes `ProviderImagesOptions`, and a provider reads its own options from it. The error a
+//! provider returns is `ImagesError::Provider`. The registry stores each provider with its function wrapped in the
+//! API check.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -28,7 +22,7 @@ pub enum ImagesError {
     Provider(Box<dyn Error + Send + Sync>),
 }
 
-/// `ImagesFunction` of types.ts: generates images for a model.
+/// Generates images for a model.
 pub type ImagesFunction = Arc<
     dyn Fn(
             ImageModel,
@@ -50,7 +44,10 @@ pub struct ImagesApiProvider {
 #[derive(Clone)]
 struct RegisteredImagesApiProvider {
     provider: ImagesApiProvider,
-    #[allow(dead_code, reason = "kept as upstream keeps it; nothing reads it yet")]
+    #[allow(
+        dead_code,
+        reason = "registered with the provider; nothing reads it yet"
+    )]
     source_id: Option<String>,
 }
 

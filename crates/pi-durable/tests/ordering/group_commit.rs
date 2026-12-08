@@ -1,4 +1,4 @@
-//! Guarantees of packages/durable/docs/group-commit.md about the writer and outcomes.
+//! Group commit guarantees about the writer and outcomes.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,8 +11,8 @@ use crate::support::{
 
 const CALLERS: usize = 6;
 
-/// group-commit.md:26, spec.md:1894-1895: a commit's promise resolves only once it is durable and published. At each
-/// commit's continuation on a host thread, Storage has a receipt for its seq and the Session's own observers have it.
+/// A commit's promise resolves only once it is durable and published. At each commit's continuation on a host thread,
+/// Storage has a receipt for its seq and the Session's own observers have it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_resolves_only_once_it_is_durable_and_published() {
     const PER_CALLER: usize = 8;
@@ -58,9 +58,9 @@ async fn a_commit_resolves_only_once_it_is_durable_and_published() {
     }
 }
 
-/// group-commit.md:150-151, writer.ts:72-73: the writer sends the pending batch when no call is in flight and the
-/// previous call's parts are published. Storage sees one call at a time, and at the start of each call the Session's
-/// own observers have every batch Storage made durable before it.
+/// The writer sends the pending batch when no call is in flight and the previous call's parts are published. Storage
+/// sees one call at a time, and at the start of each call the Session's own observers have every batch Storage made
+/// durable before it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_writer_sends_one_call_at_a_time_once_the_previous_one_is_published() {
     const PER_CALLER: usize = 8;

@@ -1,8 +1,8 @@
 //! The harness check: Rust runs the whole scenario as the TypeScript runner that recorded it did
-//! (fixtures/scenarios/README.md), with the same clock, timers and random generator, and its dump and events equal
-//! `dump.json` and `events.jsonl`.
+//! (`fixtures/README.md`), with the same clock, timers and random generator, and its dump and events equal `dump.json`
+//! and `events.jsonl`.
 //!
-//! The runner here follows `main()` of the TypeScript runner step by step:
+//! The runner here takes the same steps as the TypeScript runner:
 //! - The clock and randomness. `pi_js::globals` takes the place of `Date.now()`, `performance.now()`,
 //!   `Math.random()` and `crypto.getRandomValues()` for the run: one virtual clock that starts at `clock.start` and
 //!   moves only when a timer fires, and mulberry32 seeded with `seed`. The UUIDv7 generator starts fresh, as in a new
@@ -19,23 +19,23 @@
 //! - Two modes (`Mode`). `harness` runs the runner on a current-thread runtime, `harness-mt` on a multi-threaded one
 //!   with 4 workers: the runner's steps run as a task that moves between the workers, and timers fire, gates open and
 //!   faux responses queue from tasks of their own, so the core gets its calls from several threads. Both must match
-//!   TypeScript's run, as upstream's ordering does not depend on the thread its caller runs on.
-//! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
+//!   the recorded run.
+//! - The storage records commits and crashes: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
 //! - A scenario with `database` starts from a copy of that file, as the runner does.
 //! - Gates (`Gates`) as the runner's: a tool's `gate` action and a faux response's `gate` wait until a `release` step
 //!   opens the gate, once the run is idle.
 //!
-//! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
-//!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
-//! - MCP servers as the runner's `connectMcpServer`: each answers on pi-mcp's in-memory transport and records the
+//! - The faux provider records each request and the events streamed for it (`RequestRecorder`), and the storage each
+//!   stored batch with its `commit()` call.
+//! - MCP servers as the runner's: each answers on pi-mcp's in-memory transport and records the
 //!   messages it receives (`mcp.jsonl`), and its tools join the registry as the app's McpServers offers them
 //!   (`mcp_server_extension`), before the Harness opens. Every incarnation connects anew, as a new process would
 //!   (`create_incarnation_registry`), and the crash closes the crashed incarnation's clients.
 //!
-//! The events, requests, commits and MCP messages are compared line by line as `JSON.stringify` text, every field, in order and in
-//! number; only a request's options are compared with their keys sorted (`requests_difference`). The dump is compared
-//! as the storage check compares it (`stage_storage::first_difference`).
+//! The events, requests, commits and MCP messages are compared line by line as `JSON.stringify` text, every field, in
+//! order and in number; only a request's options are compared with their keys sorted (`requests_difference`). The dump
+//! is compared as the storage check compares it (`stage_storage::first_difference`).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -147,7 +147,7 @@ fn check_in(scenario: &Scenario, mode: Mode) -> Outcome {
     }
     let recorded = match run_spec_in(&scenario.spec, &path, mode) {
         Ok(recorded) => recorded,
-        Err(Problem::NotYet(what)) => return Outcome::NotYet(what),
+        Err(Problem::Unsupported(what)) => return Outcome::Unsupported(what),
         Err(Problem::Failed(what)) => return Outcome::Differs(what),
     };
     if let Ok(out) = std::env::var("PI_SCENARIOS_OUT") {
@@ -215,7 +215,7 @@ pub(crate) fn run_spec_in(spec: &Value, path: &Path, mode: Mode) -> Result<Recor
     result
 }
 
-/// `copyDatabase` of the runner: the file and its write-ahead log, if it has one.
+/// The file and its write-ahead log, if it has one.
 pub fn copy_database(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::copy(from, to)?;
     let wal = |path: &Path| {
@@ -360,7 +360,7 @@ struct TimeState {
     armed: u64,
 }
 
-/// `FakeTime` of the runner, and the random generator, as the replaced JavaScript globals.
+/// The runner's fake time, and the random generator, as the replaced JavaScript globals.
 struct FakeTime {
     start: f64,
     state: Mutex<TimeState>,
@@ -462,16 +462,16 @@ impl Globals for FakeTime {
 /// What the incarnations share: the recorded requests, commits and events, the crash, and the Storage work in flight.
 #[derive(Default)]
 struct RunState {
-    /// `requests` of the runner: one `requests.jsonl` line per faux provider request.
+    /// One `requests.jsonl` line per faux provider request.
     requests: Mutex<Vec<Value>>,
-    /// `commits` of the runner: one `commits.jsonl` line per stored batch.
+    /// One `commits.jsonl` line per stored batch.
     commits: Mutex<Vec<Value>>,
     events: Mutex<Vec<Value>>,
-    /// `mcpMessages` of the runner: one `mcp.jsonl` line per message an MCP server received.
+    /// One `mcp.jsonl` line per message an MCP server received.
     mcp: Mutex<Vec<Value>>,
-    /// `commitCalls` of the runner: `Storage::commit` calls so far.
+    /// `Storage::commit` calls so far.
     commit_calls: AtomicU64,
-    /// `incarnation` of the runner: 0, and 1 after the crash's reopen.
+    /// 0, and 1 after the crash's reopen.
     incarnation: AtomicU64,
     crashed: AtomicBool,
     /// Storage calls in flight.
@@ -485,8 +485,8 @@ struct RunState {
     gates: Arc<Gates>,
 }
 
-/// `Gates` of the runner: named gates, closed until a `release` step opens them, or open from the start when the
-/// scenario's `released` names them. A wait ends early when its call is aborted, as when the Harness closes.
+/// Named gates, closed until a `release` step opens them, or open from the start when the scenario's `released` names
+/// them. A wait ends early when its call is aborted, as when the Harness closes.
 #[derive(Default)]
 struct Gates {
     gates: Mutex<HashMap<String, Arc<tokio::sync::watch::Sender<bool>>>>,
@@ -525,7 +525,7 @@ impl Gates {
         let _ = receiver.wait_for(|open| *open).await;
     }
 
-    /// `wait` of the runner: a tool's `gate` action.
+    /// A tool's `gate` action.
     async fn wait(&self, name: &str, context: &Context) -> Result<(), AbortReason> {
         await_with_context(
             async {
@@ -537,7 +537,7 @@ impl Gates {
         .await
     }
 
-    /// `waitSignal` of the runner: a faux response's `gate`, which ends with the request's abort.
+    /// A faux response's `gate`, which ends with the request's abort.
     async fn wait_signal(
         &self,
         name: &str,
@@ -628,13 +628,13 @@ pub fn codemode_sandbox() -> Result<pi_codemode::CodemodeSandbox, CodemodeSandbo
     })
 }
 
-/// `INLINE_MAX_STACK_SIZE` and `DEFAULT_INTERRUPT_BUDGET` of upstream's runtime/inline.ts.
+/// The stack size and interrupt budget of the TypeScript inline code mode sandbox the recordings ran in.
 const INLINE_MAX_STACK_SIZE: u32 = 256 * 1024;
 const DEFAULT_INTERRUPT_BUDGET: u64 = 100_000;
 
 /// The runner's `InlineCodemodeSandbox({ memoryLimitBytes: 64 MiB })` as far as a script can tell: a VM with the inline
-/// sandbox's stack guard and interrupt budget, so the run's fingerprint is the same. Rust has no inline sandbox
-/// (pi-codemode lib.rs, "Not ported"), so the VM runs on a worker thread as `default_worker_url()` runs it, and the
+/// sandbox's stack guard and interrupt budget, so the run's fingerprint is the same. Rust has no inline sandbox,
+/// so the VM runs on a worker thread as `default_worker_url()` runs it, and the
 /// budget is only named in the fingerprint, not counted.
 fn inline_worker_url() -> pi_codemode::types::CodemodeWorkerUrl {
     use pi_codemode::runtime::protocol::{WorkerData, WorkerToHostMessage};
@@ -701,7 +701,7 @@ impl CodemodeRun for TrackedRun {
     }
 }
 
-/// One incarnation's storage state, `own` in the runner.
+/// One incarnation's storage state.
 struct Own {
     dead: AtomicBool,
     crash_at: Option<usize>,
@@ -771,7 +771,7 @@ struct Runner {
     mode: Mode,
 }
 
-/// One open Harness: `state` of the runner.
+/// One open Harness.
 struct Opened {
     harness: Arc<dyn Harness>,
     root: Arc<dyn Conversation>,
@@ -779,7 +779,7 @@ struct Opened {
     now: Now,
 }
 
-/// What `fauxSetup` of the runner returns: the incarnation's faux core and models, and the `respond` steps run on the
+/// The incarnation's faux core and models, and the `respond` steps run on the
 /// core so far.
 #[derive(Clone)]
 struct Faux {
@@ -789,7 +789,7 @@ struct Faux {
 }
 
 impl Faux {
-    /// `respond` of the runner.
+    /// A `respond` step.
     fn respond(&self, more: Vec<FauxResponseStep>) {
         self.core.append_responses(more);
         self.responded.fetch_add(1, Ordering::SeqCst);
@@ -946,9 +946,9 @@ impl Runner {
         }
     }
 
-    /// `fauxSetup` of the runner: a faux core for the incarnation, queued with its initial responses, behind a
-    /// provider whose `stream` and `streamSimple` record each request (`record_requests`). With `summary_responses`, a
-    /// second faux core answers a compaction's summary requests from them, and the first core every other request.
+    /// A faux core for the incarnation, queued with its initial responses, behind a provider whose `stream` and
+    /// `streamSimple` record each request (`record_requests`). With `summary_responses`, a second faux core answers a
+    /// compaction's summary requests from them, and the first core every other request.
     fn faux_setup(
         &self,
         responses: &Value,
@@ -1016,10 +1016,9 @@ impl Runner {
         })
     }
 
-    /// `createIncarnationRegistry` of the runner: the registry of an incarnation, with the scenario's extensions, then
-    /// the MCP servers, each on an in-memory transport, connected and listed before the Harness opens, as the runner's
-    /// `connectMcpServer` and `mcpServerExtension` do, then code mode and tool search. Every incarnation is a new
-    /// process, so it connects anew and the server sees a new `initialize`.
+    /// The registry of an incarnation, with the scenario's extensions, then the MCP servers, each on an in-memory
+    /// transport, connected and listed before the Harness opens, then code mode and tool search. Every incarnation is a
+    /// new process, so it connects anew and the server sees a new `initialize`.
     async fn create_incarnation_registry(
         &self,
     ) -> Result<Arc<dyn pi_durable::harness::types::Registry>, Problem> {
@@ -1060,7 +1059,7 @@ impl Runner {
         }
     }
 
-    /// `open()` of the runner: registry, storage, faux provider, Harness, observers, root.
+    /// Registry, storage, faux provider, Harness, observers, root.
     async fn open(
         &self,
         responses: &Value,
@@ -1378,8 +1377,7 @@ impl Runner {
         Ok(())
     }
 
-    /// `fauxResponse` of the runner for each response: a response with `gate` waits for that gate before its message is
-    /// built and streamed.
+    /// The faux responses: a response with `gate` waits for that gate before its message is built and streamed.
     fn faux_responses(
         &self,
         responses: &Value,
@@ -1398,7 +1396,7 @@ impl Runner {
             .collect())
     }
 
-    /// `findToolTask`: the live `pi.tool` task of a model call or a nested call with this call ID, or `None`.
+    /// The live `pi.tool` task of a model call or a nested call with this call ID, or `None`.
     async fn find_tool_task(
         &self,
         harness: &Arc<dyn Harness>,
@@ -1519,8 +1517,8 @@ impl Runner {
         value
     }
 
-    /// `settle()` of the runner: waits for `future`, firing timers whenever nothing else can happen. Fails when
-    /// nothing can happen and no timer is armed, or once the scenario crashed.
+    /// Waits for `future`, firing timers whenever nothing else can happen. Fails when nothing can happen and no timer
+    /// is armed, or once the scenario crashed.
     async fn settle<T>(&self, future: impl Future<Output = T>) -> Result<T, Stop> {
         let mut future = pin!(future);
         let mut stalls = 0;
@@ -1635,7 +1633,11 @@ fn agent_change(value: &Value) -> Result<AgentChange, Problem> {
                         .map_err(|error| failed(format!("cacheRetention {field}: {error}")))?,
                 )
             }
-            key => return Err(Problem::NotYet(format!("agent field {key} is not mapped"))),
+            key => {
+                return Err(Problem::Unsupported(format!(
+                    "agent field {key} is not mapped"
+                )));
+            }
         }
     }
     Ok(change)
@@ -1660,7 +1662,11 @@ fn harness_settings(value: &Value) -> Result<HarnessSettings, Problem> {
             }
             "steeringMode" => settings.steering_mode = Some(parse::<QueueMode>(key, field)?),
             "followUpMode" => settings.follow_up_mode = Some(parse::<QueueMode>(key, field)?),
-            key => return Err(Problem::NotYet(format!("settings.{key} is not mapped"))),
+            key => {
+                return Err(Problem::Unsupported(format!(
+                    "settings.{key} is not mapped"
+                )));
+            }
         }
     }
     Ok(settings)
@@ -1790,8 +1796,8 @@ impl Observer<JsonObject> for LiveRecorder {
 // ---------------------------------------------------------------------------------------------------------------------
 // Requests
 
-/// `wrap` in `fauxSetup` of the runner: records each request of one incarnation's faux core as a `requests.jsonl` line
-/// and every event the core streams for it.
+/// Records each request of one incarnation's faux core as a `requests.jsonl` line and every event the core streams for
+/// it.
 ///
 /// The runner replaces the core stream's `push` to see each event as the core pushes it. Rust's stream has no such
 /// hook, so the provider returns a stream of its own that a task fills from the core's: one more task turn per event
@@ -1864,12 +1870,10 @@ impl RequestRecorder {
     }
 }
 
-/// The start of `SUMMARIZATION_SYSTEM_PROMPT` of `compaction.ts`, the system prompt of an overflow compaction's summary
-/// request.
+/// The start of the system prompt of an overflow compaction's summary request.
 const SUMMARY_PROMPT: &str = "You are a context summarization assistant.";
 
-/// The start of `CONTINUATION_PROMPT` of `compaction.ts` (patch 02), the last user message of every other compaction's
-/// summary request.
+/// The start of the last user message of every other compaction's summary request.
 const CONTINUATION_PROMPT: &str = "This message is not from the user";
 
 /// Whether a message's content (as JSON) starts with `prompt`, as a string or in one of its text blocks.
@@ -1885,8 +1889,8 @@ fn content_starts_with(content: &Value, prompt: &str) -> bool {
     }
 }
 
-/// `isSummaryRequest` of the runner: whether a request's context (as JSON) is a compaction's summary request, from a
-/// transcript (its system prompt) or continuing the conversation (its last user message).
+/// Whether a request's context (as JSON) is a compaction's summary request, from a transcript (its system prompt) or
+/// continuing the conversation (its last user message).
 pub fn is_summary_request(context: &Value) -> bool {
     let messages = context["messages"].as_array();
     let transcript = messages.into_iter().flatten().any(|message| {
@@ -1901,7 +1905,7 @@ pub fn is_summary_request(context: &Value) -> bool {
     transcript || continuation
 }
 
-/// `requestOptions` of the runner for `streamSimple`: the options as JSON, without the abort signal and callbacks.
+/// The options of a `streamSimple` request as JSON, without the abort signal and callbacks.
 fn simple_options_json(options: &SimpleStreamOptions) -> Value {
     let mut out = serde_json::Map::new();
     stream_options_json(&options.base, &mut out);
@@ -1912,7 +1916,7 @@ fn simple_options_json(options: &SimpleStreamOptions) -> Value {
     Value::Object(out)
 }
 
-/// `requestOptions` of the runner for `stream`: the stream options and the provider's own ones.
+/// The options of a `stream` request: the stream options and the provider's own ones.
 fn provider_options_json(options: &ProviderStreamOptions) -> Value {
     let mut out = serde_json::Map::new();
     stream_options_json(&options.base, &mut out);
@@ -2052,7 +2056,9 @@ fn build_tool(
         ]
         .contains(&key.as_str())
         {
-            return Err(Problem::NotYet(format!("tool field {key} is not mapped")));
+            return Err(Problem::Unsupported(format!(
+                "tool field {key} is not mapped"
+            )));
         }
     }
     let name = spec["name"].as_str().unwrap_or_default().to_owned();
@@ -2090,7 +2096,6 @@ fn build_tool(
     }))
 }
 
-/// `execute` of `buildTool` in the runner.
 async fn execute(
     name: &str,
     run: &[Value],
@@ -2212,11 +2217,10 @@ async fn execute(
 // ---------------------------------------------------------------------------------------------------------------------
 // MCP servers
 
-/// `connectMcpServer` of the runner: a server on an in-memory transport that answers `initialize` with its
-/// `instructions` and the tools capability, `tools/list` with its tools, and `tools/call` with the tool's `result`, its
-/// `error` as a JSON-RPC error, or else one text block `<tool name> <arguments JSON>`. A tool with a `gate` answers a
-/// call only once that gate is open. Every message the server receives goes to `mcp.jsonl`. The client has the options
-/// of the app's McpServer.
+/// A server on an in-memory transport that answers `initialize` with its `instructions` and the tools capability,
+/// `tools/list` with its tools, and `tools/call` with the tool's `result`, its `error` as a JSON-RPC error, or else one
+/// text block `<tool name> <arguments JSON>`. A tool with a `gate` answers a call only once that gate is open. Every
+/// message the server receives goes to `mcp.jsonl`. The client has the options of the app's McpServer.
 async fn connect_mcp_server(
     spec: &Value,
     state: &Arc<RunState>,
@@ -2277,8 +2281,7 @@ async fn connect_mcp_server(
         .start()
         .await
         .map_err(|error| failed(format!("mcp server start: {error}")))?;
-    // The app's request timeout: the server entry's `timeoutMs`, 60 s unless the config sets `timeout`
-    // (server/src/mcp/config.ts).
+    // The app's request timeout: the server entry's `timeoutMs`, 60 s unless the config sets `timeout`.
     let mut options = McpClientOptions::new("agent-app", "1.0.0");
     options.request_timeout_ms = Some(MCP_REQUEST_TIMEOUT_MS);
     let client = Arc::new(McpClient::new(options));
@@ -2289,8 +2292,7 @@ async fn connect_mcp_server(
     Ok(client)
 }
 
-/// `MCP_REQUEST_TIMEOUT_MS` of the runner: the app's `DEFAULT_TIMEOUT_SECONDS` (60) of ~/code/agent
-/// server/src/mcp/config.ts, in ms.
+/// The app's default MCP request timeout of 60 seconds, in ms.
 const MCP_REQUEST_TIMEOUT_MS: f64 = 60_000.0;
 
 /// The answer of the runner's MCP server to one request: its result, or the JSON-RPC error object.
@@ -2354,8 +2356,7 @@ fn answer_mcp_request(spec: &Value, method: &str, params: &Value) -> Result<Valu
     }
 }
 
-/// `mcpServerTools` of the runner, `#open` of the app's McpServer: the tools, when the server has the tools
-/// capability.
+/// The tools, when the server has the tools capability.
 async fn mcp_server_tools(client: &McpClient) -> Result<Vec<McpTool>, Problem> {
     let has_tools = client
         .server_capabilities()
@@ -2369,9 +2370,8 @@ async fn mcp_server_tools(client: &McpClient) -> Result<Vec<McpTool>, Problem> {
         .map_err(|error| failed(format!("mcp tools/list: {error}")))
 }
 
-/// `mcpServerExtension` of the runner, `serverExtension` of the app's McpServers (~/code/agent
-/// server/src/mcp/servers.ts): one `exposure` for the whole server, `direct` (the default), `codemode` or `deferred`,
-/// the latter two deferred.
+/// The extension the app's McpServers makes of a server: one `exposure` for the whole server, `direct` (the default),
+/// `codemode` or `deferred`, the latter two deferred.
 fn mcp_server_extension(spec: &Value, client: &Arc<McpClient>, tools: Vec<McpTool>) -> Extension {
     let server_name = spec["name"].as_str().unwrap_or_default();
     let namespace = mcp_namespace(server_name);
@@ -2458,7 +2458,7 @@ fn mcp_server_extension(spec: &Value, client: &Arc<McpClient>, tools: Vec<McpToo
 // ---------------------------------------------------------------------------------------------------------------------
 // Storage
 
-/// `recordingStorage` of the runner: counts stored batches, crashes after `crash.afterCommit`, and counts the calls in
+/// Counts stored batches, crashes after `crash.afterCommit`, and counts the calls in
 /// flight for the idle check.
 struct RecordingStorage {
     inner: pi_durable::storage::sqlite::SqliteStorage,

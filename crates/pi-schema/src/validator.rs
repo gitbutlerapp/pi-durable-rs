@@ -1,21 +1,18 @@
-//! Port of packages/schema/src/validator.ts at upstream 0b251093e.
-//!
 //! compile(): a schema to a Validator, whose `check` is the fast boolean path and whose `errors` explains failures.
 //!
-//! Deviations:
-//! - compile() returns a `Result` where upstream throws.
-//! - The Validator owns a copy of its schema and options. Its explainer borrows them, so it is built per errors()
-//!   call instead of kept (upstream resets the explainer's memo per call too, so the errors are the same).
+//! - compile() returns a `Result` where the TypeScript pi-schema throws.
+//! - The Validator owns a copy of its schema and options. Its explainer borrows them, so it is built per errors() call
+//!   instead of kept. The explainer's memo is per call either way, so the errors are the same.
 //! - `Validator<T>`'s static type is not carried: a valid value is a `serde_json::Value`, and a builder's
 //!   `Schema<T>` names the Rust type it deserializes into.
 //! - compile() returns a `Validator` whatever the options; with `coerce: true` it is a `CoercingValidator` that
-//!   `into_coercing()` returns, where upstream returns the subclass directly (TypeScript picks the type by an
+//!   `into_coercing()` returns, where TypeScript returns the subclass directly (TypeScript picks the type by an
 //!   overload). `CoercingValidator` derefs to its `Validator`.
-//! - The coercer is built per coerce() call, as the explainer is per errors() call (upstream resets its memo per call).
-//! - check(), errors(), validate(), coerce() and parse() return `Err(StackOverflow)` where upstream's throw
+//! - The coercer is built per coerce() call, as the explainer is per errors() call.
+//! - check(), errors(), validate(), coerce() and parse() return `Err(StackOverflow)` where JavaScript throws
 //!   `RangeError: Maximum call stack size exceeded`: for a `$ref` cycle that consumes nothing, a value that recurses
 //!   through more than `checks::MAX_DEPTH` references, and a value nested more than `MAX_DEPTH` levels deep given to
-//!   coerce() or parse(). Upstream's `check` is a property holding a plain function; Rust's is a method, and
+//!   coerce() or parse(). In TypeScript `check` is a property holding a plain function; Rust's is a method, and
 //!   check_fn() returns the plain function, which also returns the error.
 
 use std::sync::Arc;
@@ -64,7 +61,7 @@ impl Validator {
         }
     }
 
-    /// Whether `value` is valid. Fails with `StackOverflow` where upstream's throws a RangeError.
+    /// Whether `value` is valid. Fails with `StackOverflow` where JavaScript throws a RangeError.
     pub fn check(&self, value: &Value) -> Result<bool, StackOverflow> {
         catch_overflow(|| (self.check)(value))
     }
@@ -120,8 +117,7 @@ impl Validator {
         &self.options
     }
 
-    /// The validator as a `CoercingValidator` when it was compiled with `coerce: true`, else `None` (upstream's
-    /// validator then has no `coerce` or `parse`).
+    /// The validator as a `CoercingValidator` when it was compiled with `coerce: true`, else `None`.
     pub fn into_coercing(self) -> Option<CoercingValidator> {
         self.options
             .coerce
@@ -149,9 +145,8 @@ impl CoercingValidator {
     /// every rule). Only the changed paths are copied, and `value` is never modified. Values that cannot be coerced
     /// stay as they are.
     ///
-    /// Rust-only: a value nested more than `MAX_DEPTH` levels deep fails with `StackOverflow`. The coercer copies and
-    /// compares the subtrees it walks, recursively, so it bounds their depth before it starts; upstream walks until
-    /// V8's stack runs out.
+    /// A value nested more than `MAX_DEPTH` levels deep fails with `StackOverflow`. The coercer copies and compares the
+    /// subtrees it walks, recursively, so it bounds their depth before it starts.
     pub fn coerce(&self, value: &Value) -> Result<Value, StackOverflow> {
         if deeper_than(value, MAX_DEPTH) {
             return Err(StackOverflow);
@@ -233,8 +228,8 @@ mod tests {
         }
     }
 
-    // Upstream's check() throws `RangeError: Maximum call stack size exceeded` for each of these, and so do errors()
-    // and parse(); coerce() cuts the cycle at its re-entry point and returns the value (Node 24 at the pin).
+    // The TypeScript pi-schema's check() throws `RangeError: Maximum call stack size exceeded` for each of these, and
+    // so do errors() and parse(); coerce() cuts the cycle at its re-entry point and returns the value (Node 24).
     #[test]
     fn a_ref_cycle_that_consumes_nothing_fails_with_a_stack_overflow() {
         for schema in [

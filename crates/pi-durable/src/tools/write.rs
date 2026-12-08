@@ -1,8 +1,3 @@
-//! Port of packages/durable/src/tools/write.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: `WriteToolInput` is a struct read from the validated arguments. Thrown errors are
-//! [`ToolError`], or the environment's `FileError` (`getOrThrow`), in an [`AbortReason`].
-
 use std::sync::{Arc, LazyLock};
 
 use chord::context::Context;

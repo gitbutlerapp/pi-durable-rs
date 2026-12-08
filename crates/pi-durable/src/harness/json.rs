@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/harness/json.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `target` is a Chord [`Draft`] and `key` a [`Seg`]: Rust drafts are explicit handles, not Proxies. A key that
-//!   names an object member is `Seg::Key`, an array index `Seg::Index`; `fields` keys the same way.
-//! - The `__proto__` guard is not needed: a draft reads own members only.
-//! - The recursion adds stack as the value nests (`pi_js::depth::grow`), where upstream's runs on V8's stack.
-
 use chord::delta::{Draft, Json, Seg, TypeError, append_text};
 use indexmap::IndexMap;
 

@@ -1,10 +1,3 @@
-//! Port of packages/durable/src/harness/define.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: these are identity functions or plain constructors over the Rust types
-//! (`harness/types.rs`), which carry no type parameters for a tool's arguments, details, or checkpoint. `hook()` takes
-//! the task and its hook map `H`, whose handlers are each optional (`Partial<HooksOf<K>>`). `hookTask()` serializes
-//! its typed input to JSON.
-
 use std::sync::Arc;
 
 use chord::json::JsonValue;

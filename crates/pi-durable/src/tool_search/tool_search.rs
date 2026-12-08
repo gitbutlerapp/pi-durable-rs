@@ -1,13 +1,6 @@
-//! Port of packages/durable/src/tool-search/tool-search.ts at upstream 0b251093e.
-//!
 //! The `tool_search` tool, a copy of the coding agent's: the model searches the deferred tools it is not offered yet,
 //! and the matches are loaded with `control.addTools`, so the next request offers them. Loading writes the
 //! conversation's `modelTools` (its `add`), so loaded tools stay offered on that branch, also after a compaction.
-//!
-//! Deviations from upstream: `schemaText`'s `seen` set holds the addresses of the subschemas inside the tool's
-//! `parameters`, as JavaScript's `Set` holds object identities. Property names are read in JavaScript's
-//! `Object.entries` order: array index keys ascending, then the other keys in insertion order. The thrown `Error`s are
-//! [`ToolSearchError`].
 
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
@@ -61,7 +54,7 @@ pub struct ToolSearchToolDetails {
     pub loaded: Vec<String>,
 }
 
-/// The errors `tool_search` throws, with upstream's messages.
+/// The errors `tool_search` throws.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ToolSearchError {
     #[error("query must not be empty")]

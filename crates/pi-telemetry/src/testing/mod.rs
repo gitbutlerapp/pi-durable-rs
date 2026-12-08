@@ -1,5 +1,3 @@
-//! Port of packages/telemetry/src/testing/index.ts at upstream 0b251093e.
-
 pub mod conformance;
 pub mod types;
 

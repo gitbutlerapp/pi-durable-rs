@@ -1,9 +1,5 @@
-//! Port of packages/ai/src/utils/node-http-proxy.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The target is a `&str`; upstream also takes a `URL`, which a Rust caller passes as `url.as_str()`. URLs are
-//!   `url::Url`, which parses as WHATWG `URL` does.
-//! - The thrown errors are [`NodeHttpProxyError`], with upstream's messages.
+//! - The target is a `&str`. URLs are `url::Url`, which parses as WHATWG `URL` does.
+//! - The errors are [`NodeHttpProxyError`].
 
 use url::Url;
 

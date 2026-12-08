@@ -1,6 +1,3 @@
-//! Port of packages/mcp/src/transports/in-memory.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `queueMicrotask(() => peer.deliver(copy))` is a channel to a delivery task the peer starts in `start()`,
 //!   so messages arrive after `send` returns and in the order they were sent. The task needs a tokio runtime.
 //! - `structuredClone(message)` is `clone()`, which refuses a message nested more than `pi_js::MAX_DEPTH` levels

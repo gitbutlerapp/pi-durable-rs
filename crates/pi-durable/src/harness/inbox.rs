@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/harness/inbox.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The boundary reads the draft's items as [`InboxItem`] values; writes go through the draft of `pi.inbox`
-//!   (`Boundary.inbox`), whose `items` array the boundary splices positionally as upstream does.
-//! - `appendEntry(UserEntry, conversationId, { model })` is the untyped append of a `pi.user` draft whose keys are in
-//!   the order the typed overload's spread gives (`model`, then `kind`).
-
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};
 
@@ -175,7 +167,7 @@ pub async fn prepare_boundary(
     })
 }
 
-/// Place the queued items a boundary selects (spec §6): every write, the first or all steers, and at `final` the
+/// Place the queued items a boundary selects: every write, the first or all steers, and at `final` the
 /// first or all follow-ups. A selected reset turns a `postTools` boundary into `final`. Writes are placed first and
 /// user items after them, each in ID order, so user items queued before a reset run in the new context. A write whose
 /// head targets an entry before the active range, including a range started earlier in this commit, is stale.

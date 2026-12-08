@@ -1,4 +1,4 @@
-//! yaml 2.9.0 dist/parse: the lexer, the CST parser and the line counter.
+//! The lexer, the CST parser and the line counter.
 
 pub mod cst;
 pub mod lexer;

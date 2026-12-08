@@ -1,5 +1,3 @@
-//! Port of packages/schema/src/index.ts at upstream 0b251093e.
-//!
 //! JSON Schema validation (drafts 2020-12 and 7) without eval: compile() builds a schema into plain closures once.
 //! The builders return plain JSON Schema objects typed with the values they accept.
 

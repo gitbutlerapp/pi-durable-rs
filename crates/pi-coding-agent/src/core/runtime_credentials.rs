@@ -1,6 +1,3 @@
-//! Port of packages/coding-agent/src/core/runtime-credentials.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - The persistent store is an `Arc<dyn CredentialStore>`, and the overrides and pending modifications are shared
 //!   with the futures `modify` and `delete` return, which outlive the call.
 //! - `modify` runs the store's modification on its own tokio task, so it settles even when the caller drops the

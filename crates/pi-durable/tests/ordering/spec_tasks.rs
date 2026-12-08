@@ -1,4 +1,4 @@
-//! Guarantees of packages/durable/docs/spec.md about the Harness: task waits and close.
+//! Guarantees about the Harness: task waits and close.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -167,10 +167,9 @@ async fn wait_continuations(continuation: Continuation) {
     );
 }
 
-/// spec.md:1915-1917 and 1920-1923, group-commit.md:28-29 and 217-220: the continuation of a `waitForTask()` that a
-/// commit resolves starts after the host observers got the commit and before the next commit is published. Upstream
-/// runs the continuations on the Session's event loop; here each waiter is a host thread with a single-threaded
-/// runtime of its own that makes and continues its wait through `Harness::run_on_core`.
+/// The continuation of a `waitForTask()` that a commit resolves starts after the host observers got the commit and
+/// before the next commit is published. Each waiter is a host thread with a single-threaded runtime of its own that
+/// makes and continues its wait through `Harness::run_on_core`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_wait_for_task_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published()
  {
@@ -178,7 +177,7 @@ async fn a_wait_for_task_continuation_run_on_the_core_from_a_host_thread_starts_
 }
 
 /// As [`a_wait_for_task_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published`], with the waits
-/// made and continued on the Session's core: the form upstream's event loop gives.
+/// made and continued on the Session's core.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_wait_for_task_continuation_on_the_core_starts_before_the_next_commit_is_published() {
     wait_continuations(Continuation::Core).await;
@@ -341,9 +340,8 @@ fn check_settling_is_newest(published: &[Published], id: SubmissionId, violation
     }
 }
 
-/// spec.md:1922-1923, group-commit.md:219-220: the continuation of a `Submission.wait()` that a commit resolves starts
-/// before the next commit is published. Upstream runs the continuations on the Session's event loop; here each waiter
-/// is a host thread with a single-threaded runtime of its own that submits, waits and continues through
+/// The continuation of a `Submission.wait()` that a commit resolves starts before the next commit is published. Each
+/// waiter is a host thread with a single-threaded runtime of its own that submits, waits and continues through
 /// `Harness::run_on_core`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_submission_wait_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published()
@@ -366,10 +364,10 @@ async fn a_submission_wait_continuation_run_on_the_core_from_a_multi_thread_call
     submission_wait_continuations(Continuation::RunOnCore).await;
 }
 
-/// spec.md:1960-1965: close listeners run when close begins, and the Harness signals task invocations after every
-/// close listener ran. Close listeners are subscribed from several threads, tasks run, and another thread closes the
-/// Harness while load callers commit. Every invocation's abort listener, which runs where the signal fires (on the
-/// core, the one form this covers), finds every close listener ran.
+/// Close listeners run when close begins, and the Harness signals task invocations after every close listener ran.
+/// Close listeners are subscribed from several threads, tasks run, and another thread closes the Harness while load
+/// callers commit. Every invocation's abort listener, which runs where the signal fires (on the core, the one form this
+/// covers), finds every close listener ran.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn task_invocations_are_signalled_after_every_close_listener_ran() {
     const LISTENERS: usize = 8;
@@ -551,11 +549,10 @@ async fn abort_then_close(continuation: Continuation) {
     }
 }
 
-/// scheduler.ts:1957-1962, harness-tasks.test.ts ("signals and joins the run before returning, then runs the abort
-/// handler"): `abortTask()` signals and joins the run and returns; its abort handler starts in a later step of the
-/// core. After `await abortTask(id); await close()`, the continuation calls `close()` before the core's next step, so
-/// close seals admission before the abort handler starts. Upstream's caller runs on the Session's event loop; here it
-/// is a host thread with a single-threaded runtime of its own that runs both calls through `Harness::run_on_core`.
+/// `abortTask()` signals and joins the run and returns; its abort handler starts in a later step of the core. After
+/// `await abortTask(id); await close()`, the continuation calls `close()` before the core's next step, so close seals
+/// admission before the abort handler starts. The caller is a host thread with a single-threaded runtime of its own
+/// that runs both calls through `Harness::run_on_core`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_after_an_awaited_abort_task_run_on_the_core_from_a_host_thread_seals_before_the_abort_handler_starts()
  {
@@ -586,9 +583,9 @@ struct Reported {
     call_back_rejected: bool,
 }
 
-/// spec.md:6903-6905: `HarnessOptions.onReport` gets the error that fails the Session once, after the Session is
-/// sealed, so a report handler that calls back finds it failed. Callers on several threads commit while one commit is
-/// refused, which fails the Session; the handler commits back and records what it found.
+/// `HarnessOptions.onReport` gets the error that fails the Session once, after the Session is sealed, so a report
+/// handler that calls back finds it failed. Callers on several threads commit while one commit is refused, which fails
+/// the Session; the handler commits back and records what it found.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn on_report_gets_the_failure_once_after_the_session_is_sealed() {
     const PER_CALLER: usize = 8;

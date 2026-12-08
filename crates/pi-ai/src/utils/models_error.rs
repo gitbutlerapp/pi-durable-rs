@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/models-error.ts at upstream 0b251093e.
-
 use std::error::Error;
 use std::sync::Arc;
 

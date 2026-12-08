@@ -1,11 +1,6 @@
-//! Port of packages/durable/src/env/decode.ts at upstream 0b251093e.
-//!
 //! Decoding that matches `new TextDecoder().decode(bytes)` of the whole input when the input arrives in pieces. Node's
 //! streaming decoder with BOM handling can drop a U+FEFF that follows a chunk boundary, not only a leading byte-order
 //! mark, so these decoders turn BOM handling off and drop a leading mark themselves.
-//!
-//! Deviation from upstream: JavaScript's `TextDecoder` is a global. Rust has none, so [`TextDecoder`] is
-//! `pi_js::TextDecoder`, a port of Node's UTF-8 decoder; upstream creates it only with `ignoreBOM: true`.
 
 pub use pi_js::TextDecoder;
 use pi_js::TextDecoderOptions;

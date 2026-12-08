@@ -1,20 +1,14 @@
-//! Port of packages/coding-agent/src/core/provider-composer.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `getApiProvider` comes from packages/ai/src/compat.ts, which sync/paths.toml leaves out of the port. Its API
-//!   provider registry is below ([`register_api_provider`], [`get_api_provider`], [`unregister_api_providers`]), and
-//!   sync/paths.toml maps those declarations of compat.ts to this file. The registry starts with the built-in APIs
-//!   the port has ([`register_built_in_api_providers`]), as compat.ts's registry does once the module loads.
-//! - `OAuthLoginCallbacks` and its prompt types come from packages/ai/src/compat/extension-oauth-types.ts, which
-//!   phase 7 ports. They are defined below until then, and sync/paths.toml maps them to this file.
-//!   `OAuthPrompt.allowEmpty` has no field in pi-ai's text prompt, so it is dropped when a prompt is passed on, and an
-//!   `OAuthSelectOption` becomes an option without description.
+//! - The API provider registry that `getApiProvider` reads is below ([`register_api_provider`], [`get_api_provider`],
+//!   [`unregister_api_providers`]). It starts with the built-in APIs ([`register_built_in_api_providers`]).
+//! - `OAuthLoginCallbacks` and its prompt types are defined below. `OAuthPrompt.allowEmpty` has no field in pi-ai's
+//!   text prompt, so it is dropped when a prompt is passed on, and an `OAuthSelectOption` becomes an option without
+//!   description.
 //! - A function that throws is one that returns `Err(ProviderComposeError)` with the same message.
 //! - A composed provider's `getModels()` and `getAllModels()` cannot fail in Rust: they return no models where
-//!   upstream throws, which `Models` treats as having no models.
+//!   the TypeScript pi throws, which `Models` treats as having no models.
 //! - Spreads of model fields that are structs (`inputLimits`, `compat`, `samplingParams`) merge their JSON objects.
 //! - The refreshed extension models are validated before `publish`, not inside its `update`, since a pi-ai update
-//!   cannot fail. A refresh with an invalid list rejects without publishing, as upstream's rejected update does.
+//!   cannot fail. A refresh with an invalid list rejects without publishing.
 //! - `streamSimple` of an extension receives the `StreamOptions` part of the options `stream()` gets; the
 //!   API-specific extra options have no place in `SimpleStreamOptions`.
 
@@ -61,11 +55,9 @@ fn compose_error(message: impl Into<String>) -> ProviderComposeError {
     ProviderComposeError(message.into())
 }
 
-// From packages/ai/src/compat.ts (out of the port, the legacy global API): its API provider registry, which
-// `getApiProvider` reads. sync/paths.toml maps these declarations to this file, so the sync follows upstream's changes
-// to them.
+// The API provider registry of the legacy global API, which `getApiProvider` reads.
 
-/// `ApiStreamFunction` and `ApiStreamSimpleFunction` of compat.ts: a stream function that throws
+/// `ApiStreamFunction` and `ApiStreamSimpleFunction`: a stream function that throws
 /// (`Err`) on a model of another API.
 pub type ApiStreamFunction<TOptions> = Arc<
     dyn Fn(
@@ -77,7 +69,7 @@ pub type ApiStreamFunction<TOptions> = Arc<
         + Sync,
 >;
 
-/// `ApiProvider` of compat.ts: the stream implementation of an API.
+/// `ApiProvider`: the stream implementation of an API.
 #[derive(Clone)]
 pub struct ApiProvider {
     pub api: Api,
@@ -85,7 +77,7 @@ pub struct ApiProvider {
     pub stream_simple: StreamFunction<SimpleStreamOptions>,
 }
 
-/// `ApiProviderInternal` of compat.ts: a registered API provider, whose functions check the model's API.
+/// `ApiProviderInternal`: a registered API provider, whose functions check the model's API.
 #[derive(Clone)]
 pub struct ApiProviderInternal {
     pub api: Api,
@@ -93,7 +85,7 @@ pub struct ApiProviderInternal {
     pub stream_simple: ApiStreamFunction<SimpleStreamOptions>,
 }
 
-/// `RegisteredApiProvider` of compat.ts.
+/// `RegisteredApiProvider`.
 struct RegisteredApiProvider {
     provider: ApiProviderInternal,
     source_id: Option<String>,
@@ -101,8 +93,7 @@ struct RegisteredApiProvider {
 
 /// `apiProviderRegistry`: a `Map`, so an `IndexMap` that keeps the order of first registration.
 ///
-/// compat.ts calls `registerBuiltInApiProviders()` when it loads, so the registry holds the built-in APIs before
-/// anything reads it. Its first use here does the same.
+/// Its first use registers the built-in APIs, so the registry holds them before anything reads it.
 static API_PROVIDER_REGISTRY: LazyLock<RwLock<IndexMap<String, RegisteredApiProvider>>> =
     LazyLock::new(|| {
         let mut registry = IndexMap::new();
@@ -110,7 +101,7 @@ static API_PROVIDER_REGISTRY: LazyLock<RwLock<IndexMap<String, RegisteredApiProv
         RwLock::new(registry)
     });
 
-/// `wrapStream` of compat.ts.
+/// `wrapStream`.
 fn wrap_stream<TOptions: 'static>(
     api: Api,
     stream: StreamFunction<TOptions>,
@@ -126,7 +117,7 @@ fn wrap_stream<TOptions: 'static>(
     })
 }
 
-/// `wrapStreamSimple` of compat.ts.
+/// `wrapStreamSimple`.
 fn wrap_stream_simple(
     api: Api,
     stream_simple: StreamFunction<SimpleStreamOptions>,
@@ -134,7 +125,7 @@ fn wrap_stream_simple(
     wrap_stream(api, stream_simple)
 }
 
-/// `registerApiProvider` of compat.ts.
+/// `registerApiProvider`.
 pub fn register_api_provider(provider: ApiProvider, source_id: Option<&str>) {
     register_api_provider_in(&mut API_PROVIDER_REGISTRY.write(), provider, source_id);
 }
@@ -157,7 +148,7 @@ fn register_api_provider_in(
     registry.insert(provider.api, registered);
 }
 
-/// `getApiProvider` of compat.ts.
+/// `getApiProvider`.
 pub fn get_api_provider(api: &str) -> Option<ApiProviderInternal> {
     API_PROVIDER_REGISTRY
         .read()
@@ -165,7 +156,7 @@ pub fn get_api_provider(api: &str) -> Option<ApiProviderInternal> {
         .map(|entry| entry.provider.clone())
 }
 
-/// `getApiProviders` of compat.ts.
+/// `getApiProviders`.
 pub fn get_api_providers() -> Vec<ApiProviderInternal> {
     API_PROVIDER_REGISTRY
         .read()
@@ -174,16 +165,14 @@ pub fn get_api_providers() -> Vec<ApiProviderInternal> {
         .collect()
 }
 
-/// `unregisterApiProviders` of compat.ts: remove every API provider registered with `source_id`.
+/// `unregisterApiProviders`: remove every API provider registered with `source_id`.
 pub fn unregister_api_providers(source_id: &str) {
     API_PROVIDER_REGISTRY
         .write()
         .retain(|_, entry| entry.source_id.as_deref() != Some(source_id));
 }
 
-/// `BUILTIN_APIS` of compat.ts, in its order, with the APIs the port has: upstream lists ten, and the other eight
-/// (openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex,
-/// mistral-conversations, bedrock-converse-stream, pi-messages) are phase 7.
+/// `BUILTIN_APIS`, the built-in APIs in registration order.
 fn builtin_apis() -> [(Api, ProviderStreams); 2] {
     [
         (
@@ -197,12 +186,8 @@ fn builtin_apis() -> [(Api, ProviderStreams); 2] {
     ]
 }
 
-/// `registerBuiltInApiProviders` of compat.ts: registers the builtin API implementations into the api-registry
-/// without clobbering existing entries, since an extension may already have registered an override for a builtin
-/// api id.
-///
-/// Upstream also records each builtin's provider in `builtinApiProviderInstances`, which only compat.ts's own
-/// `stream()` and `streamSimple()` read; those are out of the port, so the map is too.
+/// `registerBuiltInApiProviders`: registers the builtin API implementations into the api-registry without clobbering
+/// existing entries, since an extension may already have registered an override for a builtin api id.
 pub fn register_built_in_api_providers() {
     register_built_in_api_providers_in(&mut API_PROVIDER_REGISTRY.write());
 }
@@ -223,7 +208,7 @@ fn register_built_in_api_providers_in(registry: &mut IndexMap<String, Registered
     }
 }
 
-/// `OAuthPrompt` of extension-oauth-types.ts.
+/// `OAuthPrompt`.
 ///
 /// Legacy extension OAuth prompt.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,7 +221,7 @@ pub struct OAuthPrompt {
     pub allow_empty: Option<bool>,
 }
 
-/// `OAuthAuthInfo` of extension-oauth-types.ts.
+/// `OAuthAuthInfo`.
 ///
 /// Legacy extension OAuth authorization link.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,7 +231,7 @@ pub struct OAuthAuthInfo {
     pub instructions: Option<String>,
 }
 
-/// `OAuthDeviceCodeInfo` of extension-oauth-types.ts.
+/// `OAuthDeviceCodeInfo`.
 ///
 /// Legacy extension OAuth device-code notification.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -266,14 +251,14 @@ pub struct OAuthDeviceCodeInfo {
     pub expires_in_seconds: Option<f64>,
 }
 
-/// `OAuthSelectOption` of extension-oauth-types.ts.
+/// `OAuthSelectOption`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthSelectOption {
     pub id: String,
     pub label: String,
 }
 
-/// `OAuthSelectPrompt` of extension-oauth-types.ts.
+/// `OAuthSelectPrompt`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthSelectPrompt {
     pub message: String,
@@ -290,7 +275,7 @@ pub type OAuthSelectCallback = Arc<
         + Sync,
 >;
 
-/// `OAuthLoginCallbacks` of extension-oauth-types.ts.
+/// `OAuthLoginCallbacks`.
 ///
 /// Callback surface retained only for coding-agent extension compatibility.
 #[derive(Clone)]
@@ -413,7 +398,7 @@ pub struct ProviderClassifierModelConfig {
 
 #[allow(
     clippy::large_enum_variant,
-    reason = "model configs are passed by value as upstream passes objects"
+    reason = "model configs are passed by value"
 )]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProviderModelConfig {
@@ -1797,8 +1782,8 @@ pub fn compose_model_provider(
                         _ => None,
                     };
                     let state = composition.clone();
-                    // What the update threw: upstream's update throws, which rejects the publication. An update
-                    // runs only for a current refresh, so a superseded or aborted one ends quietly.
+                    // What the update threw, which rejects the publication. An update runs only for a current refresh,
+                    // so a superseded or aborted one ends quietly.
                     let thrown: Arc<parking_lot::Mutex<Option<ProviderComposeError>>> =
                         Arc::default();
                     let update_thrown = thrown.clone();
@@ -2144,7 +2129,7 @@ mod tests {
         let provider =
             compose_model_provider("p", Some(base), &ModelConfig::default(), None).unwrap();
         assert_eq!((provider.get_models)().unwrap().len(), 2);
-        // A base catalog that throws later makes getModels() and getAllModels() throw, as upstream's do.
+        // A base catalog that throws later makes getModels() and getAllModels() throw.
         let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let failing = Arc::new(Provider {
             get_models: {
@@ -2487,8 +2472,8 @@ mod tests {
             .collect()
     }
 
-    // compat.ts registers the built-in APIs when it loads, so a models.json provider with no built-in base streams
-    // through the built-in Anthropic Messages API.
+    // The registry starts with the built-in APIs, so a models.json provider with no built-in base streams through the
+    // built-in Anthropic Messages API.
     #[tokio::test]
     async fn a_models_json_provider_without_base_streams_through_a_built_in_api() {
         let (_dir, model_config) = load_models_json(json!({
@@ -2549,7 +2534,7 @@ mod tests {
         assert_eq!(urls, ["https://proxy.example/v1/messages?beta=true"]);
     }
 
-    // `registerBuiltInApiProviders` registers the ported built-in APIs in BUILTIN_APIS's order and keeps an
+    // `registerBuiltInApiProviders` registers the built-in APIs in BUILTIN_APIS's order and keeps an
     // override registered for a built-in api id.
     #[test]
     fn the_registry_starts_with_the_built_in_apis() {
@@ -2586,7 +2571,7 @@ mod tests {
             .collect()
     }
 
-    // compat.ts's registry (`registerApiProvider`, `getApiProvider`, `unregisterApiProviders`). The registry is
+    // The registry (`registerApiProvider`, `getApiProvider`, `unregisterApiProviders`). The registry is
     // global, so this one test holds every API name starting with `registry-test-`.
     #[tokio::test]
     async fn the_api_provider_registry_follows_compat_ts() {

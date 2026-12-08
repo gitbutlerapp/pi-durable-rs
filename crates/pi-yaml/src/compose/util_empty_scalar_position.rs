@@ -1,5 +1,3 @@
-//! Port of yaml 2.9.0 dist/compose/util-empty-scalar-position.js.
-
 use super::composer::len;
 use crate::parse::cst::{Token, TokenType};
 

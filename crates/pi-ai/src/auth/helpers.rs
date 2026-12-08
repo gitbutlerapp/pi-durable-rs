@@ -1,6 +1,4 @@
-//! Port of packages/ai/src/auth/helpers.ts at upstream 0b251093e.
-//!
-//! `lazyOAuth` caches the loader's future like upstream caches its promise, a rejection included. A cached rejection
+//! `lazy_oauth` caches the loader's future, a rejection included. A cached rejection
 //! is shared, so later calls get an `AuthError` that wraps it (same message, `source()` is the original).
 
 use std::error::Error;
@@ -98,11 +96,9 @@ pub struct LazyOAuthInput {
 type SharedLoadError = Arc<dyn Error + Send + Sync>;
 type Loading = Shared<BoxFuture<'static, Result<OAuthAuth, SharedLoadError>>>;
 
-/// Wraps a dynamically imported `OAuthAuth` so provider definitions can
-/// advertise OAuth without importing the implementation. The flow loads on
-/// first `login`/`refresh`/`toAuth` call; callers keep Node-only flow code out
-/// of bundles by loading through a bundler-opaque dynamic import (variable
-/// specifier, see the bedrock lazy wrapper).
+/// Wraps a lazily loaded `OAuthAuth` so provider definitions can
+/// advertise OAuth without loading the implementation. The flow loads on
+/// first `login`/`refresh`/`toAuth` call.
 pub fn lazy_oauth(input: LazyOAuthInput) -> OAuthAuth {
     let promise: Arc<Mutex<Option<Loading>>> = Arc::new(Mutex::new(None));
     let load = input.load;

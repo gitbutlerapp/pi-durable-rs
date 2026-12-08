@@ -1,24 +1,3 @@
-//! Port of packages/durable/src/env/index.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `Result<TValue, TError>` is Rust's `Result`: `ok` is `Ok`, `err` is `Err`, `getOrThrow` is `?` and
-//!   `getOrUndefined` is `.ok()`. `toError(unknown)` has no Rust counterpart: errors are typed, so a cause is an
-//!   [`ErrorCause`] made from the error value itself.
-//! - `FileError` and `ExecutionError` are structs with a code enum; `Display` is the message, `source()` the cause,
-//!   and `name()` upstream's `error.name`.
-//! - Interfaces with methods are `async_trait` traits; a `Context` is passed as `&Context`. `TextLineReader` and
-//!   `DirReader` read a cursor forward, so their methods take `&mut self`; `BinaryReader` reads by position and
-//!   `FileWatcher` stops idempotently, so theirs take `&self`.
-//! - Inline option records (`{ maxLines?: number }`, `{ recursive?: boolean }`, ...) and the page `next` returns are
-//!   named structs. `string | Uint8Array` content is [`FileContent`], `string | readonly string[]` commands are
-//!   [`ExecCommand`].
-//! - Numbers that callers pass and environments check (offsets, lengths, line numbers, limits, timeouts) are `f64`, as
-//!   upstream checks JavaScript numbers. Sizes and positions environments report are integers.
-//! - `FileSystem.cleanup` and `Shell.cleanup` are one method of TypeScript's `ExecutionEnv`. Rust declares it once, on
-//!   [`ExecutionEnv`], so calling it on an environment is not ambiguous.
-//! - The optional `FileSystem.listFiles` is a provided method that fails with `not_supported`, what upstream's callers
-//!   already handle by falling back to their own walk.
-
 pub mod decode;
 pub mod line_scan;
 pub mod node;
@@ -32,7 +11,7 @@ use chord::context::Context;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-/// What caused a `FileError` or `ExecutionError`, upstream's `{ cause }`.
+/// What caused a `FileError` or `ExecutionError`.
 pub type ErrorCause = Arc<dyn std::error::Error + Send + Sync + 'static>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -100,7 +79,7 @@ impl FileError {
         }
     }
 
-    /// Upstream's `error.name`.
+    /// The error's `name`.
     pub fn name(&self) -> &'static str {
         "FileError"
     }
@@ -173,7 +152,7 @@ impl ExecutionError {
         }
     }
 
-    /// Upstream's `error.name`.
+    /// The error's `name`.
     pub fn name(&self) -> &'static str {
         "ExecutionError"
     }
@@ -426,7 +405,7 @@ pub struct CreateTempFileOptions {
     pub suffix: Option<String>,
 }
 
-/// What `writeFile` and `appendFile` write, upstream's `string | Uint8Array`.
+/// What `writeFile` and `appendFile` write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileContent<'a> {
     Text(&'a str),
@@ -699,7 +678,7 @@ pub struct ShellOutputInfo {
     pub skipped: Option<ShellOutputSkip>,
 }
 
-/// What `Shell.exec` runs, upstream's `string | readonly string[]`.
+/// What `Shell.exec` runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExecCommand {
     /// Runs through the environment's shell.
@@ -760,7 +739,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn codes_serialize_as_upstream_strings() {
+    fn codes_serialize_as_typescript_strings() {
         for code in [
             FileErrorCode::NotFound,
             FileErrorCode::PermissionDenied,

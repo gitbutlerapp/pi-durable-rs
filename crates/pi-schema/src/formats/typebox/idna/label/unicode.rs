@@ -1,5 +1,3 @@
-//! Port of packages/schema/src/formats/typebox/idna/label/unicode.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 
 use super::super::format::bidi as FormatBidi;
@@ -84,7 +82,7 @@ pub fn is_unicode_label(value: &str) -> bool {
         // if (Pattern.RE_ARABIC_INDIC_DIGIT.test(char)) hasArabicIndic = true  // (no-spec-coverage)
         // if (Pattern.RE_EXT_ARABIC_INDIC_DIGIT.test(char)) hasExtendedArabicIndic = true  // (no-spec-coverage)
         // 3. CONTEXTO / CONTEXTJ Neighbor Rules
-        // Upstream reads `undefined` past either end, and a code point of 0 is falsy there too.
+        // JavaScript reads `undefined` past either end, and a code point of 0 is falsy there too.
         let prev = i.checked_sub(1).map(|p| code_points[p]).filter(|&p| p != 0);
         let next = code_points.get(i + 1).copied().filter(|&n| n != 0);
         match code_point {

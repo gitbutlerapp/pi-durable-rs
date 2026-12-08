@@ -1,8 +1,4 @@
-//! Port of packages/telemetry/src/metrics.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: the TypeScript types that restrict instrument names to a schema's metrics of one kind
-//! and measurement attributes to its attribute definitions (`MetricNames`, `MeasurementArguments`,
-//! `DuplicateMetricNames`) check nothing at runtime, so Rust takes names and attributes as values.
+//! Instrument names and measurement attributes are values, and nothing checks them against a schema.
 //! `TelemetryMetricAttributeDefinition` cannot restrict `cardinality` to `"low"` in its type. An instrument's `add` and
 //! `record` return the adapter's throw as `Err`.
 
@@ -25,7 +21,6 @@ pub struct InstrumentOptions {
     pub unit: Option<String>,
 }
 
-/// Upstream's `HistogramOptions extends InstrumentOptions`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HistogramOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -108,7 +103,7 @@ pub struct TelemetryMetricDefinition {
 }
 
 impl TelemetryMetricDefinition {
-    /// The definition as instrument options, as TypeScript passes the definition object itself.
+    /// The definition as instrument options.
     fn instrument_options(&self) -> InstrumentOptions {
         InstrumentOptions {
             description: Some(self.description.clone()),

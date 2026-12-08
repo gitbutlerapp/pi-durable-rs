@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/url.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: `URL.canParse` is `can_parse`, the WHATWG URL parser of the `url` crate with two differences from
+//! `URL.canParse` is `can_parse`, the WHATWG URL parser of the `url` crate with two differences from
 //! Node's parser (ada) worked around, see `can_parse`. One difference remains: the `url` crate applies the Bidi rule
 //! (RFC 5893) to a host with right-to-left characters, as the WHATWG URL standard asks, and Node does not, so
 //! `https://-a.\u{628}` parses in Node and not here.

@@ -1,10 +1,3 @@
-//! Port of packages/ai/src/providers/openai-codex.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `openAICodexResponsesApi()` comes from packages/ai/src/api/openai-codex-responses.lazy.ts, a JavaScript
-//!   lazy-loading shim that sync/paths.toml leaves out. Its lazy import is a plain reference to
-//!   `api::openai_codex_responses`, below.
-
 use std::sync::Arc;
 
 use futures::FutureExt;
@@ -17,7 +10,7 @@ use crate::models::{CreateProviderOptions, Provider, ProviderApi, create_provide
 use crate::providers::openai_codex_models::OPENAI_CODEX_MODELS;
 use crate::types::{AnyModel, ProviderStreams};
 
-/// `openAICodexResponsesApi()` of openai-codex-responses.lazy.ts: the API module as `ProviderStreams`.
+/// The `openai-codex-responses` API module as `ProviderStreams`.
 pub fn open_ai_codex_responses_api() -> ProviderStreams {
     ProviderStreams {
         stream: Arc::new(openai_codex_responses::stream),

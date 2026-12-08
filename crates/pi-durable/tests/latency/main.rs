@@ -1,18 +1,14 @@
 //! Latency of the generation loop between tool rounds, on file-backed SQLite (WAL, synchronous=NORMAL, as the agent
 //! app opens it), with Harness settings of the agent app's shape.
 //!
-//! The app's live hour on the Rust server (chat 857220, 2026-12-07) measured, per tool round, 13 ms at p50 from a tool
-//! task's end to its generation's end and 3 ms from that end to the next generation's start, against 1 ms and 0 ms in
-//! Node. Neither gap waits for a wake: the generation wakes when its last child's terminal commit is published and
-//! ends in the commit that creates the next generation, as upstream's does. The time went to the host settings. The
-//! Harness reads them at each use, 94 times per tool round here and 89 in upstream at the pin (the same scenario on
-//! a build of the pin), mostly the Session's `documentRetentionMs` and the scheduler's `contextRetentionMs`. The Node
-//! app passes a plain object whose `compaction.modelOverrides` is a `Proxy` that looks up one model's window when
-//! read, so each read costs nothing. The Rust app's settings function built the overrides from its whole catalog at
-//! each read, and the Harness copied that map at each read of plain settings. With an override per built-in catalog
-//! model (1,678 models), this scenario measured 16.2 ms (tool end to generation end) and 4.1 ms (generation end to
-//! next start) at p50 with settings rebuilt at each read, the app's numbers, and 1.5 ms and 0.43 ms with plain
-//! settings. `ModelOverrides` is now a map or a lookup, and clones without copying either.
+//! The test measures two gaps per tool round: a tool task's end to its generation's end, and that end to the next
+//! generation's start. Neither waits for a wake: the generation wakes when its last child's terminal commit is
+//! published and ends in the commit that creates the next generation. The time goes to the host settings. The Harness
+//! reads them at each use, 94 times per tool round here, mostly the Session's `documentRetentionMs` and the scheduler's
+//! `contextRetentionMs`. With an override per built-in catalog model (1,678 models), settings that built the overrides
+//! from the whole catalog at each read measured 16.2 ms (tool end to generation end) and 4.1 ms (generation end to next
+//! start) at p50, against 1.5 ms and 0.43 ms with plain settings. `ModelOverrides` is a map or a lookup, and clones
+//! without copying either.
 //!
 //! The run: one conversation through `ROUNDS` tool rounds with the faux provider and a tool that returns 4 KiB at
 //! once, then the stored task records are read. The Harness clock has microsecond resolution, so `startedAt` and
@@ -55,9 +51,8 @@ const OUTPUT_LINE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef01234
 const WAITS_FOR_A_COMPACTION_FROM: f64 = 160_000.0;
 const COMPACTS_IN_THE_BACKGROUND_FROM: f64 = 120_000.0;
 
-/// The most a gap may take at p50 and p90, in ms. Node's are below 1 ms and 2 ms at p90 in this scenario and in the
-/// app. A debug build spends more CPU in every phase, so its bounds are wider; they still fail settings that copy a
-/// catalog-sized map at each read, which took 16 ms at p50 in release.
+/// The most a gap may take at p50 and p90, in ms. A debug build spends more CPU in every phase, so its bounds are
+/// wider; they still fail settings that copy a catalog-sized map at each read, which took 16 ms at p50 in release.
 const P50_MS: f64 = if cfg!(debug_assertions) { 6.0 } else { 3.0 };
 const P90_MS: f64 = if cfg!(debug_assertions) { 15.0 } else { 8.0 };
 
@@ -401,7 +396,7 @@ async fn a_tool_round_with_plain_settings_and_an_override_per_catalog_model() {
 }
 
 /// Settings that follow the model catalog, as the agent app's do: a function the Harness calls at each use, whose
-/// overrides look up one model when read, as the Node app's `Proxy` does.
+/// overrides look up one model when read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_tool_round_with_settings_that_follow_the_model_catalog() {
     let overrides = ModelOverrides::lookup(|key| {

@@ -1,17 +1,14 @@
-//! Port of packages/schema/src/explain.ts at upstream 0b251093e.
-//! early: needed by schema-core
-//!
 //! Errors of a failed value: a walk over the schema that reports each failing keyword at the value it failed on.
 //! It runs only for values that failed the check, using the compiler's checks for subschemas.
 //!
-//! Deviations: values are `serde_json::Value`, so the branches for a Uint8Array, a bigint and a property set to
-//! `undefined` never apply (walk_bytes stays for the structure but nothing calls it). The memo is keyed by the
-//! addresses of the `$ref` target and the value, which stay fixed during one errors() call, where upstream keys by
-//! object identity. walk_unevaluated asks the compiler for the annotating check of the node without some keywords
-//! (`Compiler::annotating_without`) instead of building a copy of the node, since the compiler caches by address.
+//! Values are `serde_json::Value`, so the branches for a Uint8Array, a bigint and a property set to `undefined` never
+//! apply (walk_bytes stays for the structure but nothing calls it). The memo is keyed by the addresses of the `$ref`
+//! target and the value, which stay fixed during one errors() call. walk_unevaluated asks the compiler for the
+//! annotating check of the node without some keywords (`Compiler::annotating_without`) instead of building a copy of
+//! the node, since the compiler caches by address.
 //!
-//! Rust-only: a step through a `$ref` counts towards `checks::MAX_DEPTH` (`checks::deeper`); past it the walk stops
-//! and the validator's errors() fails with `StackOverflow`, where upstream's walk throws a RangeError.
+//! A step through a `$ref` counts towards `checks::MAX_DEPTH` (`checks::deeper`); past it the walk stops and the
+//! validator's errors() fails with `StackOverflow`, where the TypeScript pi-schema's walk throws a RangeError.
 
 use std::collections::HashMap;
 
@@ -153,7 +150,7 @@ impl<'a> Explainer<'a> {
         {
             self.walk_string(n, s, path, out)?;
         }
-        // Upstream walks a Uint8Array with walkBytes here; no Value is one.
+        // TypeScript walks a Uint8Array with walkBytes here; no Value is one.
         if let Some(x) = v.as_f64() {
             self.walk_number(n, x, path, out);
         }
@@ -314,8 +311,8 @@ impl<'a> Explainer<'a> {
         Ok(())
     }
 
-    /// Upstream's walkBytes, for a Uint8Array value against `type: "bytes"`. No Value is a Uint8Array, so walk never
-    /// calls it; `len` is the byte length.
+    /// walkBytes, for a Uint8Array value against `type: "bytes"`. No Value is a Uint8Array, so walk never calls it;
+    /// `len` is the byte length.
     #[allow(dead_code)]
     fn walk_bytes(
         &self,
@@ -728,7 +725,7 @@ impl<'a> Explainer<'a> {
             .count())
     }
 
-    /// Rust-only: `s`, or the target of its `$ref`, as declaredKeys and tagOf both compute it.
+    /// `s`, or the target of its `$ref`, as declaredKeys and tagOf both compute it.
     fn through_ref(&mut self, s: &'a Value, b: &str) -> Result<&'a Value, CompileError> {
         match s.as_object().and_then(|n| n.get("$ref")) {
             Some(Value::String(r)) => {
@@ -851,7 +848,7 @@ struct Tag<'a> {
     values: Vec<&'a Value>,
 }
 
-/// Upstream's `push` closure: an error at `at` (the walked value's path unless a child's).
+/// The `push` closure: an error at `at` (the walked value's path unless a child's).
 fn push(out: &mut Vec<ValidationError>, keyword: &str, message: String, at: &str) {
     out.push(ValidationError {
         path: at.to_string(),
@@ -899,7 +896,7 @@ fn contains_message(min: f64, max: f64) -> String {
     )
 }
 
-/// The bound a keyword gives, when it is a number (upstream also takes a bigint, which no Value is).
+/// The bound a keyword gives, when it is a number (TypeScript also takes a bigint, which no Value is).
 fn is_bound(value: Option<&Value>) -> Option<f64> {
     number(value)
 }
@@ -912,7 +909,7 @@ fn type_name(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Array(_) => "array",
-        // Upstream's "bytes", "bigint" and the non-finite numbers ("NaN", "Infinity") are values no Value is.
+        // TypeScript's "bytes", "bigint" and the non-finite numbers ("NaN", "Infinity") are values no Value is.
         Value::Number(x) if x.as_f64().is_some_and(|x| x.fract() == 0.0) => "integer",
         Value::Number(_) => "number",
         Value::String(_) => "string",
@@ -921,12 +918,12 @@ fn type_name(v: &Value) -> &'static str {
     }
 }
 
-/// Rust-only: `typeof value === "number"` for a keyword's value, as the number.
+/// `typeof value === "number"` for a keyword's value, as the number.
 fn number(value: Option<&Value>) -> Option<f64> {
     value.and_then(Value::as_f64)
 }
 
-/// Rust-only: `values.join(sep)` as JavaScript gives it: a null element is empty.
+/// `values.join(sep)` as JavaScript gives it: a null element is empty.
 fn js_join(values: &[Value], sep: &str) -> String {
     values
         .iter()

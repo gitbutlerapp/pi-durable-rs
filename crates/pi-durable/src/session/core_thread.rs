@@ -1,10 +1,9 @@
-//! The core thread of a Session and the Harness on it. Rust only: upstream has no file for it, as JavaScript runs all
-//! of it on its one thread.
+//! The core thread of a Session and the Harness on it.
 //!
-//! PLAN.md, "Harness concurrency", and PORTING.md, "Runtime": a Harness's core (the Session line, the writer, the
-//! scheduler, task state, publication, observers) runs on one thread of its own, on a current-thread tokio runtime,
-//! whatever runtime its caller uses. Upstream's ordering guarantees come from JavaScript's single thread; here they come
-//! from that thread and from how work enters and leaves it:
+//! A Harness's core (the Session line, the writer, the scheduler, task state, publication, observers) runs on one
+//! thread of its own, on a current-thread tokio runtime, whatever runtime its caller uses. Its ordering guarantees, the
+//! order JavaScript's single thread gives the TypeScript pi-durable, come from that thread and from how work enters and
+//! leaves it:
 //! - Every task of the core runs on the core thread, without tokio's cooperative budget
 //!   (`tokio::task::unconstrained`): a ready channel or timer never returns `Pending` to make a task yield, so a
 //!   section that runs straight through in JavaScript runs straight through here.
@@ -12,8 +11,7 @@
 //!   at the call, as a JavaScript call runs its synchronous part at once; the calls of one thread run in the order it
 //!   makes them ([`CoreHandle::enter`]). A call made on the core thread (from a tool, hook or observer) runs at once.
 //! - Host code run on the core ([`CoreHandle::run`], `SessionImpl::run_on_core`, `Harness::run_on_core`) is a task of
-//!   the core: its calls run at once and its continuations are core tasks, so it gets every guarantee upstream's code
-//!   on the Session's event loop gets.
+//!   the core: its calls run at once and its continuations are core tasks, so it gets every ordering guarantee.
 //! - The result of a call from another thread is handed over as soon as the core settles it: the task that ran the
 //!   call stores the result and wakes the caller before the core takes its next step ([`Deliver::send`]). That is the
 //!   one promise a caller outside the core gets, whatever runtime it uses: it was resumed (its result ready, its task
@@ -21,27 +19,24 @@
 //!   race with the core's own work. The core never waits for a caller's progress: tokio gives no signal when a task's
 //!   poll returns, so such a wait could only end on the caller's next poll or on a timer, and the first stalls the core
 //!   for as long as the caller's runtime is not driven while the second makes the order depend on timing. Host code
-//!   that needs upstream's order of continuations runs on the core with `run_on_core` (PORTING.md, "Runtime").
-//! - SQLite runs at the call: the core waits for the connection thread's answer (`chord::sqlite::node`), as
-//!   node:sqlite's synchronous calls block Node's thread, and the operation's future settles in the promise jobs
-//!   upstream's does. How far the core got when a commit is stored and published is then the same count of jobs every
-//!   time, whatever the speed of the connection thread: with an answer that came whenever the connection thread was
-//!   done, crash::nested_tools_park reserved two tasks in one commit about once in 360 runs under load, where upstream
-//!   reserves them in two.
+//!   that needs the order of continuations runs on the core with `run_on_core`.
+//! - SQLite runs at the call: the core waits for the connection thread's answer (`chord::sqlite::node`), and the
+//!   operation's future settles in the same jobs every time. How far the core got when a commit is stored and published
+//!   is then the same count of jobs every time, whatever the speed of the connection thread: with an answer that came
+//!   whenever the connection thread was done, crash::nested_tools_park reserved two tasks in one commit about once in
+//!   360 runs under load, instead of in two.
 //! - The runtime polls its local queue (tasks woken on the core thread: the microtasks) before work from other threads
 //!   and the drivers (I/O completions, timers: the macrotasks), `global_queue_interval` and `event_interval` set to
 //!   their maximum. This is close to JavaScript's split, but no guarantee rests on it: one that spans several tasks
 //!   orders them explicitly.
-//! - Timers sleep on the core's own runtime and call back on the core, as upstream's `setTimeout` fires on the event
-//!   loop that always runs. Nothing a Session needs runs on the runtime it was opened on: a caller may keep that
-//!   runtime idle (a `block_on` that returned) and the Session goes on. That runtime only runs a guard task that ends
-//!   the core when the runtime shuts down.
+//! - Timers sleep on the core's own runtime and call back on the core. Nothing a Session needs runs on the runtime it
+//!   was opened on: a caller may keep that runtime idle (a `block_on` that returned) and the Session goes on. That
+//!   runtime only runs a guard task that ends the core when the runtime shuts down.
 //!
 //! The thread stops once the Session is dropped or the runtime it was opened on shuts down, as a Session's tasks on
 //! that runtime ended with it before; the core's tasks are dropped then. A call into a stopped core blocks no thread:
 //! its synchronous part runs on the caller's thread, as nothing else runs on the core any more, and what it would run
-//! as a task of the core is dropped, so its result stays pending, as a call into a stopped JavaScript event loop
-//! leaves a promise that never settles.
+//! as a task of the core is dropped, so its result stays pending.
 
 use std::cell::RefCell;
 use std::future::Future;
@@ -76,7 +71,7 @@ thread_local! {
 static RUNNING: std::sync::LazyLock<Mutex<std::collections::HashMap<ThreadId, usize>>> =
     std::sync::LazyLock::new(Default::default);
 
-/// Rust only, for tests: how many core threads of the Sessions `opener` opened still run. A thread counts from its
+/// For tests: how many core threads of the Sessions `opener` opened still run. A thread counts from its
 /// start until it has dropped its runtime and is about to end.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
@@ -390,8 +385,8 @@ impl CoreHandle {
 
     /// Run host code on the core: `work` is called on the core and the future it returns runs as a task of the core,
     /// so every call it makes into the Session or Harness runs at once and every continuation of its awaits is a task
-    /// of the core. It gets every guarantee of PORTING.md, "Ordering guarantees", as upstream's code on the Session's
-    /// event loop does, whatever runtime the caller uses. Only the caller's own continuation, after it awaited the
+    /// of the core. It gets every ordering guarantee of the core, whatever runtime the caller
+    /// uses. Only the caller's own continuation, after it awaited the
     /// result, runs off the core. On the core, `work` runs as part of the caller.
     pub fn run<R, F, Fut>(&self, work: F) -> BoxFuture<'static, R>
     where
@@ -722,7 +717,7 @@ pub async fn promise<F: Future>(future: F) -> F::Output {
     value
 }
 
-/// `await f()` for an async function `f` upstream awaits: the caller resumes a microtask after `f` returned, whether
+/// `await f()` for an async function `f`: the caller resumes a microtask after `f` returned, whether
 /// `f` waited or not, where a Rust caller of a nested future goes on in the same poll.
 pub async fn returned<F: Future>(future: F) -> F::Output {
     let value = future.await;
@@ -796,9 +791,9 @@ pub async fn macrotask() {
     tokio::task::yield_now().await;
 }
 
-/// Upstream writer's `hop()`, a macrotask between two publications, so what the first resolves runs before the second
+/// The writer's `hop()`, a macrotask between two publications, so what the first resolves runs before the second
 /// is published. The callers of calls it resolved were woken when their results were handed over ([`Deliver::send`]);
-/// the hop never waits for them or for any other runtime to run, as upstream's event loop never waits on a host.
+/// the hop never waits for them or for any other runtime to run.
 pub async fn hop() {
     macrotask().await;
 }
@@ -823,8 +818,7 @@ pub fn detach_here(detach: crate::types::Detach) -> crate::types::Detach {
 }
 
 /// A synchronous listener the core gives a host, which may call it on any thread: on the core it runs at once, from
-/// another thread as a call on the core that the caller waits for, so it has run when the host's call returns, as
-/// upstream's synchronous listener has.
+/// another thread as a call on the core that the caller waits for, so it has run when the host's call returns.
 pub fn listener_on_core(
     core: &CoreHandle,
     listener: std::sync::Arc<dyn Fn() + Send + Sync>,
@@ -852,7 +846,7 @@ macro_rules! off_core {
     };
 }
 
-/// Rust only, for finding order bugs: whether `PI_DURABLE_TRACE` is set, read once. [`core_trace!`] prints nothing
+/// For finding order bugs: whether `PI_DURABLE_TRACE` is set, read once. [`core_trace!`] prints nothing
 /// and formats nothing while it is not.
 pub fn trace_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -907,14 +901,13 @@ const FLUSH_QUIET_ROUNDS: usize = 3;
 #[cfg(feature = "test-hooks")]
 const FLUSH_ROUNDS: usize = 100_000;
 
-/// Upstream tests' `flush()` (`setTimeout(resolve, 0)`), for tests: resolve once the cores of the Sessions opened on
-/// the caller's runtime have run everything they can, and the caller's runtime what they handed it. Each round waits
-/// until every such core is idle ([`idle`]), then lets the caller's runtime run what is ready (`yield_now`); the flush
-/// resolves after [`FLUSH_QUIET_ROUNDS`] rounds in a row in which no core polled a task or took a message. What waits
-/// on the test, on a timer that is not due, or on I/O other than SQLite stays pending, as it does across upstream's
-/// flush. SQLite operations queued behind a transaction count as work, as node:sqlite runs them in the jobs after it
-/// upstream; the others ran at their call. The caller's runtime keeps running meanwhile, so a paused clock does not
-/// advance. No sleep: the result does not depend on timing.
+/// A `flush()` for tests: resolve once the cores of the Sessions opened on the caller's runtime have run everything
+/// they can, and the caller's runtime what they handed it. Each round waits until every such core is idle ([`idle`]),
+/// then lets the caller's runtime run what is ready (`yield_now`); the flush resolves after [`FLUSH_QUIET_ROUNDS`]
+/// rounds in a row in which no core polled a task or took a message. What waits on the test, on a timer that is not
+/// due, or on I/O other than SQLite stays pending. SQLite operations queued behind a transaction count as work; the
+/// others ran at their call. The caller's runtime keeps running meanwhile, so a paused clock does not advance. No
+/// sleep: the result does not depend on timing.
 ///
 /// Called on a core (a test body run with `run_on_core`), it flushes that core and the other cores of the Sessions
 /// opened on the runtime that core's Session was opened on ([`flush_on_core`]).

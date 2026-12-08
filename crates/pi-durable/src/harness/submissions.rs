@@ -1,18 +1,3 @@
-//! Port of packages/durable/src/harness/submissions.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `Admission` and its `status` are public types, as `admit_submission()` returns them.
-//! - `Submissions::abort` returns `AbortSubmissionResult`, whose `not_found` is upstream's `"not_found"`.
-//! - Errors of an admission reach the `pi.durable.submit` span through a wrapper that records no error details: the
-//!   callback sets the span's status itself, as upstream's does.
-//! - `copyJson(..., { omitUndefinedProperties: true })` of a queued item's value is its serialization: typed drafts
-//!   hold no `undefined`.
-//! - A JavaScript async method runs up to its first `await` at its call. `submit`, `get`, `status`, `wait` and `abort`
-//!   are plain functions that do that part at the call (`resume()`, the read or commit on the Session line) and
-//!   return the rest as a future. Rust's span starter runs its callback only when polled, so `traced` polls the
-//!   span's future once at the call ([`start_on_core`]), which opens the span and puts the admission's commit on the
-//!   line, as upstream's synchronous `startSpan` does, and runs it on by itself from there.
-
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -190,8 +175,7 @@ impl Submissions {
 
     /// Admit a submission inside the caller's commit `tx`, with the rules of `submit()`. The admission is stored or
     /// lost with that commit. It must come before the commit's first table write, another admission's included.
-    /// The ownership and write checks run, the span opens and the admission runs up to its first wait, at the call, as
-    /// upstream's before its first `await`.
+    /// The ownership and write checks run, the span opens and the admission runs up to its first wait, at the call.
     pub fn admit<'a>(
         &self,
         tx: &'a dyn Tx,
@@ -213,13 +197,12 @@ impl Submissions {
             .boxed();
         }
         let context = transaction.context();
-        // Owned, so the admission runs on by itself after its first wait, as upstream's does unawaited.
+        // Owned, so the admission runs on by itself after its first wait.
         let transaction = transaction.clone();
         let now = self.now.clone();
         let queue_modes = self.queue_modes.clone();
         let admitted = draft.clone();
-        // The clock and the queue modes are read in the span, after `traced` asked for progress, as upstream's
-        // `admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span)`.
+        // The clock and the queue modes are read in the span, after `traced` asked for progress.
         let admission = self.traced(conversation_id, &draft, &context, move |span| {
             let now = now();
             let queue_modes = queue_modes();
@@ -386,11 +369,7 @@ impl Submissions {
             let found: BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> =
                 found.await?;
             let settled = found.await;
-            // Upstream's async `wait` returns `found.promise`. Its caller resumes 2 microtasks after a pending waiter
-            // settles, or 3 through a bound handle, whose async wrapper (harness.ts:571-576) adopts once more; for a
-            // record already settled, 3 microtasks after the line read, or 4 through a bound handle. Rust yields 2 here
-            // on every path: a caller resumes 3 microtasks after a waiter settles and 2 after the line read, whatever
-            // its handle. No test observes the difference (PORTING.md, "Microtask offsets no test observes").
+            // A caller resumes 3 microtasks after a waiter settles and 2 after the line read, whatever its handle.
             for _ in 0..2 {
                 crate::session::core_thread::microtask().await;
             }
@@ -616,7 +595,7 @@ fn inbox_items(inbox: &chord::delta::Draft) -> Result<Vec<InboxItem>, AbortReaso
     pi_js::from_value(items.to_value()).map_err(AbortReason::error)
 }
 
-/// Admit a submission inside a commit (spec §6); both `Conversation.submit()` forms and conversation-owned
+/// Admit a submission inside a commit; both `Conversation.submit()` forms and conversation-owned
 /// compactions share it. A known request ID returns its existing submission without writing. A display-only write
 /// (only `kind` and `data`) is appended and settled `done` at once, busy or not, as it changes nothing the model sees;
 /// only behind a queued reset it queues, so it lands after the reset instead of before it in the context the reset
@@ -887,7 +866,7 @@ mod tests {
     }
 
     #[test]
-    fn created_submissions_have_upstreams_key_order() {
+    fn created_submissions_have_typescripts_key_order() {
         let entry = EntryDraft::new("pi.compaction");
         let draft = SubmissionDraft {
             request_id: Some("compaction:14".to_owned()),
@@ -919,7 +898,7 @@ mod tests {
     }
 
     #[test]
-    fn admission_statuses_name_upstreams_results() {
+    fn admission_statuses_name_typescripts_results() {
         assert_eq!(
             [
                 AdmissionStatus::Queued,

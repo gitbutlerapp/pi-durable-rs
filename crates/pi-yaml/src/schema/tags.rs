@@ -1,8 +1,7 @@
-//! Port of yaml 2.9.0 dist/schema/tags.js and Schema.js with the tags `YAML.parse` resolves by default: the core
-//! schema (dist/schema/common/{map,seq,string,null}.js, dist/schema/core/{bool,int,float}.js) and the known tags of
-//! `coreKnownTags` that only an explicit tag selects (dist/schema/yaml-1.1/{binary,merge,omap,pairs,set,timestamp}.js).
+//! The tags `YAML.parse` resolves by default: the core schema and the known tags of `coreKnownTags` that only an
+//! explicit tag selects (binary, merge, omap, pairs, set, timestamp).
 //!
-//! Not ported: the `json`, `failsafe` and `yaml-1.1` schemas, custom tags, and every tag's `identify`, `createNode`
+//! Left out: the `json`, `failsafe` and `yaml-1.1` schemas, custom tags, and every tag's `identify`, `createNode`
 //! and `stringify`, which only `YAML.stringify` and `doc.createNode` use. A `%YAML 1.1` directive therefore still
 //! resolves with the core schema here (frontmatter can't hold one: the directive's `---` line would end it).
 
@@ -31,7 +30,7 @@ impl From<ScalarValue> for Resolved {
     }
 }
 
-/// A scalar tag. `resolve` returns `Err(message)` where upstream's throws.
+/// A scalar tag. `resolve` returns `Err(message)` where the `yaml` package throws.
 pub struct ScalarTag {
     pub tag: &'static str,
     pub default: TagDefault,
@@ -71,7 +70,6 @@ pub const OMAP_TAG: &str = "tag:yaml.org,2002:omap";
 pub const PAIRS_TAG: &str = "tag:yaml.org,2002:pairs";
 
 // ------------------------------------------------------------------------------------------------------------
-// common/string.js, common/null.js, core/bool.js, core/int.js, core/float.js
 // ------------------------------------------------------------------------------------------------------------
 
 pub static STRING: ScalarTag = ScalarTag {
@@ -270,7 +268,6 @@ pub static CORE_COLLECTION_TAGS: [CollectionTag; 2] = [
 ];
 
 // ------------------------------------------------------------------------------------------------------------
-// yaml-1.1/binary.js, merge.js, timestamp.js, set.js, omap.js, pairs.js: `coreKnownTags`
 // ------------------------------------------------------------------------------------------------------------
 
 pub static BINARY: ScalarTag = ScalarTag {
@@ -481,7 +478,7 @@ fn timestamp_match(s: &str) -> Option<TimestampMatch<'_>> {
     Some(m)
 }
 
-/// `parseSexagesimal(str, false)` of timestamp.js.
+/// `parseSexagesimal(str, false)`.
 fn parse_sexagesimal(s: &str) -> f64 {
     let sign = s.chars().next();
     let parts = if matches!(sign, Some('-' | '+')) {

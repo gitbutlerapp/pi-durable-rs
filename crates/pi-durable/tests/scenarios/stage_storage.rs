@@ -3,8 +3,8 @@
 //! (`crate::normalize_dump`) equals `dump.json`.
 //!
 //! A scenario with `crash.afterCommit` closes the storage once that many batches are stored and opens a new one on the
-//! same file for the rest, as the recorded run reopened the Harness. The dump is made as `dumpDatabase` of
-//! the TypeScript runner made it, and compared as `JSON.stringify` text. Each JSON column's text must also be the
+//! same file for the rest, as the recorded run reopened the Harness. The dump is made as the TypeScript runner made
+//! it, and compared as `JSON.stringify` text. Each JSON column's text must also be the
 //! `JSON.stringify` text of its value, as TypeScript writes it.
 
 use std::path::Path;
@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{Outcome, Scenario, normalize_dump};
 
-/// Columns that hold JSON text, per table, as `JSON_COLUMNS` in the TypeScript runner. The dump holds their parsed
+/// Columns that hold JSON text, per table. The dump holds their parsed
 /// value as `{"$json": value}`.
 const JSON_COLUMNS: [(&str, &str); 6] = [
     ("conversations", "record"),
@@ -146,7 +146,7 @@ async fn replay(path: &Path, calls: &[Call], crash_after: Option<u64>) -> Result
         .map_err(|error| format!("close: {error}"))
 }
 
-/// `dumpDatabase` of the TypeScript runner: every table's columns and rows, JSON columns parsed, blobs as
+/// Every table's columns and rows, JSON columns parsed, blobs as
 /// `{"$blob": base64}`, the schema rows of `sqlite_master` other than SQLite's own, and `user_version`, normalized.
 pub(crate) fn dump_database(path: &Path) -> Result<Value, String> {
     use base64::Engine as _;

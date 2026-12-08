@@ -1,15 +1,4 @@
-//! Port of packages/durable/src/session/conversation-tails.ts at upstream 0b251093e.
-//!
 //! The newest entry and newest head marker of each recently used conversation, kept current from the Session's commits.
-//!
-//! Deviations from upstream:
-//! - The maps sit behind a mutex, so `latest()` and `marker()` take `&self` while their read is in flight; the lock is
-//!   never held across a read.
-//! - Kept markers are `Arc`s of a copy instead of the frozen record: entry records are immutable, and the copy is what
-//!   freezing guarantees, a kept marker that nothing changes. `marker()` returns the `Arc`.
-//! - `read` returns a `Result`: a rejected read rejects the call and keeps nothing, as upstream's rejection does.
-//! - `peek()` returns `Option<Option<EntryId>>`: `None` is upstream's `undefined` (unknown), `Some(None)` its `null`
-//!   (no entry).
 
 use std::future::Future;
 use std::hash::Hash;

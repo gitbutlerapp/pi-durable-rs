@@ -1,9 +1,3 @@
-//! Port of packages/coding-agent/src/core/source-info.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `PathMetadata` comes from package-manager.ts, which is not ported (sync/paths.toml: rest of the coding agent).
-//!   Its interface is defined here with the fields upstream declares.
-
 use serde::{Deserialize, Serialize};
 
 use crate::utils::paths::{canonicalize_path, get_path_comparison_key};
@@ -34,7 +28,7 @@ pub enum SourceOrigin {
     TopLevel,
 }
 
-/// `PathMetadata` from package-manager.ts (not ported).
+/// `PathMetadata`, the metadata the package manager records for a path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PathMetadata {

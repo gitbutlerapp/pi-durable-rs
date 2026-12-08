@@ -1,9 +1,5 @@
-//! Port of packages/ai/src/api/typesafe-system-one.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `classify` has the [`ClassifierFunction`](crate::types::ClassifierFunction) shape: it copies the model and context and returns a boxed future that
-//!   never fails, as upstream's promise never rejects.
-//! - `new URL("systemone", base)` fails with `Invalid URL`, the message of the `TypeError` it throws.
+//! `classify` has the [`ClassifierFunction`](crate::types::ClassifierFunction) shape: it copies the model and context
+//! and returns a boxed future that never fails. A base URL that does not parse fails with `Invalid URL`.
 
 use futures::FutureExt;
 use futures::future::BoxFuture;

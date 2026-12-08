@@ -1,8 +1,6 @@
-//! Port of packages/telemetry/src/testing/types.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: the fixture is a trait, its optional `propagation`, `metrics` and `getMetrics` are
-//! methods that return `None` by default, and `[Symbol.asyncDispose]` is [`TelemetryAdapterFixture::async_dispose`],
-//! which a case awaits when it ends, as `await using` does. A case's `run` is a method over a boxed closure.
+//! The fixture is a trait, its optional `propagation`, `metrics` and `getMetrics` are methods that return `None` by
+//! default, and a case awaits [`TelemetryAdapterFixture::async_dispose`] when it ends. A case's `run` is a method over
+//! a boxed closure.
 
 use std::sync::Arc;
 

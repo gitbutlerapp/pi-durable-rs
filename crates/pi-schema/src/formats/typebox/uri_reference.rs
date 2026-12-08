@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/uri_reference.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: the `i` flag regex runs through `test_ignore_case`, which matches JavaScript's case folding.
+//! The `i` flag regex runs through `test_ignore_case`, which matches JavaScript's case folding.
 
 use std::sync::LazyLock;
 

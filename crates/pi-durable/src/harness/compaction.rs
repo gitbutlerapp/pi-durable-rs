@@ -1,15 +1,3 @@
-//! Port of packages/durable/src/harness/compaction.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Hooks get the task runtime as their `HookApi` through `scheduler::RuntimeHookApi`; upstream passes the runtime
-//!   itself, which has every member of `HookApi`.
-//! - `ensureProviderSessionId()` finds the Harness's provider session IDs (`providerSessionsByRuntime`) as the
-//!   `scheduler::provider_sessions` of the runtime's signal, as generation.rs does.
-//! - `estimateContext()` finds the measured assistant in `view.messages` by equality; upstream's `lastIndexOf` finds
-//!   the same object. The view's messages are copies of its contributions, so the two agree.
-//! - `findIndex` of the first kept entry is `-1` when the entry is missing, and `slice(0, -1)` then drops the last
-//!   contribution; the summarize phase keeps that behaviour.
-
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
 
@@ -84,7 +72,7 @@ pub struct SummaryRequest {
 pub enum CompactionCheckpoint {
     Select,
     Summarize(SummaryRequest),
-    /// Upstream writes `{ phase: "retry", ...request, until }`, so `until` comes after the request's fields.
+    /// `until` comes after the request's fields, the key order the TypeScript pi-durable writes.
     Retry {
         #[serde(flatten)]
         request: SummaryRequest,
@@ -145,7 +133,7 @@ Use this EXACT format:
 
 Keep each section concise. Preserve exact file paths, function names, and error messages.";
 
-/// Built-in compaction task (`pi.compaction`, v1, spec §8.7): select an old prefix of the model context, summarize
+/// Built-in compaction task (`pi.compaction`, v1): select an old prefix of the model context, summarize
 /// it, and place a summary entry whose `head` is the first kept entry. A compaction the generation owns blocks it and
 /// appends directly; a conversation-owned one places its summary through a write submission.
 pub static COMPACTION_TASK: LazyLock<
@@ -581,8 +569,8 @@ pub fn compaction_policy(
     }
 }
 
-/// Index in `view.entries` of the first entry a summary keeps, or `None` when there is nothing to compact (spec
-/// §8.7). Walks back from the tail until `keepRecentTokens` are kept, then cuts at the first candidate at or after
+/// Index in `view.entries` of the first entry a summary keeps, or `None` when there is nothing to compact. Walks
+/// back from the tail until `keepRecentTokens` are kept, then cuts at the first candidate at or after
 /// that entry: an entry whose contribution starts with a user or assistant message, never a tool result, and never a
 /// user entry that a result of the preceding assistant's calls still follows.
 pub fn select_cut(view: &ContextView, keep_recent_tokens: f64) -> Option<usize> {
@@ -662,7 +650,7 @@ fn is_candidate(contributions: &[Vec<Message>], index: usize) -> bool {
     true
 }
 
-/// Model messages of the entries before `cut`: the head marker first, ordered like model context (spec §2.1).
+/// Model messages of the entries before `cut`: the head marker first, ordered like model context.
 pub fn summarized_messages(view: &ContextView, cut: usize) -> Vec<Message> {
     let messages: Vec<Message> = view.contributions[..cut.min(view.contributions.len())]
         .iter()
@@ -682,7 +670,7 @@ fn kept_messages(view: &ContextView, cut: usize) -> Vec<Message> {
     order_tool_results(&messages)
 }
 
-/// Size of a request over `view` followed by `extra` (spec §8.3): the usage of the newest assistant appended after
+/// Size of a request over `view` followed by `extra`: the usage of the newest assistant appended after
 /// the head marker, whose request included the marker, plus estimates of the messages after it; without one,
 /// estimates of every message.
 pub fn estimate_context(view: &ContextView, extra: &[Message]) -> f64 {
@@ -774,7 +762,10 @@ fn summary_failure(message: &AssistantMessage) -> String {
 /// tools and cache retention, so it reads the cache that request wrote, and asks for the summary in a last user
 /// message that no tool call can answer. An overflowed context does not fit again, so its summary reads a transcript
 /// of the summarized messages instead, uncached.
-#[allow(clippy::too_many_arguments, reason = "upstream's parameters")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the call needs every one of them"
+)]
 async fn summary_request(
     runtime: &Runtime,
     model: &Model,
@@ -1037,7 +1028,7 @@ async fn place(
         .await
 }
 
-/// Place the summary entry and complete (spec §8.7). A blocking compaction, owned by its generation, appends it: the
+/// Place the summary entry and complete. A blocking compaction, owned by its generation, appends it: the
 /// generation holds the run and waits. A conversation-owned one admits it as a write submission, placed at once when
 /// idle, otherwise at the next boundary, or settled `stale`.
 /// REMINDER: nothing else may append to a busy conversation, so every non-blocking summary goes through admission.
@@ -1215,7 +1206,7 @@ async fn fail_with(
         .await
 }
 
-/// Fail a compaction cut off `settings.restartLimit` times in a row (spec §5.4) instead of running it again.
+/// Fail a compaction cut off `settings.restartLimit` times in a row instead of running it again.
 async fn fail_cut_off(
     runtime: &Runtime,
     restarts: Option<u32>,
@@ -1465,7 +1456,7 @@ mod tests {
     }
 
     #[test]
-    fn summaries_and_checkpoints_have_upstreams_key_order() {
+    fn summaries_and_checkpoints_have_typescripts_key_order() {
         // The compaction-threshold scenario's summary entry and summarize checkpoint.
         let text = format!("{SUMMARY_PREFIX}S{SUMMARY_SUFFIX}");
         let data = CompactionData {
@@ -1499,7 +1490,7 @@ mod tests {
     }
 
     #[test]
-    fn retry_checkpoints_keep_upstreams_key_order() {
+    fn retry_checkpoints_keep_typescripts_key_order() {
         let stored = r#"{"phase":"retry","attempt":2,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"maxTokens":1000,"tail":7,"firstKept":3,"until":1700000000000}"#;
         let checkpoint: CompactionCheckpoint = serde_json::from_str(stored).unwrap();
         assert!(matches!(checkpoint, CompactionCheckpoint::Retry { until, .. } if until == 1.7e12));

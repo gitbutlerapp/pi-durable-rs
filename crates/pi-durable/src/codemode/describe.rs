@@ -1,19 +1,9 @@
-//! Port of packages/durable/src/codemode/describe.ts at upstream 0b251093e, with the app's patch change 1
-//! (patches/ts/01-codemode-section.patch).
-//!
 //! What the model reads about code mode, copied from the coding agent's code mode: the tool's fixed description (the
 //! script environment and its globals), and the `codemode` prompt section, which lists the tools scripts can call that
 //! the model is not offered directly as TypeScript declarations, grouped by the namespaces their extensions declare and limited to a token budget. Tools
 //! that do not fit, and deferred tools, are found with `searchTools()`. Every selected extension's namespace is listed
 //! (with its description) whether or not it has tools yet, so the section stays the same when an extension's deferred
 //! tools come and go (an MCP server connecting); the tool's description never changes.
-//!
-//! Deviations from upstream:
-//! - The functions take any tool type a registry holds (`T: AsToolRegistration`).
-//! - `declaredNamespaces` sorts with [`locale_compare`], which follows ICU's root collation for ASCII (punctuation,
-//!   then digits, then letters case-insensitively, lower case first on a tie) and compares other characters by code
-//!   point; upstream uses `String.prototype.localeCompare`.
-//! - Lengths are UTF-16 code units, as upstream's.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -121,7 +111,8 @@ fn primary_weight(char: char) -> (u32, u32) {
     (4, char as u32)
 }
 
-/// `a.localeCompare(b)` for the names of namespaces (see the module's deviations).
+/// `a.localeCompare(b)` for the names of namespaces: ICU's root collation for ASCII (punctuation, then digits, then
+/// letters case-insensitively, lower case first on a tie), and other characters by code point.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let primary = |text: &str| text.chars().map(primary_weight).collect::<Vec<_>>();
     primary(a)

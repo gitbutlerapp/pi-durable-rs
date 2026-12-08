@@ -1,15 +1,10 @@
-//! Port of packages/mcp/src/oauth/loopback.ts at upstream 0b251093e.
-//!
 //! How the authorization response of a sign-in reaches a local application: a loopback callback server
 //! the browser redirects to, or a redirect URL the user pastes from the browser address bar.
 //!
-//! Deviations:
-//! - `wait_for_loopback_sign_in` is a plain function that does what upstream's async function does before its
-//!   first `await` at once (it registers the callback's `state` and calls `prompt_for_redirect_url`), and
-//!   returns the future of the rest, as a promise runs whether or not anyone awaits it. The prompt runs as
-//!   a tokio task, so it keeps running until it sees its signal aborted, as upstream's promise does. Its signal
-//!   aborts once the race settles, as upstream's `finally` does, and also when the returned future is dropped
-//!   before that, so a dropped wait does not leave the prompt running.
+//! `wait_for_loopback_sign_in` is a plain function that at once registers the callback's `state` and calls
+//! `prompt_for_redirect_url`, and returns the future of the rest. The prompt runs as a tokio task, so it keeps
+//! running until it sees its signal aborted. Its signal aborts once the race settles, and also when the returned
+//! future is dropped before that, so a dropped wait does not leave the prompt running.
 
 use std::sync::Arc;
 
@@ -143,7 +138,7 @@ pub fn wait_for_loopback_sign_in(
         prompt_for_redirect_url,
         signal: outer,
     } = options;
-    // Aborts once the race settles or the returned future is dropped, as upstream's `finally`.
+    // Aborts once the race settles or the returned future is dropped.
     let controller = AbortOnDrop::new();
     let signal = match &outer {
         Some(outer) => AbortSignal::any(&[controller.signal().clone(), outer.clone()]),

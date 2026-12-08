@@ -1,9 +1,7 @@
-//! Port of packages/chord/src/sqlite/database.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `SqliteValue` keeps SQLite's own storage classes. Upstream's `number | bigint` is `Integer` or `Real`: node:sqlite
-//!   reads every INTEGER as a JavaScript number and binds every number as a REAL, which an INTEGER, NUMERIC or STRICT
-//!   INTEGER column stores as the same integer. Callers bind `Integer` where upstream binds an integral number.
+//! - `SqliteValue` keeps SQLite's own storage classes. TypeScript chord's `number | bigint` is `Integer` or `Real`:
+//!   node:sqlite reads every INTEGER as a JavaScript number and binds every number as a REAL, which an INTEGER, NUMERIC
+//!   or STRICT INTEGER column stores as the same integer. Callers bind `Integer` where TypeScript chord binds an
+//!   integral number.
 //! - Rows are `SqliteRow`, an ordered map of column names to values, instead of `T extends object`.
 //!   `SqliteRow::deserialize` reads one into a serde type.
 //! - Every executor method takes its place in the operation order when it is called, as a JavaScript promise does,
@@ -11,9 +9,9 @@
 //! - The generic `transaction<T>` is `SqliteDatabaseExt::transaction` over the object safe
 //!   `SqliteDatabase::transaction_dyn`, as `TelemetryContextExt::start_span` does in pi-telemetry. The callback's own
 //!   error comes back unchanged; a failed `BEGIN`, `COMMIT` or `ROLLBACK` comes back as `E::from(SqliteError)`.
-//! - The callback and its future are `'static`: a transaction runs whether or not anyone awaits it, as upstream's
-//!   promise chain does, so it cannot borrow from its caller.
-//! - Thrown `Error`s are `SqliteError` variants with upstream's messages; `AggregateError` is
+//! - The callback and its future are `'static`: a transaction runs whether or not anyone awaits it, as TypeScript
+//!   chord's promise chain does, so it cannot borrow from its caller.
+//! - Thrown `Error`s are `SqliteError` variants with TypeScript chord's messages; `AggregateError` is
 //!   `SqliteError::RollbackFailed`.
 
 use std::error::Error as StdError;
@@ -232,8 +230,8 @@ pub enum SqliteError {
     /// A transaction handle used after its transaction settled.
     #[error("SQLite transaction handle is no longer active")]
     TransactionInactive,
-    /// The callback or `COMMIT` failed and `ROLLBACK` failed too (upstream's `AggregateError`), so the transaction
-    /// may not have rolled back.
+    /// The callback or `COMMIT` failed and `ROLLBACK` failed too (TypeScript chord's `AggregateError`), so the
+    /// transaction may not have rolled back.
     #[error("SQLite transaction failed and rollback failed")]
     RollbackFailed {
         error: BoxError,
@@ -309,7 +307,7 @@ pub enum CallbackSettled {
 }
 
 /// The callback `transaction_dyn` runs once with the transaction's handle. It owns what it uses (`'static`), since the
-/// transaction runs whether or not its caller awaits it, as upstream's promise chain does.
+/// transaction runs whether or not its caller awaits it, as TypeScript chord's promise chain does.
 pub type TransactionCallback =
     Box<dyn FnOnce(Arc<dyn SqliteExecutor>) -> BoxFuture<'static, CallbackSettled> + Send>;
 
@@ -353,7 +351,7 @@ pub trait SqliteDatabase: SqliteExecutor {
     fn close(&self) -> SqliteFuture<()>;
 }
 
-/// Upstream's generic `transaction<T>`, for every database.
+/// TypeScript chord's generic `transaction<T>`, for every database.
 pub trait SqliteDatabaseExt: SqliteDatabase {
     /// Runs `callback` with the transaction's handle and commits when it returns `Ok`. Its `Err` comes back unchanged
     /// after the rollback. A failed `BEGIN` or `COMMIT`, or a failed `ROLLBACK`, comes back as `E::from` a
@@ -413,8 +411,8 @@ pub trait SqliteDatabaseExt: SqliteDatabase {
 impl<D: SqliteDatabase + ?Sized> SqliteDatabaseExt for D {}
 
 /// A statement's limit as a parameter: `LIMIT +?`. SQLite's planner reads the value bound to a bare `LIMIT ?`, so every
-/// bind of it expires the prepared statement and each run compiles it again (5 to 18 µs a run, about 15 for a first page
-/// with an `exists`); the unary plus keeps the limit a parameter the planner does not read, and the statement prepared once
-/// (D83, ERNDL-1297). Callers that bind a limit write this instead of `LIMIT ?`; a limit that is a constant of the
-/// statement stays a literal in its text.
+/// bind of it expires the prepared statement and each run compiles it again (5 to 18 µs a run, about 15 for a first
+/// page with an `exists`); the unary plus keeps the limit a parameter the planner does not read, and the statement
+/// prepared once (ERNDL-1297). Callers that bind a limit write this instead of `LIMIT ?`; a limit that is a constant of
+/// the statement stays a literal in its text.
 pub const BOUND_LIMIT: &str = "LIMIT +?";

@@ -1,8 +1,3 @@
-//! Port of packages/durable/src/images/exif.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: a read past the end of `bytes` is 0, what JavaScript's bitwise operators make of the
-//! `undefined` such a read gives; offsets are `u64`, so an offset read from the file cannot overflow.
-
 // EXIF orientation of JPEG and WebP files, read from the bytes without decoding the image.
 
 /// The EXIF orientation of a JPEG or WebP, 1 to 8; 1 when absent or unreadable.

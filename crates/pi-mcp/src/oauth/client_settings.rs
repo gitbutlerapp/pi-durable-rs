@@ -1,10 +1,7 @@
-//! Port of packages/mcp/src/oauth/client-settings.ts at upstream 0b251093e.
-//!
 //! The OAuth client that sign-in and refreshes use for one MCP server: its settings, how it identifies
 //! itself (a pre-registered client, a Client ID Metadata Document, or dynamic client registration), and
 //! the `McpOAuthProvider` built from them.
 //!
-//! Deviations:
 //! - `withRefreshLock<T>(fn)` is `with_refresh_lock_dyn`, which runs a boxed future whose output is boxed as
 //!   `Any`, since a generic method would make the trait unusable as `dyn McpOAuthServerStore`.
 //!   `<dyn McpOAuthServerStore>::with_refresh_lock` is the typed call.

@@ -1,17 +1,5 @@
-//! Port of packages/durable/src/harness/parks.ts at upstream 0b251093e.
-//!
 //! Tool parks: what `execute()` returns instead of a result to sleep or wait, its shape check, and how the Harness
 //! tells a base tool's parks from a wrapper's.
-//!
-//! Deviations from upstream:
-//! - Upstream carries a run's base parks on its api under the `BASE_PARKS` symbol, which a wrapper that spreads the
-//!   api passes on. Rust declares the carrier as a trait every `ToolExecutionApi` implements; a wrapper that wraps the
-//!   api forwards `base_parks()`.
-//! - The kind and result field checks of `parkError()` are types: a `ToolPark` is `sleep` or `wait` and has no result
-//!   field. Only the composite check remains.
-//! - The set of composites holds a tool's `execute` (weakly), not the tool object: a clone of a composite is one too.
-//! - A park is an `Arc<ToolPark>`, and the base parks of a run are a `Vec` searched with `Arc::ptr_eq`, which is
-//!   upstream's `Set<ToolPark>` identity.
 
 use std::sync::{Arc, LazyLock, Weak};
 
@@ -26,7 +14,7 @@ pub fn is_park(returned: &ToolReturn) -> bool {
     matches!(returned, ToolReturn::Park(_))
 }
 
-/// The name upstream gives the symbol a run's api carries its base's parks under.
+/// The name of the symbol a run's api carries its base's parks under.
 pub const BASE_PARKS: &str = "pi.tool.baseParks";
 
 /// The parks a wrapped base returned in one run, by identity (`Set<ToolPark>`).
@@ -40,8 +28,8 @@ pub trait ParkCarrier: Send + Sync {
     }
 }
 
-/// Why a park breaks its shape (spec suspendable §4.1), or `None`: kind `sleep` or `wait`, no result field, and, when
-/// `tool` is a wrapper's composite (§9), one its base returned in this run, whose api is `api`. Rules on what it waits
+/// Why a park breaks its shape, or `None`: kind `sleep` or `wait`, no result field, and, when `tool` is a wrapper's
+/// composite, one its base returned in this run, whose api is `api`. Rules on what it waits
 /// for are the commit's.
 pub fn park_error<T: AsToolRegistration>(
     tool: &T,
@@ -85,7 +73,7 @@ fn add_composite(execute: &ToolExecute) {
     }
 }
 
-/// Apply `wrap` to `tool` as tool wrappers apply (spec suspendable §9): the first wrapper of a base gets a copy whose
+/// Apply `wrap` to `tool` as tool wrappers apply: the first wrapper of a base gets a copy whose
 /// `execute()` records every park it returns in its run's api, so the composite's own parks are told apart.
 pub fn wrap_composite<T: AsToolRegistration>(
     tool: T,
@@ -211,7 +199,7 @@ mod tests {
         };
         assert_eq!(*parks.lock(), vec![Arc::new(sleep(5.0))]);
         assert_eq!(park_error(&composite, &from_base, &*api), None);
-        // An equal copy is another park, as upstream's `{ ...returned }` is.
+        // An equal copy is another park.
         assert_eq!(
             park_error(&composite, &Arc::new((*from_base).clone()), &*api).as_deref(),
             Some("a wrapper returned a park its base did not return")

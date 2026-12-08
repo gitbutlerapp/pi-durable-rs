@@ -1,10 +1,8 @@
-//! Rust-only: no upstream file. Starts child processes that get only the descriptors they are given.
+//! Starts child processes that get only the descriptors they are given.
 //!
-//! Upstream starts children with Node's `child_process`, and Node runs JavaScript on one thread, so no other thread
-//! makes a socket or pipe while a child starts. The port is multi-threaded. On macOS a socket or pipe gets
-//! close-on-exec only after it is made (there is no `SOCK_CLOEXEC` or `pipe2`), so a child that std or tokio starts
-//! on another thread in that moment inherits it and holds it until it exits. A git child held an OAuth callback
-//! server's port that way in the agent app (chat 857220).
+//! On macOS a socket or pipe gets close-on-exec only after it is made (there is no `SOCK_CLOEXEC` or `pipe2`), so a
+//! child that std or tokio starts on another thread in that moment inherits it and holds it until it exits. A git
+//! child held an OAuth callback server's port that way in the agent app.
 //!
 //! On macOS this crate starts a child with `posix_spawn` and Apple's `POSIX_SPAWN_CLOEXEC_DEFAULT`, through nix's
 //! safe wrapper, so the child gets only its three standard streams. It finds and starts the program as libuv does for
@@ -22,12 +20,11 @@
 //! for a moment. Code that binds a fixed port that must be free does it inside [`while_no_child_is_starting`], a lock
 //! under which no child starts, as Go's `ForkLock` does. A listener on port 0 needs no lock.
 //!
-//! Modeled on the agent app's `crates/spawn` (app commit df39104). The differences: [`Child::id`] returns
-//! `Option<u32>`, `None` once the child was reaped, [`Command::kill_on_drop`] takes a `bool` and
-//! [`Command::process_group`] a group id, as tokio's do, and [`Command::spawn_blocking`] gives a [`BlockingChild`] for
-//! code that runs outside a tokio runtime. The app's crate changes directory with `/usr/bin/env -C`; this one uses
-//! `addchdir`, since `env` reads a program path with `=` in it as a variable and runs a file without `#!` through
-//! `sh`.
+//! Modeled on the agent app's `crates/spawn`. The differences: [`Child::id`] returns `Option<u32>`, `None` once the
+//! child was reaped, [`Command::kill_on_drop`] takes a `bool` and [`Command::process_group`] a group id, as tokio's do,
+//! and [`Command::spawn_blocking`] gives a [`BlockingChild`] for code that runs outside a tokio runtime. The app's
+//! crate changes directory with `/usr/bin/env -C`; this one uses `addchdir`, since `env` reads a program path with `=`
+//! in it as a variable and runs a file without `#!` through `sh`.
 //!
 //! [`Command::pass_fd`] hands a child a descriptor at a fixed number above 2, as Node's extra `stdio` entries do. On
 //! macOS it is one more dup2 file action, from a source moved above every target number first; elsewhere the

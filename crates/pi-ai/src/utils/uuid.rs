@@ -1,10 +1,7 @@
-//! Port of packages/ai/src/utils/uuid.ts at upstream 0b251093e.
-//!
-//! Deviations: the module state (`lastOrdinaryTimestamp`, `sequence`) lives in a `UuidV7Generator`, which also takes
-//! its clock (`Date.now`) and randomness (`crypto.getRandomValues`). `uuidv7` uses one process-wide generator with
-//! `pi_js::globals` as its clock and randomness, which `reset_uuidv7` replaces with a fresh one for a test runner that
-//! starts a run as a new process would; tests build their own generator where upstream fakes timers and stubs
-//! `crypto`. The `RangeError`s are `UuidV7Error`s with the same messages.
+//! The generator state (the last timestamp and the sequence) lives in a `UuidV7Generator`, which also takes its clock
+//! and randomness. `uuidv7` uses one process-wide generator with `pi_js::globals` as its clock and randomness, which
+//! `reset_uuidv7` replaces with a fresh one for a test runner that starts a run as a new process would; tests build
+//! their own generator. The errors are `UuidV7Error`s.
 
 use std::sync::LazyLock;
 

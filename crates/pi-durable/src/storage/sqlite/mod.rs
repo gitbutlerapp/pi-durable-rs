@@ -1,5 +1,3 @@
-//! Port of packages/durable/src/storage/sqlite/index.ts at upstream 0b251093e.
-
 pub mod commit;
 pub mod database;
 pub mod migrations;

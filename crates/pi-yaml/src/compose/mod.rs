@@ -1,4 +1,4 @@
-//! yaml 2.9.0 dist/compose: the composer, which turns CST tokens into document nodes.
+//! The composer, which turns CST tokens into document nodes.
 
 pub mod compose_collection;
 pub mod compose_doc;

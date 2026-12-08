@@ -1,19 +1,11 @@
-//! Port of packages/coding-agent/src/core/settings-defaults.ts at upstream 0b251093e.
+//! The defaults of the fields settings_manager.rs reads, `defaultProjectTrust` and `notices`.
 //!
-//! Partly ported: the defaults of the fields settings_manager.rs reads, `defaultProjectTrust` and `notices`.
-//!
-//! Not ported: the defaults of `transport`, `sessionShareDestination`, `steeringMode`, `followUpMode`, `compaction`,
-//! `branchSummary`, `retry`, `hideThinkingBlock`, `quietStartup`, `collapseChangelog`, `enableAnalytics`,
-//! `enableSkillCommands`, `terminal`, `images`, `doubleEscapeAction`, `treeFilterMode`, `editorPaddingX`,
-//! `outputPad`, `autocompleteMaxVisible`, `markdown`, `warnings`, `codemode`, `cacheWarming`, `tuiMode` and the
-//! `fullscreen*` settings: their getters are out of scope (PLAN.md section 2).
-//!
-//! Deviations from upstream: the `as const` object is a [`SettingsDefaults`] constant, and `notices` is a list of
-//! `(key, default)` pairs in upstream's key order, since settings_manager.rs builds a JSON object from it.
+//! [`SETTINGS_DEFAULTS`] is a [`SettingsDefaults`] constant, and `notices` is a list of `(key, default)` pairs in the
+//! TypeScript pi's key order, since settings_manager.rs builds a JSON object from it.
 
 use super::settings_schema::DefaultProjectTrust;
 
-/// The part of `SETTINGS_DEFAULTS` that is ported.
+/// The defaults settings_manager.rs reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsDefaults {
     pub default_project_trust: DefaultProjectTrust,
@@ -36,7 +28,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn notices_default_to_hidden_in_upstream_key_order() {
+    fn notices_default_to_hidden_in_typescript_key_order() {
         let keys: Vec<_> = SETTINGS_DEFAULTS
             .notices
             .iter()

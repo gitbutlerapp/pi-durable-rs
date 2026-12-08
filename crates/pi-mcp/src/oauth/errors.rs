@@ -1,11 +1,8 @@
-//! Port of packages/mcp/src/oauth/errors.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Each error class is a struct with `name()` returning upstream's `error.name`.
-//! - `McpOAuthError` is not in errors.ts. It is every error the OAuth code fails with, one variant per class,
-//!   plus `Message` for `new Error(message)`, `Fetch` for the `TypeError` fetch fails with, `Abort` for an
-//!   aborted request, `Syntax` for `JSON.parse` and `Other` for errors of other code, such as an application's
-//!   store. `instanceof OAuthError` is a match on its variant.
+//! - Each error class is a struct with `name()` returning the JavaScript `error.name`.
+//! - `McpOAuthError` is every error the OAuth code fails with, one variant per class, plus `Message` for `new
+//!   Error(message)`, `Fetch` for the `TypeError` fetch fails with, `Abort` for an aborted request, `Syntax` for
+//!   `JSON.parse` and `Other` for errors of other code, such as an application's store. `instanceof OAuthError` is a
+//!   match on its variant.
 //! - Through an `AuthProvider`, an `McpOAuthError` reaches the transport as `McpTransportError::Other` (or
 //!   `Abort` and `Fetch` as themselves); `McpOAuthError::from_transport` reads it back.
 

@@ -1,32 +1,20 @@
-//! Port of packages/durable/src/env/node.ts at upstream 0b251093e.
+//! A local execution environment on std, tokio and libc. Errors keep Node's shape: an [`ErrnoException`] carries the
+//! errno name (`ENOENT`) and Node's message text (`ENOENT: no such file or directory, open '<path>'`), so `toFileError`
+//! maps the same codes and `FileError.message` reads the same.
 //!
-//! Deviations from upstream:
-//! - Node's `fs`, `child_process`, `os` and `path` become std, tokio and libc. Errors keep Node's shape: an
-//!   [`ErrnoException`] carries the errno name (`ENOENT`) and Node's message text (`ENOENT: no such file or directory,
-//!   open '<path>'`), so `toFileError` maps the same codes and `FileError.message` reads as upstream's. `path.posix`
-//!   `resolve`, `join` and `basename` are ported below; `path.win32` only as far as the Windows shell checks need it
-//!   (drive-letter paths, no UNC prefixes).
-//! - Directory listings: `readdir` returns names in byte order, as libuv's `scandir` sorts them; `opendir` returns
-//!   them in the file system's order.
-//! - `exec` runs the child in its own process group, not in its own session as Node's `detached` does with `setsid`.
-//!   Killing the process group still kills the command's descendants. A new session needs a `pre_exec` hook, which
-//!   makes std spawn with `fork` instead of `posix_spawn`, and on macOS a forked child of a process that runs FSEvents
-//!   streams (the native watcher) was killed with SIGKILL before `exec` in about one run of ten. Output is read in a
-//!   `select!` loop instead of stream events: spill writes are awaited in the loop, which pauses reading as upstream's
-//!   backpressure does, and the 100 ms post-exit grace counts only time spent waiting for output. An `exec` future dropped before its command exited kills the command's process group;
-//!   a JavaScript promise cannot be dropped.
-//! - Children start through pi-spawn, not std's or tokio's `Command` (Rust-only, PORTING.md, "Deviations from
-//!   upstream"). On macOS a socket or pipe gets close-on-exec only after it is made, so in the multi-threaded port a
-//!   child could inherit one another thread was making; upstream relies on Node running JavaScript on one thread.
-//!   pi-spawn starts a macOS child with `posix_spawn` and `POSIX_SPAWN_CLOEXEC_DEFAULT`, so it gets only its stdio.
-//!   It looks a program without a slash up in the child's `PATH` itself, as libuv does, without forking.
-//! - `onOutput` returns its throw as `Err`, which becomes the `callback_error` upstream returns for a throw, with the
-//!   error's message.
-//! - Node's `AbortSignal` support in `readFile` and `writeFile` is a check of the context's signal before writing and
-//!   after reading.
-//! - Upstream's tests mock `node:fs`, spy on `FileHandle` methods and subclass the environment. With the `test-hooks`
-//!   feature, an environment takes [`NodeTestHooks`] for the same purposes (`with_test_hooks`); without it the hooks
-//!   do not exist.
+//! `exec` runs the child in its own process group, not in a session of its own. Killing the process group still kills
+//! the command's descendants. A new session needs a `pre_exec` hook, which makes std spawn with `fork` instead of
+//! `posix_spawn`, and on macOS a forked child of a process that runs FSEvents streams (the native watcher) was killed
+//! with SIGKILL before `exec` in about one run of ten. An `exec` future dropped before its command exited kills the
+//! command's process group.
+//!
+//! Children start through pi-spawn, not std's or tokio's `Command`. On macOS a socket or pipe gets close-on-exec only
+//! after it is made, so a child could inherit one another thread was making. pi-spawn starts a macOS child with
+//! `posix_spawn` and `POSIX_SPAWN_CLOEXEC_DEFAULT`, so it gets only its stdio. It looks a program without a slash up in
+//! the child's `PATH` itself, as libuv does, without forking.
+//!
+//! With the `test-hooks` feature, an environment takes [`NodeTestHooks`] (`with_test_hooks`); without it the hooks do
+//! not exist.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -60,7 +48,7 @@ use super::{
 pub use super::node_watch::NodeWatchOptions;
 
 #[cfg(feature = "test-hooks")]
-/// A replacement for `process.platform`, as upstream's tests assign it.
+/// A replacement for `process.platform`.
 static PLATFORM_STUB: Mutex<Option<&'static str>> = Mutex::new(None);
 
 /// `process.platform`: `darwin`, `linux`, `win32` and so on, or what [`stub_platform`] set.
@@ -77,7 +65,7 @@ pub(crate) fn platform() -> &'static str {
 }
 
 /// Replaces `process.platform` for the checks that choose a shell, its command transport and how commands are
-/// killed, as upstream's tests do with `Object.defineProperty(process, "platform", ...)`; `None` restores it. Calls
+/// killed; `None` restores it. Calls
 /// into the operating system keep the real platform's.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
@@ -107,8 +95,8 @@ pub type CreateTempFileHook =
 #[doc(hidden)]
 pub type SyncHook = Arc<dyn Fn(&std::fs::File) -> io::Result<()> + Send + Sync>;
 
-/// Test hooks of one `NodeExecutionEnv`, for what upstream's tests do by mocking `node:fs`, spying on `FileHandle`
-/// methods or subclassing the environment. Each hook belongs to one environment, so tests that run at the same time do
+/// Test hooks of one `NodeExecutionEnv`, for tests that fake file system calls, spy on file handle methods or replace
+/// parts of the environment. Each hook belongs to one environment, so tests that run at the same time do
 /// not see each other's.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
@@ -507,7 +495,7 @@ async fn find_executable_on_path(executable: &str) -> Option<String> {
     }
 }
 
-// Keep in sync with packages/coding-agent/src/utils/shell.ts.
+// Keep in sync with `utils/shell.rs` in pi-coding-agent.
 // Git for Windows reports its POSIX shell as `<root>/usr/bin/sh.exe`.
 fn git_for_windows_shell_suffix() -> String {
     win32::join(&["usr", "bin", "sh.exe"])
@@ -551,7 +539,7 @@ struct ShellConfig {
 
 const SHELL_COMMAND_ENV_VAR: &str = "PI_BASH_COMMAND";
 
-// Keep in sync with packages/coding-agent/src/utils/shell.ts.
+// Keep in sync with `utils/shell.rs` in pi-coding-agent.
 fn is_legacy_wsl_bash_path(path: &str) -> bool {
     let normalized = win32::normalize(path).to_lowercase();
     if let Some(system_root) = std::env::var("SystemRoot")
@@ -579,7 +567,7 @@ fn is_legacy_wsl_bash_path(path: &str) -> bool {
             || &normalized[2..] == "\\windows\\sysnative\\bash.exe")
 }
 
-// Keep in sync with packages/coding-agent/src/utils/shell.ts.
+// Keep in sync with `utils/shell.rs` in pi-coding-agent.
 // Bash builds for Windows (Git Bash, MSYS2, Cygwin) parse their command line with the Cygwin
 // runtime, which silently cuts quoted arguments after about 8 KB and splits unquoted ones at
 // newlines (#12340), so `bash -c <command>` can run only part of a command. The command goes in
@@ -713,7 +701,7 @@ fn kill_process_tree(pid: u32) {
             .ok()
             .filter(|root| !root.is_empty())
             .unwrap_or_else(|| "C:\\Windows".to_owned());
-        // A failed spawn is ignored, as upstream consumes its asynchronous "error". Windows makes handles
+        // A failed spawn is ignored. Windows makes handles
         // uninheritable unless asked, so std's spawn is safe there.
         #[allow(clippy::disallowed_types)]
         let _ =
@@ -1143,7 +1131,7 @@ impl Drop for ChildGuard<'_> {
     }
 }
 
-/// The state of one `exec` call: upstream's closure variables of the promise executor.
+/// The state of one `exec` call.
 struct Execution<'a> {
     env: &'a NodeExecutionEnv,
     context: &'a Context,
@@ -2011,8 +1999,8 @@ impl Shell for NodeExecutionEnv {
                     .map_or_else(|| error.to_string(), |(code, _)| code.to_owned());
                 // Node's `ChildProcess.prototype.spawn` throws `ErrnoException(err, "spawn")` for an error
                 // other than EACCES, EAGAIN, EMFILE, ENFILE and ENOENT (ENOEXEC, ELOOP, ENOTDIR, ENAMETOOLONG), and
-                // upstream's catch gives its message. Those five reach `waitForChildProcess` as the child's `error`
-                // event, from `onexit`, with the program in the syscall and the path.
+                // `exec` fails with its message. Those five fail as the child's `error` event, with the program in
+                // the syscall and the path.
                 let thrown = error.raw_os_error().is_some_and(|errno| {
                     !matches!(
                         errno,
@@ -2078,7 +2066,7 @@ impl Shell for NodeExecutionEnv {
         let abort = wait_aborted(signal);
         tokio::pin!(abort);
 
-        // Upstream's waitForChildProcess: settle when the child exited and both pipes ended, or once output stops
+        // Settle when the child exited and both pipes ended, or once output stops
         // for EXIT_STDIO_GRACE_MS after the exit, for example when a descendant holds stdio open.
         let mut stdout = child.stdout.take();
         let mut stderr = child.stderr.take();

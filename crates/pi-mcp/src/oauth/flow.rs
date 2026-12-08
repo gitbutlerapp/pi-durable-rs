@@ -1,14 +1,11 @@
-//! Port of packages/mcp/src/oauth/flow.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `OAuthClientProvider` is an async trait. Its optional methods have defaults that do what upstream does
-//!   when the method is absent (`state`, `client_metadata_document`, `invalidate_credentials`, the discovery
-//!   state, `add_client_authentication`). `saveClientInformation` is `save_client_information` with
+//! - `OAuthClientProvider` is an async trait. Its optional methods have defaults that do what the TypeScript pi does
+//!   when the method is absent (`state`, `client_metadata_document`, `invalidate_credentials`, the discovery state,
+//!   `add_client_authentication`). `saveClientInformation` is `save_client_information` with
 //!   `saves_client_information`, which says whether the provider has it.
-//! - Tokens a refresh returns and tokens given the requested scope carry the key order of upstream's spreads
+//! - Tokens a refresh returns and tokens given the requested scope carry the key order of the TypeScript pi's spreads
 //!   (`KeyOrder`, types.rs), since they are stored.
 //! - `AddClientAuthentication` is synchronous: it changes the headers and parameters it borrows.
-//! - `URLSearchParams` is `UrlSearchParams`, a list of pairs with `set` as upstream's.
+//! - `URLSearchParams` is `UrlSearchParams`, a list of pairs with `set`.
 //! - Requests run through `McpFetch`; `signal` aborts each one (discovery.rs, `fetch_with_signal`).
 //! - `adaptOAuthProvider` runs its shared recovery as a tokio task, as a promise runs whether or not anyone
 //!   awaits it, and clears `inFlight` when it settles (`InFlight`).
@@ -171,7 +168,7 @@ pub trait OAuthClientProvider: Send + Sync {
     async fn client_information(
         &self,
     ) -> Result<Option<OAuthClientInformationMixed>, McpOAuthError>;
-    /// Whether the provider implements `save_client_information` (upstream's method is optional).
+    /// Whether the provider implements `save_client_information`.
     fn saves_client_information(&self) -> bool {
         false
     }

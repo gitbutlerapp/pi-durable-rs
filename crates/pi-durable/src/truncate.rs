@@ -1,5 +1,3 @@
-//! Port of packages/durable/src/truncate.ts at upstream 0b251093e.
-//!
 //! Shared truncation utilities for tool outputs.
 //!
 //! Truncation is based on two independent limits, whichever is hit first wins:
@@ -7,10 +5,6 @@
 //! - Byte limit (default: 50KB)
 //!
 //! Never returns partial lines. Tool output streams are bounded by `OutputBuffer` from `chord::output` instead.
-//!
-//! Deviations from upstream:
-//! - Limits and counts are `usize`. `truncateHeadOf` of an empty prefix whose totals exceed the limits reads the
-//!   first line as empty, where JavaScript's `utf8ByteLength(undefined)` throws.
 
 use serde::{Deserialize, Serialize};
 
@@ -221,7 +215,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_sizes_as_upstream() {
+    fn formats_sizes_as_typescript() {
         assert_eq!(format_size(1023), "1023B");
         assert_eq!(format_size(1024), "1.0KB");
         // 1.25 rounds up, as `toFixed` rounds the exact binary value.
@@ -264,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn serializes_results_as_upstream() {
+    fn serializes_results_as_typescript() {
         let result = truncate_head("x", TruncationOptions::default());
         assert_eq!(
             serde_json::to_value(&result).unwrap(),

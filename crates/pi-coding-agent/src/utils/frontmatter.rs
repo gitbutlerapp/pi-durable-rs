@@ -1,9 +1,6 @@
-//! Port of packages/coding-agent/src/utils/frontmatter.ts at upstream 0b251093e.
-//!
 //! `parse` from the `yaml` package (2.9.0) is [`pi_yaml::parse`], which gives the same value and throws the same
 //! error text.
 //!
-//! Deviations from upstream:
 //! - `parseFrontmatter<T>` casts the parsed YAML to `T` without checking it, and callers read fields of whatever
 //!   value it is. Here the frontmatter is a [`Frontmatter`]: the value `YAML.parse` returned, or `{}` where that is
 //!   null (`parsed ?? {}`), with its heap. Callers read fields with [`Frontmatter::get`], which reads them as

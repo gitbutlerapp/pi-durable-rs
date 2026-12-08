@@ -1,19 +1,15 @@
-//! Port of packages/ai/src/telemetry.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `AI_TELEMETRY_SCHEMA` is built from the same JSON that upstream's `as const` object is.
-//! - The instrument cache is keyed by the metrics object's `Arc` address with a `Weak`, as upstream's `WeakMap` is
-//!   keyed by object identity and drops entries with their adapters.
-//! - `observeModelRequest`'s `options` is [`ObservedRequestOptions`]: the request's telemetry span and its
+//! - The instrument cache is keyed by the metrics object's `Arc` address with a `Weak`, so it drops entries with their
+//!   adapters.
+//! - `observe_model_request`'s `options` is [`ObservedRequestOptions`]: the request's telemetry span and its
 //!   `reasoning` option as JSON, which telemetry records only when it is a string.
-//! - Upstream's adapters run a span callback synchronously, so the span exists when `observeModelRequest` returns. A
-//!   Rust span future runs when polled: it is polled once on the spot, which starts the span in every adapter of
-//!   pi-telemetry, and then spawned on tokio until the request's result ends it. An adapter that has not started
-//!   the span by then records nothing of the request. Dropping the observer without a result also ends the span.
+//! - A span future runs when polled: it is polled once on the spot, which starts the span in every adapter of
+//!   pi-telemetry, so the span exists when `observe_model_request` returns. It then runs on tokio until the request's
+//!   result ends it. An adapter that has not started the span by then records nothing of the request. Dropping the
+//!   observer without a result also ends the span.
 //! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control durations.
-//! - An adapter's throw is the `Err` of `add_event`, `record` and `add`, which the observer returns as its own throw
-//!   (`LazyStreamObserver`, utils/event_stream.rs). A throw in `onResult` skips `finish()` as upstream's does, so the
-//!   span never ends: the observer drops the span's task, where upstream leaves the span's promise pending.
+//! - An adapter's error is the `Err` of `add_event`, `record` and `add`, which the observer returns as its own error
+//!   (`LazyStreamObserver`, utils/event_stream.rs). An error while observing the result leaves the span open: the
+//!   observer drops the span's task, so the span never ends.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -213,7 +209,7 @@ fn with_attribute(
     attributes
 }
 
-/// Milliseconds since `started` on the monotonic clock, as `performance.now() - started`.
+/// Milliseconds since `started` on the monotonic clock.
 fn elapsed_ms(started: Instant) -> f64 {
     started.elapsed().as_nanos() as f64 / 1e6
 }
@@ -321,8 +317,8 @@ impl LazyStreamObserver for ModelRequestObserver {
         if let Some(message) = message
             && let Err(thrown) = self.observe_message(message)
         {
-            // Upstream's throw skips `finish()`, so its span never ends. Dropping the span's task leaves it open the
-            // same way: the adapter never sees the callback end.
+            // The error skips `finish()`, so the span never ends. Dropping the span's task leaves it open: the adapter
+            // never sees the callback end.
             self.span_task.abort();
             return Err(thrown);
         }

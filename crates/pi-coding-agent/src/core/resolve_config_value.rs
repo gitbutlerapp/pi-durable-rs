@@ -1,19 +1,15 @@
-//! Port of packages/coding-agent/src/core/resolve-config-value.ts at upstream 0b251093e.
-//!
 //! Resolve configuration values that may be shell commands, environment variables, or literals.
-//! Used by auth_storage.rs and model-registry.ts.
+//! Used by auth_storage.rs and the model configuration.
 //!
-//! Deviations from upstream:
 //! - `execSync(command)` is `/bin/sh -c command` through [`spawn_process_sync`], which is what Node runs off Windows.
 //!   On Windows it is `cmd.exe /d /s /c command`, Node's default shell there.
-//! - `process.platform` is [`platform`], which tests replace as upstream's tests do.
-//! - `vi.spyOn(shellModule, "getShellConfig")` is [`stub_get_shell_config`]: a replacement for the shell
-//!   configuration this file reads, for the calling thread only. It exists only with the `test-hooks` feature, which
-//!   pi-coding-agent's own tests turn on.
-//! - Where upstream throws, [`resolve_config_value_or_throw`] and [`resolve_headers_or_throw`] return a
-//!   [`ResolveConfigValueError`] with upstream's message.
-//! - The command cache is process wide, as upstream's module state is. It is not locked while a command runs, so
-//!   two threads that resolve the same uncached command at once may both run it.
+//! - `process.platform` is [`platform`], which tests replace.
+//! - [`stub_get_shell_config`] replaces the shell configuration this file reads, for the calling thread only. It exists
+//!   only with the `test-hooks` feature, which pi-coding-agent's own tests turn on.
+//! - [`resolve_config_value_or_throw`] and [`resolve_headers_or_throw`] return a [`ResolveConfigValueError`] with the
+//!   message the TypeScript pi throws.
+//! - The command cache is process wide. It is not locked while a command runs, so two threads that resolve the same
+//!   uncached command at once may both run it.
 
 #[cfg(feature = "test-hooks")]
 use std::cell::RefCell;
@@ -239,13 +235,12 @@ pub fn resolve_config_value(config: &str, env: Option<&ProviderEnv>) -> Option<S
 
 #[cfg(feature = "test-hooks")]
 thread_local! {
-    /// What `getShellConfig` returns on this thread instead, as upstream's tests mock it.
+    /// What `getShellConfig` returns on this thread instead.
     static SHELL_CONFIG_STUB: RefCell<Option<ShellConfig>> = const { RefCell::new(None) };
 }
 
 #[cfg(feature = "test-hooks")]
-/// Replaces `getShellConfig()` for the calling thread, as upstream's tests do with
-/// `vi.spyOn(shellModule, "getShellConfig").mockReturnValue(config)`; `None` restores it.
+/// Replaces `getShellConfig()` for the calling thread; `None` restores it.
 #[doc(hidden)]
 pub fn stub_get_shell_config(config: Option<ShellConfig>) {
     SHELL_CONFIG_STUB.with(|stub| *stub.borrow_mut() = config);
@@ -493,7 +488,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_templates_like_upstream() {
+    fn parses_templates_like_typescript() {
         assert_eq!(
             parse_config_value_template("a${B}c$D-$$x$!y${1}${E"),
             vec![

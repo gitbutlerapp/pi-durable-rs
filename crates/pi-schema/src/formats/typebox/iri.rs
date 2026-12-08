@@ -1,9 +1,7 @@
-//! Port of packages/schema/src/formats/typebox/iri.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: `URL.canParse` is `url::can_parse`. The length guard counts UTF-16 code units,
-//! as upstream's `.length`.
+//! `URL.canParse` is `url::can_parse`. The length guard counts UTF-16 code units, as JavaScript's
+//! `.length` does.
 
 use std::sync::LazyLock;
 

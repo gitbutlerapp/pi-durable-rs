@@ -1,10 +1,7 @@
-//! Port of packages/codemode/src/runtime/protocol.ts at upstream 0b251093e.
-//!
 //! Messages between the host (main thread) and the worker. Tool arguments, results, and values cross as JSON
 //! strings: the worker passes them into and out of the QuickJS VM as strings and never builds structured values
 //! itself.
 //!
-//! Deviations from upstream:
 //! - The messages are Rust values sent over channels, not structured clones, so `isWorkerToHostMessage` and
 //!   `isHostToWorkerMessage` check a `serde_json::Value` in the messages' JSON form.
 //! - `WorkerData` holds the start data as a field instead of extending it, and its interrupt is
@@ -172,7 +169,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn messages_have_upstream_json_shapes() {
+    fn messages_have_typescript_json_shapes() {
         let done = WorkerToHostMessage::Done(WorkerDone::Ok {
             ok: True,
             value: None,

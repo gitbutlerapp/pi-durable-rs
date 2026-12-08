@@ -1,4 +1,4 @@
-//! Guarantees of packages/durable/src/harness/scheduler.ts, with the statements of spec.md section 5.4 they implement.
+//! Guarantees of the Harness scheduler.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -56,10 +56,10 @@ fn load(
         .collect()
 }
 
-/// scheduler.ts:855-858, spec.md:1913-1917: the abort signal of a run invocation whose task a commit newly marks
-/// follows the commit's publication, after the host commit observers got it. Running tasks are aborted from several
-/// threads at once while load callers commit; each invocation's abort listener, which runs where the signal fires (on
-/// the core, the one form this covers), finds the mark published and given to the host observers.
+/// The abort signal of a run invocation whose task a commit newly marks follows the commit's publication, after the
+/// host commit observers got it. Running tasks are aborted from several threads at once while load callers commit; each
+/// invocation's abort listener, which runs where the signal fires (on the core, the one form this covers), finds the
+/// mark published and given to the host observers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_abort_signal_follows_the_host_observers_of_the_mark() {
     const LOAD_PER_CALLER: usize = 200;
@@ -142,10 +142,9 @@ async fn the_abort_signal_follows_the_host_observers_of_the_mark() {
     }
 }
 
-/// spec.md:2509, scheduler.ts:306-310: a run invocation may not commit after its durable abort mark appears; a
-/// runtime commit it queued either lands before the decision or is rejected. Each task commits to its conversation's
-/// note in a loop; the tasks are aborted from several threads at once while load callers commit. No run commit of a
-/// task is published after its mark.
+/// A run invocation may not commit after its durable abort mark appears; a runtime commit it queued either lands before
+/// the decision or is rejected. Each task commits to its conversation's note in a loop; the tasks are aborted from
+/// several threads at once while load callers commit. No run commit of a task is published after its mark.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_invocation_never_commits_after_its_abort_mark() {
     const LOAD_PER_CALLER: usize = 200;
@@ -211,13 +210,12 @@ async fn a_run_invocation_never_commits_after_its_abort_mark() {
     }
 }
 
-/// spec.md:2487-2493, scheduler.ts:292-294 and 311-317: the scheduler's memory (`#live`) mirrors every committed
-/// non-terminal task record and changes only as each commit is published, and its decisions, which read that memory in
-/// regions that wait for an unpublished writer, never act on a write before its publication. Waiter tasks wait for
-/// gated tasks, which callers on several threads end (some by opening the gate, some by aborting them) while load
-/// callers commit, so the writer stores task commits several to a call. At each publication, once the scheduler's own
-/// follower ran, its live records are those the publications so far leave non-terminal; each waiter resumes only once
-/// the end of the task it waits for is published.
+/// The scheduler's memory (`#live`) mirrors every committed non-terminal task record and changes only as each commit is
+/// published, and its decisions, which read that memory in regions that wait for an unpublished writer, never act on a
+/// write before its publication. Waiter tasks wait for gated tasks, which callers on several threads end (some by
+/// opening the gate, some by aborting them) while load callers commit, so the writer stores task commits several to a
+/// call. At each publication, once the scheduler's own follower ran, its live records are those the publications so far
+/// leave non-terminal; each waiter resumes only once the end of the task it waits for is published.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_scheduler_memory_mirrors_published_task_records_and_its_decisions_wait_for_them() {
     const LOAD_PER_CALLER: usize = 300;

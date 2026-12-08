@@ -1,25 +1,19 @@
-//! Port of packages/ai/src/utils/event-stream.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - An [`EventStream`] is a handle: clones share one queue, so a producer pushes into a clone while consumers
-//!   iterate. Each [`EventStream::iter`] is one of upstream's `[Symbol.asyncIterator]()` generators: iterators share
-//!   the queue, and each event goes to one of them. [`EventStreamIterator::next`] registers its waiter when called,
-//!   as calling a generator's `next()` runs it up to its `await`; the iterator is also a `futures::Stream`.
-//! - A JavaScript promise keeps its value whether or not anyone awaits it; a Rust future that is dropped, for example
-//!   when it loses a `select!`, would lose the event it took. A `next()` future or an iterator dropped before it
-//!   returned its event gives the event back: to the oldest waiting consumer, or to the front of the queue.
+//!   iterate. Iterators from [`EventStream::iter`] share the queue, and each event goes to one of them.
+//!   [`EventStreamIterator::next`] registers its waiter when called; the iterator is also a `futures::Stream`.
+//! - A `next()` future or an iterator dropped before it returned its event gives the event back: to the oldest
+//!   waiting consumer, or to the front of the queue. Otherwise a future that loses a `select!` would lose the event
+//!   it took.
 //! - Events are values: a partial is a clone of the provider's message, not the same object. The clone shares the text,
 //!   thinking, signatures and tool call arguments a stream grows (types.rs, `SharedText` and `ToolCallArguments`), so
 //!   it costs the number of content blocks, not their length, and a stream costs time and memory linear in its
-//!   length as upstream's does. A partial keeps the state at its event, where upstream's shows the latest.
-//! - The final message is timed in the event before it is queued; upstream sets `durationMs`
-//!   on the message object the caller passed. Read it from the delivered event or from `result()`.
+//!   length. A partial keeps the state at its event.
+//! - The final message is timed in the event before it is queued. Read its `durationMs` from the delivered event or
+//!   from `result()`.
 //! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control it, unless a runner replaced
 //!   `performance.now()` (`pi_js::globals`).
-//! - `lazyStream` and `LazyStreamObserver` come from packages/ai/src/api/lazy.ts, which sync/paths.toml leaves out as
-//!   a JavaScript lazy-loading shim (`lazyApi`). telemetry.ts and models.ts need them, so they are at the end of this
-//!   file, and a partial row of sync/paths.toml maps them and the helpers they use to it. A source is a
-//!   [`LazySource`]: a stream of events and, when the source has one, its `result()`.
+//! - [`lazy_stream`] and [`LazyStreamObserver`] are at the end of this file. A source is a [`LazySource`]: a stream
+//!   of events and, when the source has one, its `result()`.
 
 use std::collections::VecDeque;
 use std::error::Error;
@@ -155,7 +149,7 @@ impl<T: Send + 'static, R: Clone + Send + Sync + 'static> EventStream<T, R> {
         });
     }
 
-    /// Whether the stream completed or ended (upstream's protected `done`).
+    /// Whether the stream completed or ended.
     pub fn is_done(&self) -> bool {
         self.inner.state.lock().done
     }
@@ -190,7 +184,7 @@ impl<T: Send + 'static, R: Clone + Send + Sync + 'static> EventStream<T, R> {
         }
     }
 
-    /// Upstream's `[Symbol.asyncIterator]()`.
+    /// A new iterator over the stream's events.
     pub fn iter(&self) -> EventStreamIterator<T, R> {
         EventStreamIterator {
             inner: self.inner.clone(),
@@ -222,7 +216,7 @@ enum Next<T> {
     Waiting(oneshot::Receiver<Option<T>>),
 }
 
-/// One call of upstream's generator `next()`: the event it took, or its waiter. Dropped before it returned its event,
+/// One call of [`EventStreamIterator::next`]: the event it took, or its waiter. Dropped before it returned its event,
 /// it gives the event back to the stream, so a future that loses a `select!` loses nothing.
 pub struct NextEvent<T, R = T> {
     inner: Arc<EventStreamInner<T, R>>,
@@ -279,7 +273,7 @@ impl<T, R> EventStreamIterator<T, R> {
     /// now, before the returned future is first polled.
     #[expect(
         clippy::should_implement_trait,
-        reason = "upstream's async iterator next(); the iterator is a futures Stream too"
+        reason = "the async iterator's next(); the iterator is a futures Stream too"
     )]
     pub fn next(&mut self) -> NextEvent<T, R> {
         if let Some(pending) = self.pending.take() {
@@ -437,10 +431,6 @@ pub fn create_assistant_message_event_stream() -> AssistantMessageEventStream {
     AssistantMessageEventStream::new()
 }
 
-// From packages/ai/src/api/lazy.ts. sync/paths.toml maps the declarations marked below to this file, so the sync
-// follows upstream's changes to them.
-
-/// `createSetupErrorMessage` of lazy.ts.
 fn create_setup_error_message(
     model: &Model,
     error: &dyn fmt::Display,
@@ -469,11 +459,8 @@ fn create_setup_error_message(
     }
 }
 
-/// `LazyStreamObserver` of lazy.ts.
-///
-/// Synchronous, read-only observation of the stream's existing forwarding path. An `Err` is the observer's throw:
-/// it leaves the forwarding as upstream's throw does, and the stream ends with an error event that carries its
-/// message, as a setup failure does.
+/// Synchronous, read-only observation of the stream's existing forwarding path. An `Err` ends the forwarding, and
+/// the stream ends with an error event that carries its message, as a setup failure does.
 pub trait LazyStreamObserver: Send {
     fn on_event(&mut self, _event: &AssistantMessageEvent) -> Result<(), AbortReason> {
         Ok(())
@@ -483,8 +470,7 @@ pub trait LazyStreamObserver: Send {
     }
 }
 
-/// What a lazy stream's setup returns: upstream's `AsyncIterable<AssistantMessageEvent>`, with the source's
-/// `result()` when it has one, which `hasResult` of lazy.ts asks.
+/// What a lazy stream's setup returns: a stream of events, with the source's `result()` when it has one.
 pub struct LazySource {
     pub events: BoxStream<'static, AssistantMessageEvent>,
     pub result: Option<BoxFuture<'static, AssistantMessage>>,
@@ -499,7 +485,7 @@ impl From<AssistantMessageEventStream> for LazySource {
     }
 }
 
-/// A setup failure: upstream's thrown value, whose message becomes the error message.
+/// A setup failure, whose message becomes the error message.
 pub type LazySetupError = Box<dyn Error + Send + Sync>;
 
 struct ResultObservation {
@@ -527,7 +513,7 @@ impl ResultObservation {
     }
 }
 
-/// `forwardStream` of lazy.ts. `Err` is the observer's throw, which ends the forwarding: the source's remaining
+/// Forwards `source` into `target`. `Err` is the observer's error, which ends the forwarding: the source's remaining
 /// events are dropped with it.
 async fn forward_stream(
     target: &AssistantMessageEventStream,
@@ -540,7 +526,7 @@ async fn forward_stream(
     } = source;
     let mut result = None;
     while let Some(mut event) = events.next().await {
-        // Upstream's observer sees the message object that push() timed.
+        // The observer sees the event that push() timed.
         target.time_event(&mut event);
         target.push(event.clone());
         observation.on_event(&event)?;
@@ -557,8 +543,6 @@ async fn forward_stream(
     observation.observe_result(result.as_ref())
 }
 
-/// `lazyStream` of lazy.ts.
-///
 /// Returns a stream synchronously while running async setup (auth resolution, lazy module loading) behind it. Setup
 /// failures terminate the stream with an error event. The setup runs on a tokio task, so this needs a runtime.
 pub fn lazy_stream<F>(
@@ -580,7 +564,7 @@ where
     let target = outer.clone();
 
     tokio::spawn(async move {
-        // Upstream's `.catch` takes a setup failure and an observer's throw while forwarding alike.
+        // A setup failure and an observer's error while forwarding end the stream alike.
         let error: Box<dyn fmt::Display + Send> = match setup.await {
             Ok(inner) => match forward_stream(&target, inner, &mut observation).await {
                 Ok(()) => return,
@@ -598,11 +582,10 @@ where
             reason,
             error: message,
         };
-        // Upstream's push() times the message object that the observer and end() then get.
+        // push() times the message that the observer and end() then get.
         target.time_event(&mut event);
         target.push(event.clone());
-        // An observer's throw here leaves upstream's `.catch` handler, an unhandled rejection that skips `end()`
-        // and the result's observation; nothing takes it here either.
+        // An observer's error here skips `end()` and the result's observation, and nothing takes it.
         if observation.on_event(&event).is_err() {
             return;
         }

@@ -1,11 +1,6 @@
-//! Port of packages/ai/src/model-catalog.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `ModelGroups` is the parsed JSON of a catalog file (`crates/pi-ai/data/<provider>.json`): API name to models
-//!   keyed `<type>:<model id>`. The flatten functions deserialize each model into its Rust type, so they return a
-//!   `serde_json::Error` for an entry that does not match it; upstream casts without checking.
-//! - The type-level catalogs (`ChatModelCatalog<TGroups, TProvider>`, ...) that compute each model's id, provider
-//!   and API from the JSON's type are maps from model id to model: Rust has no types computed from data.
+//! `ModelGroups` is the parsed JSON of a catalog file (`crates/pi-ai/data/<provider>.json`): API name to models
+//! keyed `<type>:<model id>`. The flatten functions deserialize each model into its Rust type, so they return a
+//! `serde_json::Error` for an entry that does not match it. The catalogs are maps from model id to model.
 
 use indexmap::IndexMap;
 use serde::de::DeserializeOwned;

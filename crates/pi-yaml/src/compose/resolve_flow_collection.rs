@@ -1,5 +1,3 @@
-//! Port of yaml 2.9.0 dist/compose/resolve-flow-collection.js.
-
 use super::compose_node::{compose_empty_node, compose_node};
 use super::composer::{ComposeContext, ErrorSource, OnError, len};
 use super::resolve_end::resolve_end;
@@ -128,7 +126,7 @@ pub fn resolve_flow_collection(
                         _ => break,
                     }
                 }
-                // Upstream throws a TypeError where no item comes before; the port drops the comment there.
+                // The `yaml` package throws a TypeError where no item comes before; this drops the comment there.
                 if !prev_item_comment.is_empty()
                     && let Some(prev) = last_item_node(ctx, coll)
                 {

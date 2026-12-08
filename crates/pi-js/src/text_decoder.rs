@@ -1,17 +1,16 @@
 //! `TextDecoder` for UTF-8, as Node computes it (Node 24, `lib/internal/encoding.js` and
-//! `lib/internal/encoding/util.js`). Upstream runs on Node, so this follows Node where it differs from the WHATWG
-//! Encoding Standard (https://encoding.spec.whatwg.org/).
+//! `lib/internal/encoding/util.js`). The TypeScript pi runs on Node, so this follows Node where it differs from the
+//! WHATWG Encoding Standard (https://encoding.spec.whatwg.org/).
 //!
 //! Node decodes each call's complete bytes at once and holds back, between streaming calls, the bytes at the end that
 //! later bytes may still complete into one character (`unfinishedBytesUtf8`). Each invalid or truncated sequence
 //! becomes one U+FFFD, one per "maximal subpart", as the standard says. Only the UTF-8 decoder exists, and only in
-//! replacement mode; the ported code creates no other.
+//! replacement mode; nothing creates another.
 //!
-//! Node differs from the standard with BOM handling (`ignoreBOM: false`, the default) when the first decoded text of
-//! a stream comes from held back bytes. The call that completes them decodes them apart from the rest of its bytes,
-//! and drops a byte-order mark at the start of each part: bytes `E2 82` then `AC EF BB BF` give "€" in Node,
-//! "€\u{feff}" by the standard. Upstream code that relies on exact results creates its decoders with
-//! `ignoreBOM: true` (packages/durable/src/env/decode.ts says why).
+//! Node differs from the standard with BOM handling (`ignoreBOM: false`, the default) when the first decoded text of a
+//! stream comes from held back bytes. The call that completes them decodes them apart from the rest of its bytes, and
+//! drops a byte-order mark at the start of each part: bytes `E2 82` then `AC EF BB BF` give "€" in Node, "€\u{feff}" by
+//! the standard. Code that relies on exact results creates its decoders with `ignoreBOM: true`.
 
 use std::borrow::Cow;
 
@@ -193,7 +192,7 @@ mod tests {
 
     use super::*;
 
-    /// One run recorded from Node's `TextDecoder` by `data/record_text_decoder.mjs`.
+    /// One run recorded from Node's `TextDecoder`.
     #[derive(Deserialize)]
     struct Recorded {
         #[serde(rename = "ignoreBOM")]

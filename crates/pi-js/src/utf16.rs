@@ -1,14 +1,14 @@
 //! String lengths and offsets in UTF-16 code units, as JavaScript's `.length`, `.slice` and `.substring` count them.
 //!
-//! A cut inside a surrogate pair (a character above U+FFFF, two code units) leaves JavaScript with a lone surrogate.
-//! A Rust string cannot hold one, so each half that a cut keeps becomes U+FFFD (PLAN.md, section 3, item 6: Rust
-//! never writes lone surrogates). `"a😀".slice(0, 2)` is `"a\ud83d"` in JavaScript and `"a\u{FFFD}"` here.
+//! A cut inside a surrogate pair (a character above U+FFFF, two code units) leaves JavaScript with a lone surrogate. A
+//! Rust string cannot hold one, so each half that a cut keeps becomes U+FFFD. `"a😀".slice(0, 2)` is `"a\ud83d"` in
+//! JavaScript and `"a\u{FFFD}"` here.
 //!
 //! Written as UTF-8 text (`Buffer.from`, `TextEncoder`, a file, SQLite), both give the bytes `61 ef bf bd`. Written
 //! through `JSON.stringify` they differ: JavaScript writes the escape `"a\ud83d"` (bytes `22 61 5c 75 64 38 33 64 22`)
 //! and `pi_js::stringify` writes `"a\u{FFFD}"` (bytes `22 61 ef bf bd 22`). JavaScript also gets the character back
-//! when it joins the two halves again, and Rust doesn't. The test
-//! `json_of_a_split_pair_matches_javascript` records this as deferred.
+//! when it joins the two halves again, and Rust doesn't. The ignored test `json_of_a_split_pair_matches_javascript`
+//! shows the difference.
 
 /// `s.length`: the number of UTF-16 code units.
 pub fn utf16_len(s: &str) -> usize {
@@ -136,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "deferred: a Rust String cannot hold a lone surrogate (PLAN.md, section 3, item 6), so JSON of a split pair differs"]
+    #[ignore = "a Rust String cannot hold a lone surrogate, so JSON of a split pair differs"]
     fn json_of_a_split_pair_matches_javascript() {
         // JSON.stringify("a😀".slice(0, 2)) is "a\ud83d" as 6 ASCII bytes, hex 22615c756438336422 (Node 24).
         let json = crate::stringify(&serde_json::Value::String(utf16_slice("a😀", 0, Some(2))));

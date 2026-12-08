@@ -1,8 +1,3 @@
-//! Port of packages/ai/src/images.ts at upstream 0b251093e.
-//!
-//! Not ported: the side-effect import of `providers/images/register-builtins.ts`: the built-in image providers come
-//! in phase 7 and register themselves with `register_images_api_provider` then.
-
 use crate::images_api_registry::{ImagesApiProvider, ImagesError, get_images_api_provider};
 use crate::types::{AssistantImages, ImageModel, ImagesContext, ProviderImagesOptions};
 
@@ -11,8 +6,8 @@ fn resolve_images_api_provider(api: &str) -> Result<ImagesApiProvider, ImagesErr
 }
 
 /// Global image generation dispatched on `model.api` through the images api
-/// registry. Auth must be passed explicitly via `options.apiKey`; prefer
-/// `Models.generateImages()`, which resolves provider auth.
+/// registry. Auth must be passed explicitly via `options.api_key`; prefer
+/// `Models::generate_images`, which resolves provider auth.
 pub async fn generate_images(
     model: ImageModel,
     context: ImagesContext,

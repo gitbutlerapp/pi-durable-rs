@@ -1,12 +1,4 @@
-//! Port of packages/codemode/src/portable.ts at upstream 0b251093e.
-//!
-//! Upstream's entry for sandboxes that need no Node built-ins. In Rust it re-exports what such a host uses: the
-//! identifier mapping and the types.
-//!
-//! Not ported: `InlineCodemodeSandbox`, `InlineCodemodeSandboxOptions`, `DEFAULT_INTERRUPT_BUDGET`
-//! (runtime/inline.ts): runtimes without threads are out of scope (PLAN.md, "Modules of pi-codemode").
-//! Not ported: `RemoteCodemodeSandbox`, `serveCodemodeRemote` and the `CodemodeRemote*` types (runtime/remote.ts):
-//! the Cloudflare remote sandbox is out of scope (PLAN.md, "Modules of pi-codemode").
+//! What a host that runs no sandbox of its own uses: the identifier mapping and the types.
 
 pub use crate::identifier::to_codemode_identifier;
 pub use crate::runtime::execution::CodemodeSandboxBase;

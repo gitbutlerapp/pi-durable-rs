@@ -1,12 +1,9 @@
-//! Port of packages/mcp/src/oauth/auth-provider.ts at upstream 0b251093e.
-//!
 //! The auth provider for connections to an OAuth-protected MCP server: it sends the stored access token
 //! and refreshes it, but never starts a browser flow. When the user has to sign in, it fails with
 //! `McpOAuthAuthorizationRequiredError` and the application runs `start_mcp_sign_in`.
 //!
-//! Deviations:
-//! - `McpAuthProvider` holds the `AuthProvider` (`auth`) and has `settled()`, where upstream extends the
-//!   interface. `token()` and `on_unauthorized()` call the provider's callbacks.
+//! - `McpAuthProvider` holds the `AuthProvider` (`auth`) and has `settled()`. `token()` and `on_unauthorized()` call
+//!   the provider's callbacks.
 //! - `settings` returns a `Result`: a secret that fails to resolve fails the refresh.
 //! - The shared refresh runs as a tokio task (`InFlight`, flow.rs), as a promise runs whether or not anyone
 //!   awaits it.

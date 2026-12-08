@@ -1,12 +1,5 @@
-//! Port of packages/durable/src/ids.ts at upstream 0b251093e.
-//!
 //! Durable's identifiers: numeric record IDs and seqs given their brands at a trusted boundary, and the strings
 //! Storage indexes as plain text (task kinds, request IDs, document kinds and keys) with what they may hold.
-//!
-//! Deviations from upstream:
-//! - A Rust `String` cannot hold a lone surrogate, so of `identityProblem`'s text checks only NUL can fail; the
-//!   message keeps upstream's wording.
-//! - `checkIdentity` returns the `TypeError` instead of throwing it.
 
 use chord::json::TypeError;
 
@@ -32,7 +25,7 @@ pub enum Identity {
 }
 
 impl Identity {
-    /// The name upstream uses in messages: `Task kind`, `Request ID`, `Document kind`, `Document key`.
+    /// The name messages use: `Task kind`, `Request ID`, `Document kind`, `Document key`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::TaskKind => "Task kind",

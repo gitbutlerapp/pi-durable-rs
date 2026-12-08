@@ -1,14 +1,8 @@
-//! Port of packages/telemetry/src/testing/conformance.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `node:assert/strict` is Rust's `assert!` family: a failed check panics. A case disposes its fixture when its test
-//!   panics too, as `await using` does when the test throws.
+//! - A failed check panics. A case disposes its fixture when its test panics too.
 //! - `strictEqual` on objects (capabilities, results, rejection values) compares `Arc` pointers.
-//! - A JavaScript promise runs its callback at once, while a Rust future runs when polled. Where upstream checks what
+//! - A JavaScript promise runs its callback at once, while a Rust future runs when polled. Where a case checks what
 //!   happens before the first `await` ("admits once synchronously", inert late children, the gated first child), the
 //!   case polls the span's future once and checks then.
-//! - Rust attributes have no `undefined` values: the `ignored: undefined` and `count: undefined` entries are left out,
-//!   which is what every adapter records of them.
 //! - The thrown values are [`Rejection`]s: an `Error` with a name and message, another object, or `undefined`.
 
 use std::convert::Infallible;
@@ -685,7 +679,6 @@ async fn uses_last_explicit_status(fixture: Arc<dyn TelemetryAdapterFixture>) {
 }
 
 async fn merges_attributes_and_records_events(fixture: Arc<dyn TelemetryAdapterFixture>) {
-    // Upstream also passes `ignored: undefined` and `count: undefined`, which adapters drop.
     let options = SpanOptions {
         attributes: Some(attributes([
             ("start", "value".into()),

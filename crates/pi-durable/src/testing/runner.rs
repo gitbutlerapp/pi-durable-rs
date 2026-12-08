@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/testing/runner.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `StorageConformanceRunner` is a trait: `describe`, `expect` and `it` are its methods, and `it` takes the timeout
-//!   as an `Option`.
-//! - Rust's test harness cannot register tests at run time, so this file adds [`CollectingRunner`], a runner that
-//!   collects the cases under their describe names and runs them all from one Rust test. It is not in upstream.
-
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;

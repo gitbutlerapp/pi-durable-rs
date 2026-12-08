@@ -1,15 +1,3 @@
-//! Port of packages/durable/src/harness/view.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `conversationViews()` finds the mounts by the Harness's Session: `harness` is the `SessionImpl` (or an `Arc` of
-//!   it) the mounts were made for. Upstream keys a `WeakMap` by the Harness object.
-//! - `ViewObserver` has `is_watch()`, for `closeEndOf()`'s `instanceof Watch`.
-//! - `attach` returns the observer `create` made for the caller next to the one the mount advances, since Rust
-//!   cannot narrow one trait object to its concrete type.
-//! - The mounted documents are read on first use, not at module load: the built-in tokens are statics.
-//! - `observe`, `watch` and `attach` are plain functions that put the attachment on the Session line at the call, as
-//!   upstream's do before their first `await`, and return the rest as a future.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
@@ -42,7 +30,7 @@ use crate::types::{
     ReportInfo, ScanOrder, Storage, TableCommitChange,
 };
 
-/// Structural view of one conversation: a window over its transcript and its built-in documents (spec §9.3).
+/// Structural view of one conversation: a window over its transcript and its built-in documents.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationView {
     pub conversation: ConversationRecord,
@@ -63,7 +51,7 @@ impl From<ConversationView> for Json {
     }
 }
 
-/// Which entries a view's window holds (spec §9.3). The window holds between `min` and `max` entries: it starts with
+/// Which entries a view's window holds. The window holds between `min` and `max` entries: it starts with
 /// the newest `min` entries, takes appends, and once it would hold more than `max`, drops its oldest in one splice down
 /// to `min`. With `from`, it starts at `from` instead when at most `max` entries are at or after it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -196,8 +184,8 @@ type Registered = (Weak<SessionImpl>, Weak<ConversationViews>);
 /// Mounts by the Session they were made for.
 static VIEWS: LazyLock<Mutex<Vec<Registered>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
-/// The view mounts of a Harness, for adapters built on them. Upstream finds them by the Harness object; Rust finds
-/// them by its Session, `harness` being an `Arc<dyn Harness>`, the `SessionImpl`, or an `Arc<SessionImpl>`.
+/// The view mounts of a Harness, for adapters built on them, found by its Session,
+/// `harness` being an `Arc<dyn Harness>`, the `SessionImpl`, or an `Arc<SessionImpl>`.
 pub fn conversation_views(
     harness: &dyn std::any::Any,
 ) -> Result<Arc<ConversationViews>, AbortReason> {
@@ -379,9 +367,7 @@ impl ConversationViews {
             .expect("a ConversationViews method runs while it is alive")
     }
 
-    // early: needed by durable-harness-tests-lifecycle
-    /// The number of conversation view mounts, for tests that check no cancelled observer kept one; upstream's test
-    /// compares view values by identity, which a Rust value does not have.
+    /// The number of conversation view mounts, for tests that check no cancelled observer kept one.
     #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn mount_count(&self) -> usize {
@@ -402,8 +388,8 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>> {
-        // The guard drops its detach once it detaches or ends; until then the detach keeps the Session and its owner,
-        // as upstream's report does. The report holds the Session weakly (`guard_report`), since work the observer's
+        // The guard drops its detach once it detaches or ends; until then the detach keeps the Session and its owner.
+        // The report holds the Session weakly (`guard_report`), since work the observer's
         // `advance` returns holds it on the Session's core.
         let session = self.session.keep_alive();
         let attaching = self.attach(
@@ -454,7 +440,7 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Arc<dyn WatchHandle<ConversationView>>, AbortReason>> {
-        // The watch drops the report once it ends; until then it keeps the Session and its owner, as upstream's does.
+        // The watch drops the report once it ends; until then it keeps the Session and its owner.
         let session = self.session.keep_alive();
         let spawn = self.session.core().watch_spawn();
         let attaching = self.attach(
@@ -560,7 +546,7 @@ impl ConversationViews {
     }
 
     /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Until it
-    /// runs it keeps the views, their Session and its owner, and the mount, as upstream's closure does: an attached
+    /// runs it keeps the views, their Session and its owner, and the mount: an attached
     /// observer someone references keeps what it observes. The cycle through the mount's observers ends when it runs.
     fn release(
         &self,
@@ -1187,7 +1173,7 @@ mod tests {
         let (weak_session, weak_views) = (Arc::downgrade(&session), Arc::downgrade(&views));
         drop((session, views));
         tokio::task::yield_now().await;
-        // Upstream's release closes over the views, which hold the Session.
+        // The release holds the views, which hold the Session.
         assert!(weak_session.upgrade().is_some());
         assert!(weak_views.upgrade().is_some());
         watch.stop().await;
@@ -1243,8 +1229,7 @@ mod tests {
             .await
             .unwrap();
         append(&session, vec![draft("pi.user", vec![user("a")])]).await;
-        // Upstream's guard report is `(error) => this.report(error)`: the commit's frame context is dropped, so the
-        // Harness records no report event on it.
+        // The guard reports without the commit's frame context, so the Harness records no report event on it.
         assert_eq!(
             reports.reports.lock().clone(),
             vec![(
@@ -1255,9 +1240,8 @@ mod tests {
         );
     }
 
-    /// Rust only: a view observer's `advance` may return work, as upstream's guard (`view.ts:197`) takes a returned
-    /// promise. Until the work fails the observer gets every commit; its failure is reported without a context, and
-    /// the observer is detached and ended `listener_error`.
+    /// A view observer's `advance` may return work. Until the work fails the observer gets every commit; its failure is
+    /// reported without a context, and the observer is detached and ended `listener_error`.
     #[tokio::test]
     async fn an_observer_whose_work_fails_is_reported_then_and_gets_commits_until_then() {
         use crate::session::session::tests::rejecting;

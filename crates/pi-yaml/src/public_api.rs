@@ -1,4 +1,4 @@
-//! Port of yaml 2.9.0 dist/public-api.js: `parse` and `parseDocument` with the default options.
+//! `parse` and `parseDocument` with the default options.
 
 use crate::compose::composer::Composer;
 use crate::doc::document::Document;
@@ -111,7 +111,7 @@ mod tests {
         assert!(parse_on_small_stack(format!("k: {}", flow_seq(727))).is_err());
     }
 
-    /// The audit's maps that merge themselves: upstream recurses until the stack runs out.
+    /// Maps that merge themselves: the `yaml` package recurses until the stack runs out.
     #[test]
     fn a_map_that_merges_itself_runs_out_of_stack() {
         for src in [
@@ -135,7 +135,7 @@ mod tests {
         }
     }
 
-    /// Every alias of an anchor is the same object, so aliases of a large anchor cost nothing. The audit's
+    /// Every alias of an anchor is the same object, so aliases of a large anchor cost nothing. The
     /// documents: an anchor of 1,000 empty arrays with 5,000 aliases, and one of 30,000 with 10,000.
     #[test]
     fn aliases_share_their_anchor() {

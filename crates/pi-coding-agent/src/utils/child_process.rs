@@ -1,18 +1,10 @@
-//! Port of packages/coding-agent/src/utils/child-process.ts at upstream 0b251093e.
-//!
-//! Not ported: `spawnProcess`: callers that stream a child's output are out of scope (PLAN.md section 2, "Modules of pi-coding-agent").
-//! Not ported: `waitForChildProcess`, `EXIT_STDIO_GRACE_MS`: they wait on a `spawnProcess` child.
-//!
-//! Deviations from upstream:
 //! - Node's `spawnSync` options and result become [`SpawnSyncOptions`] and [`SpawnSyncReturns`], with the fields
-//!   callers in scope use. Output is always decoded as UTF-8 (the `encoding: "utf-8"` every caller passes), with
-//!   invalid bytes replaced by U+FFFD as Node's decoder does. A stream that is not piped reads as an empty string
-//!   where Node gives `null`. `maxBuffer` is not ported: output is never cut.
-//! - `cross-spawn` on Windows is not ported. It finds `.cmd` shims and shebang scripts on PATH; std's `Command`
-//!   finds `.exe` files on PATH itself.
-//! - The child starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread
-//!   is making (Rust-only, PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one
-//!   thread).
+//!   callers use. Output is always decoded as UTF-8 (the `encoding: "utf-8"` every caller passes), with invalid bytes
+//!   replaced by U+FFFD as Node's decoder does. A stream that is not piped reads as an empty string where Node gives
+//!   `null`. Output is never cut (no `maxBuffer`).
+//! - On Windows, std's `Command` finds `.exe` files on PATH, but not `.cmd` shims or shebang scripts.
+//! - The child starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread is
+//!   making.
 //! - A timeout sends SIGTERM, Node's default `killSignal`, on Unix and kills the process elsewhere. The result's
 //!   `signal` names the signal that ended the child, as Node's does.
 
@@ -34,7 +26,7 @@ pub enum StdioOption {
     Inherit,
 }
 
-/// Node's `SpawnSyncOptionsWithStringEncoding`, as far as callers in scope use it.
+/// Node's `SpawnSyncOptionsWithStringEncoding`, as far as callers use it.
 #[derive(Debug, Clone, Default)]
 pub struct SpawnSyncOptions {
     /// `stdio` as `[stdin, stdout, stderr]`. Node's default is `"pipe"` for all three.

@@ -1,18 +1,4 @@
-//! Port of packages/durable/src/signals.ts at upstream 0b251093e.
-//!
 //! Signals: typed JSON values delivered to a live task from outside, kept in its memos until a wake uses them.
-//!
-//! Deviations from upstream:
-//! - A token keeps its compiled schema and migration itself instead of in a `WeakMap`, so every token was built by
-//!   `define_signal` and `internalsOf`'s check has nothing to refuse. [`SignalToken::to_any`] erases a token's value
-//!   type for the trait methods that take any signal.
-//! - `defineSignal` and `key()` return the `TypeError` instead of throwing it; a schema pi-schema cannot compile is
-//!   refused with its compile error's message.
-//! - A typed `migrate` returns `T`; the token serializes it to check it against the schema. `readSignal` deserializes
-//!   the stored value into `T`, where upstream casts it.
-//! - `checkSleep`, `sleepDue` and `sleepWake` take a `TaskState` and read its `sleeping` fields; a state of another
-//!   status has neither `until` nor `signals`.
-//! - Errors upstream throws as plain `Error`s are [`SignalError`] in an [`AbortReason`].
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -74,7 +60,7 @@ impl<T> fmt::Debug for SignalKey<T> {
 }
 
 /// A migration of a stored value to the token's shape, on JSON: `None` when the migrated value is not JSON. A value
-/// nested deeper than upstream's `isJsonValue` recursion has stack for fails with its RangeError.
+/// nested too deeply to check fails with a RangeError.
 type JsonMigrate =
     Arc<dyn Fn(JsonValue, f64) -> Result<Option<JsonValue>, AbortReason> + Send + Sync>;
 
@@ -170,7 +156,7 @@ pub enum SignalResult {
     NotFound,
 }
 
-/// A failure reading or sleeping on a signal, with upstream's message.
+/// A failure reading or sleeping on a signal.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct SignalError {
@@ -383,7 +369,7 @@ impl Delivery {
     }
 }
 
-/// Decide a delivery to `record` (spec suspendable §3.2): the result, and the record to write when it changes, with
+/// Decide a delivery to `record`: the result, and the record to write when it changes, with
 /// the value stored, or the key marked expired when the task sleeps on it past its deadline.
 pub fn deliver_signal<T: Serialize>(
     record: Option<&TaskRecord>,
@@ -404,8 +390,8 @@ pub fn deliver_signal<T: Serialize>(
         return Ok(Delivery::result(SignalResult::Closed));
     }
     // Values come from outside: the trust boundary of the signal's schema.
-    // A schema check that recurses past pi-schema's depth limit fails the delivery, as upstream's RangeError does, and
-    // so does a value nested too deeply for `isJsonValue`'s recursion.
+    // A schema check that recurses past pi-schema's depth limit fails the delivery, and so
+    // does a value nested too deeply to check.
     let copied = if key.is_empty() {
         None
     } else {
@@ -756,11 +742,11 @@ mod tests {
         JsonValue::Object(value)
     }
 
-    /// A delivery of a value nested 100,000 levels deep fails with upstream's RangeError from `isJsonValue`, unless
-    /// the key is empty, and one nested 1,000 levels deep is checked against the schema, as upstream's are; a migration
+    /// A delivery of a value nested 100,000 levels deep fails with a RangeError, unless
+    /// the key is empty, and one nested 1,000 levels deep is checked against the schema; a migration
     /// that returns a value nested 1,000 levels deep is checked too. Run on a thread with a 2 MiB stack.
     #[test]
-    fn deeply_nested_signal_values_are_refused_as_upstream() {
+    fn deeply_nested_signal_values_are_refused_as_typescript() {
         let memos =
             json!({ "pi.signal.scenario.approval/decision": { "version": 1, "value": "yes" } });
         let task = sleeping_task(None, None);

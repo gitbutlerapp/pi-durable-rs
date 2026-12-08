@@ -1,9 +1,6 @@
-//! Port of packages/ai/src/utils/transcript.ts at upstream 0b251093e.
-//!
-//! Deviations: upstream's `TranscriptMessages` is any list of `{ role: string }` objects. Here it is a slice of any
-//! type that implements [`TranscriptMessage`], which says whether an entry is a system message; `Message` and
-//! `SystemMessage` implement it, and agent transcripts with custom roles can implement it for their own entries.
-//! `TranscriptContext` is re-exported from `types` as upstream does.
+//! The functions take a slice of any type that implements [`TranscriptMessage`], which says whether an entry is a
+//! system message; `Message` and `SystemMessage` implement it, and agent transcripts with custom roles can implement
+//! it for their own entries. `TranscriptContext` is re-exported from `types`.
 
 use indexmap::{IndexMap, IndexSet};
 
@@ -302,7 +299,7 @@ pub fn has_non_additive_tool_changes<M: TranscriptMessage>(messages: &[M]) -> bo
     find_last_non_additive_tool_change(&system_messages(messages).collect::<Vec<_>>()).is_some()
 }
 
-/// Index of the last system message with a removal or same-name redeclaration, or `None` (upstream's -1).
+/// Index of the last system message with a removal or same-name redeclaration, or `None`.
 fn find_last_non_additive_tool_change(system_messages: &[&SystemMessage]) -> Option<usize> {
     // A name declared before counts as a redeclaration even after its removal: Kimi K3 ignores a
     // removed tool that a later tool message declares again (verified October 2026).
@@ -469,7 +466,7 @@ mod tests {
                 }],
             }
         );
-        #[allow(deprecated, reason = "upstream still exports it")]
+        #[allow(deprecated, reason = "the crate still exports it")]
         let redefined = has_tool_redefinitions(&messages(json!([
             { "role": "system", "content": "", "toolsAdded": [a], "timestamp": 0 },
             { "role": "system", "content": "", "toolsAdded": [tool("a", "other")], "timestamp": 1 },

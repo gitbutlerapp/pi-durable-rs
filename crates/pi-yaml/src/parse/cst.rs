@@ -1,13 +1,11 @@
-//! Port of yaml 2.9.0 dist/parse/cst.js and the token types of dist/parse/cst.d.ts.
-//!
 //! JavaScript's CST tokens are objects of a dozen shapes with optional fields that the parser adds and deletes. Here
 //! every token is one [`Token`] struct with a [`TokenType`] and the union of those fields, so the parser can move
-//! fields between tokens as upstream does. Fields a shape does not have stay empty.
+//! fields between tokens as the `yaml` package does. Fields a shape does not have stay empty.
 //!
 //! Offsets and lengths count `char`s of the source, not UTF-16 code units. `errors::prettify_error` converts them to
-//! UTF-16 where it builds the message, so the line and column match upstream's.
+//! UTF-16 where it builds the message, so the line and column match the `yaml` package's.
 //!
-//! Not ported: `createScalarToken`, `resolveAsScalar`, `setScalarValue`, `stringify`, `visit`: `YAML.parse` does
+//! Left out: `createScalarToken`, `resolveAsScalar`, `setScalarValue`, `stringify`, `visit`: `YAML.parse` does
 //! not use them.
 
 /// The byte order mark.
@@ -66,7 +64,7 @@ pub enum TokenType {
 }
 
 impl TokenType {
-    /// The `type` string upstream uses, for messages such as "Unexpected flow-seq-end token in YAML stream".
+    /// The `type` string the `yaml` package uses, for messages such as "Unexpected flow-seq-end token in YAML stream".
     pub fn as_str(self) -> &'static str {
         match self {
             TokenType::ByteOrderMark => "byte-order-mark",
@@ -106,7 +104,7 @@ impl TokenType {
 
 /// An item of a block map, block sequence or flow collection (`CollectionItem`).
 ///
-/// `key` is `None` both where upstream's `key` is missing and where it is `null`; upstream sets `key` and `sep`
+/// `key` is `None` both where JavaScript's `key` is missing and where it is `null`; the parser sets `key` and `sep`
 /// together, so `sep.is_some()` tells the two apart.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CollectionItem {
@@ -134,7 +132,7 @@ pub struct Token {
     pub flow_start: Option<Box<Token>>,
     /// `Document.value`.
     pub value: Option<Box<Token>>,
-    /// `end` of `Document`, `DocumentEnd`, `FlowScalar` and `FlowCollection`; `None` where upstream's is missing.
+    /// `end` of `Document`, `DocumentEnd`, `FlowScalar` and `FlowCollection`; `None` where it is missing.
     pub end: Option<Vec<Token>>,
     /// `BlockScalar.props`.
     pub props: Vec<Token>,

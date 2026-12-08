@@ -1,13 +1,10 @@
-//! Port of packages/schema/src/coerce.ts at upstream 0b251093e.
-//! early: needed by schema-compiler (validator.ts's CoercingValidator and its tests); task schema-coerce owns this file.
-//!
 //! Coercion: turns a loosely typed value (a model's tool call arguments, form input, query strings) into the value a
 //! schema most likely meant, before it is checked. Only validators compiled with `{ coerce: true }` have it, and they
 //! build it on their first coerce() or parse(); the check path never runs it.
 //!
 //! Three passes, in this order:
 //! 1. Optional nulls: a `null` in an optional property whose schema rejects null is dropped, as if omitted.
-//! 2. Conversion rules ported from TypeBox 1.3.27's Value.Convert (MIT), keyed on JSON Schema structure (`$ref`,
+//! 2. Conversion rules from TypeBox 1.3.27's Value.Convert (MIT), keyed on JSON Schema structure (`$ref`,
 //!    `const`, `enum`, `anyOf`/`oneOf`, `allOf`, `type`, `items`/`prefixItems`, `properties`/`patternProperties`)
 //!    instead of TypeBox's kind marks: `null` becomes "null" for a string, `"3.5"` becomes 3 for an integer, a single
 //!    value becomes a one-item array, and a union takes the first branch whose conversion passes.
@@ -21,21 +18,20 @@
 //! members: `properties`, then `patternProperties`, then `additionalProperties` for keys neither names; tuple items by
 //! `prefixItems` (or a draft-7 `items` array), the rest by `items`. Draft 7's `additionalItems` is not coerced.
 //!
-//! Deviations:
-//! - Values are `serde_json::Value` and every pass returns an owned value. Where upstream compares results with
+//! - Values are `serde_json::Value` and every pass returns an owned value. Where JavaScript would compare results with
 //!   `===` (an object by reference), Rust compares them by value (`deep_equal`); copy-on-write makes the two agree.
-//! - The re-entry stack and the memo compare values by value where upstream compares objects by reference, so two
-//!   equal objects at the same node count as one pair. The stack keeps a hash of each value (`value_hash`) and
-//!   compares values in full only when their hashes match.
+//! - The re-entry stack and the memo compare values by value where JavaScript compares objects by reference, so two
+//!   equal objects at the same node count as one pair. The stack keeps a hash of each value (`value_hash`) and compares
+//!   values in full only when their hashes match.
 //! - `undefined` and bigints have no `serde_json::Value`: the `bigint` and `undefined` types convert nothing, and
-//!   `tryString`/`tryNumber`/`tryBoolean`/`tryNull` have no bigint or undefined branch. `tryBigInt` and
-//!   `tryUndefined` are not ported.
+//!   `tryString`/`tryNumber`/`tryBoolean`/`tryNull` have no bigint or undefined branch. There is no `tryBigInt` or
+//!   `tryUndefined`.
 //! - The passes add stack as they recurse (`checks::grow`), and `passes` turns a check that recurses past
-//!   `checks::MAX_DEPTH` into `None`, as upstream's catch turns its RangeError into undefined. The validator refuses
-//!   values nested deeper than `MAX_DEPTH` before coercing them (validator.rs).
-//! - A `patternProperties` key that is no regular expression is skipped; upstream's coerce() throws its SyntaxError.
-//!   compile() rejects such a key wherever the check reads it, so the coercer meets one only where it walks a keyword
-//!   the draft ignores: `prefixItems` under draft 7.
+//!   `checks::MAX_DEPTH` into `None`, as the TypeScript pi-schema's catch turns its RangeError into undefined. The
+//!   validator refuses values nested deeper than `MAX_DEPTH` before coercing them (validator.rs).
+//! - A `patternProperties` key that is no regular expression is skipped; the TypeScript pi-schema's coerce() throws its
+//!   SyntaxError. compile() rejects such a key wherever the check reads it, so the coercer meets one only where it
+//!   walks a keyword the draft ignores: `prefixItems` under draft 7.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -135,7 +131,7 @@ impl<'a> Coercer<'a> {
     /// Whether `value` passes the schema `node`; `None` when `node` cannot be compiled.
     fn passes(&mut self, node: &'a Value, base: &str, value: &Value) -> Option<bool> {
         let base = self.base_of(node, base);
-        // Upstream's catch also covers the call: a check built on a node that failed to build throws, and so does
+        // The catch also covers the call: a check built on a node that failed to build throws, and so does
         // one that recurses past the call stack.
         let check = self.c.check(node, &base).ok()?;
         catch_empty_slots(|| catch_overflow(|| check(value)))?.ok()
@@ -567,8 +563,8 @@ fn same_value(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Rust-only: a hash that values equal by `same_value` share: numbers by their f64 value (`0` and `-0` alike),
-/// objects whatever their key order.
+/// A hash that values equal by `same_value` share: numbers by their f64 value (`0` and `-0` alike), objects whatever
+/// their key order.
 fn value_hash(value: &Value) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
@@ -832,7 +828,7 @@ fn coerce_primitive(value: &Value, t: &str) -> Value {
 }
 
 // -------------------------------------------------------------------------------------------------------------------
-// Rust-only: JavaScript numbers
+// JavaScript numbers
 // -------------------------------------------------------------------------------------------------------------------
 
 fn as_f64(n: &serde_json::Number) -> f64 {

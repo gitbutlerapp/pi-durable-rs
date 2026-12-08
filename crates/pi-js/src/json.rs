@@ -10,13 +10,13 @@
 //!
 //! A value nested deeper than V8's stack holds makes `JSON.stringify` throw `RangeError: Maximum call stack size
 //! exceeded`. `stringify` adds stack as it nests (`depth::grow`) and writes any value; `try_stringify` refuses one
-//! nested more than `depth::MAX_DEPTH` levels deep with `StackOverflow`, for callers whose upstream throw lands
+//! nested more than `depth::MAX_DEPTH` levels deep with `StackOverflow`, for callers whose JavaScript throw lands
 //! somewhere a test can see.
 //!
 //! Strings escape `"`, `\`, `\b`, `\f`, `\n`, `\r`, `\t` and other characters below U+0020 as `\u00xx` with lower case
 //! hex, and nothing else. JavaScript also escapes a lone surrogate as `\udxxx`. A Rust string holds none: the UTF-16
 //! helpers turn the half of a pair that a cut keeps into U+FFFD, which this module writes as is. So for a string cut
-//! inside a surrogate pair the JSON differs from TypeScript's (`"a\u{FFFD}"` against `"a\ud83d"`, see `utf16.rs`).
+//! inside a surrogate pair the JSON differs from JavaScript's (`"a\u{FFFD}"` against `"a\ud83d"`, see `utf16.rs`).
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -30,7 +30,7 @@ pub fn stringify(value: &Value) -> String {
 }
 
 /// `JSON.stringify(value)`, or `StackOverflow` for a value nested more than `depth::MAX_DEPTH` levels deep, where
-/// upstream's throws a RangeError.
+/// JavaScript throws a RangeError.
 pub fn try_stringify(value: &Value) -> Result<String, StackOverflow> {
     check_depth(value)?;
     Ok(stringify(value))

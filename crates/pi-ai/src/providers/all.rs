@@ -1,19 +1,9 @@
-//! Port of packages/ai/src/providers/all.ts at upstream 0b251093e.
+//! `builtin_providers()` registers anthropic, openai-codex and typesafe. The faux provider is not built in: tests
+//! register it themselves.
 //!
-//! Partial (tasks.toml): `builtinProviders()` registers anthropic, openai-codex and typesafe now; the other providers
-//! come in phase 7. The faux provider is not built in upstream either: tests register it themselves.
-//!
-//! Not ported:
-//! - The other 40 provider factories (`amazonBedrockProvider`, `antLingProvider`, ...) and the `radiusProvider`
-//!   re-export: phase 7.
-//!
-//! Deviations:
-//! - `MODELS`, `IMAGE_MODELS` and `CLASSIFIER_MODELS` come from packages/ai/src/models.generated.ts, which the
-//!   catalog generator writes and sync/paths.toml leaves out. Here they are [`BUILTIN_CATALOGS`]: every catalog file
-//!   in crates/pi-ai/data, flattened per provider, in the generated file's provider order. So the getters cover
-//!   every built-in provider's models, including providers whose factories come in phase 7.
-//! - The typed getters (`getBuiltinModel<TProvider, TModelId>`) take strings and return `Option`: Rust has no types
-//!   computed from the catalog. `BuiltinProvider` is a provider id string.
+//! [`BUILTIN_CATALOGS`] holds every catalog file in crates/pi-ai/data, flattened per provider, so the getters cover
+//! every provider's models, including providers without a factory here. The getters take strings and return
+//! `Option`. `BuiltinProvider` is a provider id string.
 
 use std::sync::LazyLock;
 
@@ -33,7 +23,7 @@ use crate::types::{AnyModel, ClassifierModel, ImageModel, Model};
 /// Providers present in the generated catalog.
 pub type BuiltinProvider = String;
 
-/// The catalog files of models.generated.ts, in its order.
+/// The catalog files, sorted by provider id.
 const CATALOG_FILES: &[(&str, &str)] = &[
     (
         "amazon-bedrock",
@@ -132,7 +122,7 @@ pub struct BuiltinCatalog {
     pub classifier_models: ClassifierModelCatalog,
 }
 
-/// `MODELS`, `IMAGE_MODELS` and `CLASSIFIER_MODELS` of models.generated.ts, by provider.
+/// The chat, image and classifier models of every catalog file, by provider.
 pub static BUILTIN_CATALOGS: LazyLock<IndexMap<&'static str, BuiltinCatalog>> =
     LazyLock::new(|| {
         CATALOG_FILES

@@ -1,18 +1,14 @@
-//! Port of packages/chord/src/delta/tracker.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Drafts are explicit handles ([`Draft`], draft.rs) instead of Proxies (PLAN.md, section 4, "Chord delta"). A
-//!   handle names an overlay node, as a Proxy does, so it follows its element through array reorders. The Proxy traps
-//!   become the `pub(crate)` functions the handle calls: [`get_value`] and [`get_draft`] (`getProperty`, as a value or
-//!   as a handle), [`set_property`], [`delete_property`], [`array_length`] and the array mutators ([`push`], [`pop`],
-//!   [`shift`], [`unshift`], [`splice`], [`reverse`], [`sort`], [`fill`], [`copy_within`], [`set_array_length`]). A
-//!   read of a container returns its current value (`cloneStored`) where upstream returns a Proxy. Traps with no Rust
-//!   meaning (`defineProperty`, prototypes, `then`, symbols, descriptors) are not ported.
+//! - Drafts are explicit handles ([`Draft`], draft.rs) instead of Proxies. A handle names an overlay node, as a Proxy
+//!   does, so it follows its element through array reorders. The Proxy traps become the `pub(crate)` functions the
+//!   handle calls: [`get_value`] and [`get_draft`] (`getProperty`, as a value or as a handle), [`set_property`],
+//!   [`delete_property`], [`array_length`] and the array mutators ([`push`], [`pop`], [`shift`], [`unshift`],
+//!   [`splice`], [`reverse`], [`sort`], [`fill`], [`copy_within`], [`set_array_length`]). A read of a container returns
+//!   its current value (`cloneStored`) where TypeScript chord returns a Proxy. Traps with no Rust meaning
+//!   (`defineProperty`, prototypes, `then`, symbols, descriptors) are left out.
 //! - Overlay nodes live in `OverlayContext::nodes` and refer to each other by index; `rawNodes` keys a container by
 //!   its `Arc` pointer, which the node's `base` keeps alive. Insert sources live in their array overlay and are named
 //!   by index. Written values are held in place, so `stored`, `StoredRef`, `storeValue` and `RELEASED` are gone.
-//! - `writeKey`/`writes` and `deleteKey`/`deletes` are one insertion-ordered map and set each: upstream keeps a single
-//!   key outside its `Map` to save the allocation, and emits it in the same order the map gives.
+//! - `writeKey`/`writes` and `deleteKey`/`deletes` are one insertion-ordered map and set each.
 //! - Placements are copied with `deep_copy` (fresh containers, strings shared), as `copyJson` copies them.
 //! - `sort` takes a comparator of current values; it runs without the context's lock, so it may use the draft. The
 //!   default comparator compares `String(value)` by UTF-16 code units, as JavaScript does.
@@ -34,7 +30,7 @@ use super::{
     owned_slice,
 };
 
-/// What the tracker throws: upstream's `TypeError` for misuse of a draft, `Error` for a rejected adoption.
+/// What the tracker throws: a `TypeError` for misuse of a draft, `Error` for a rejected adoption.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum TrackerError {
     #[error(transparent)]
@@ -615,7 +611,7 @@ fn create_context(
     (id, context)
 }
 
-// ─── Draft operations (upstream's Proxy traps) ───────────────────────────────
+// ─── Draft operations (the Proxy traps) ────────────────────────────────────
 
 /// The key of an array property: an index, or a key spelling one.
 fn array_index(key: &Seg) -> Option<usize> {
@@ -1207,7 +1203,7 @@ fn array_length(context: &mut OverlayContext, node: NodeId) -> usize {
     tree_elements(&array_overlay(context, node).root)
 }
 
-/// The piece at a logical index and the index's offset in it (upstream's `locatedOffset`).
+/// The piece at a logical index and the index's offset in it (`locatedOffset`).
 fn locate_piece(overlay: &ArrayOverlay, index: usize) -> (Piece, usize) {
     let mut index = index;
     let mut node = overlay.root.as_deref();
@@ -1462,7 +1458,7 @@ fn mutator_node(context: &OverlayContext, node: NodeId) -> Result<NodeId, TypeEr
     Ok(node)
 }
 
-// The array mutators upstream's Proxy returns for `push`, `pop`, `shift`, `unshift`, `splice`, `reverse`, `sort`,
+// The array mutators a draft's Proxy returns for `push`, `pop`, `shift`, `unshift`, `splice`, `reverse`, `sort`,
 // `fill` and `copyWithin`.
 
 pub(crate) fn push(
@@ -1950,8 +1946,8 @@ fn deep_copy(value: &Json) -> Json {
     }
 }
 
-/// `cloneNode`. Rust reads a container as its current value where upstream hands out a Proxy, so the value is kept
-/// until the next write: reading a draft again between writes costs nothing.
+/// `cloneNode`. Rust reads a container as its current value where TypeScript chord hands out a Proxy, so the value is
+/// kept until the next write: reading a draft again between writes costs nothing.
 fn clone_node(context: &mut OverlayContext, node: NodeId) -> Json {
     let entry = &context.nodes[node];
     if !entry.dirty && !entry.subtree_dirty {
@@ -2148,7 +2144,7 @@ fn emit_simple_object_operations(context: &mut OverlayContext) -> Option<Vec<Op>
             return None;
         }
     }
-    // A stable sort by depth, as upstream's insertion sort.
+    // A stable sort by depth, as TypeScript chord's insertion sort.
     nodes.sort_by_key(|(_, path)| path.len());
     let mut operations = Vec::new();
     let mut can_materialize_directly = true;
@@ -2831,8 +2827,8 @@ fn release_overlay_references(context: &mut OverlayContext) {
 }
 
 fn clear_context(context: &mut OverlayContext) {
-    // Upstream also empties every node so that retained Proxies keep nothing alive; Rust handles hold only the
-    // context, so dropping the nodes is the same.
+    // TypeScript chord also empties every node so that retained Proxies keep nothing alive; Rust handles hold only
+    // the context, so dropping the nodes is the same.
     release_overlay_references(context);
 }
 

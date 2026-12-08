@@ -1,5 +1,3 @@
-//! Port of packages/chord/src/sqlite/schema.ts at upstream 0b251093e.
-
 use super::database::SqliteError;
 
 /// Validate a prefix before using it as part of a SQLite identifier.

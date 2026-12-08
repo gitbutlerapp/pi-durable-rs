@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/errors.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Each error class is a struct whose `Display` is upstream's message and whose `name()` is upstream's `name`.
-//!   Code that throws one returns it in an [`AbortReason`] (`AbortReason::error`), and code that catches one downcasts.
-//! - `errorMessage(unknown)` takes the thrown value as an [`AbortReason`]. Rust values cannot throw while formatting,
-//!   so the fallback to `Object.prototype.toString` is the reason's `Display`.
-
 use std::fmt;
 
 use pi_js::AbortReason;
@@ -159,7 +151,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn messages_match_upstream() {
+    fn messages_match_typescript() {
         assert_eq!(
             ReadAfterWrite::new("Tx.task()").to_string(),
             "Tx.task() cannot read tables after the first table write"

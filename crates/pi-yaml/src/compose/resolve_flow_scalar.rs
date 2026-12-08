@@ -1,6 +1,4 @@
-//! Port of yaml 2.9.0 dist/compose/resolve-flow-scalar.js.
-//!
-//! Deviation: JavaScript strings can hold lone surrogates, Rust strings can't. A `\uD83D\uDE00` escape pair still
+//! JavaScript strings can hold lone surrogates, Rust strings can't. A `\uD83D\uDE00` escape pair still
 //! makes one character; a lone surrogate escape gives U+FFFD.
 
 use super::composer::{ErrorSource, OnError, len};
@@ -103,7 +101,7 @@ fn is_ws(c: char) -> bool {
     c == ' ' || c == '\t'
 }
 
-/// `foldLines`: the three regular expressions of upstream, as loops.
+/// `foldLines`: the `yaml` package's three regular expressions, as loops.
 fn fold_lines(source: &str) -> String {
     let chars: Vec<char> = source.chars().collect();
     // first = /(.*?)(?<![ \t])[ \t]*\r?\n/sy: the text up to the first \n, without trailing [ \t] and a \r.

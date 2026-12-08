@@ -1,11 +1,7 @@
-//! Port of packages/ai/src/utils/estimate.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - Character counts are UTF-16 code units, as JavaScript's `.length` counts them.
-//! - `string | Array<TextContent | ImageContent>` is the `TextAndImageContent` trait, implemented for strings, block
-//!   slices and `UserMessageContent`. `TranscriptContext | readonly Message[]` is the `ContextMessages` trait.
-//! - `safeJsonStringify` writes with `pi_js::to_string`; Rust values always serialize, so `"[unserializable]"` only
-//!   stands for a serializer error.
+//! - The `TextAndImageContent` trait is implemented for strings, block slices and `UserMessageContent`. The
+//!   `ContextMessages` trait is implemented for a `TranscriptContext` and for message slices.
+//! - `safe_json_stringify` writes with `pi_js::to_string`; `"[unserializable]"` stands for a serializer error.
 
 use serde::Serialize;
 
@@ -138,7 +134,7 @@ pub fn estimate_message_tokens(message: &Message) -> f64 {
     (chars / CHARS_PER_TOKEN).ceil()
 }
 
-/// `block.name.length + safeJsonStringify(block.arguments).length` for an assistant block of a type the port does not
+/// `block.name.length + safeJsonStringify(block.arguments).length` for an assistant block of a type this crate does not
 /// model. A missing `arguments` stringifies as `"undefined"`. A `name` without a length (a number, an object) makes
 /// the sum NaN, as in JavaScript; a missing or null `name`, where JavaScript throws a TypeError, gives NaN too.
 fn unknown_block_tool_call_chars(block: &serde_json::Value) -> f64 {
@@ -266,10 +262,9 @@ mod tests {
         })
     }
 
-    /// An assistant block of an unknown type without a `name`: upstream's `block.name.length` throws a TypeError,
-    /// Rust counts NaN (estimate_message_tokens's docs).
+    /// An assistant block of an unknown type without a `name` counts NaN.
     #[test]
-    fn an_unknown_assistant_block_without_a_name_throws_upstream_and_is_nan_here() {
+    fn an_unknown_assistant_block_without_a_name_throws_typescript_and_is_nan_here() {
         let message = json!({
             "role": "assistant", "content": [{ "type": "redacted", "data": "x" }], "api": "faux",
             "provider": "faux", "model": "m", "usage": usage(0.0), "stopReason": "stop", "timestamp": 1,

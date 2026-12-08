@@ -1,7 +1,7 @@
 //! The provider check: for each request in `requests.jsonl`, the Rust faux provider, given the scenario's responses
 //! and the recorded request, streams the recorded events.
 //!
-//! The check sets up the faux provider as `fauxSetup` in the TypeScript runner does: one `createFauxCore` per
+//! The check sets up the faux provider as the TypeScript runner did: one `createFauxCore` per
 //! incarnation with `api: "faux"`, the scenario's `faux.tokenSize` and `faux.models`, queued with the incarnation's
 //! initial responses (`responses` for incarnation 0, `crash.responses` for incarnation 1). It replays the
 //! incarnation's recorded requests in order on that core, each with its recorded model, context and options, so the
@@ -63,14 +63,14 @@ pub fn check(scenario: &Scenario) -> Outcome {
     match run(scenario) {
         Ok(None) => Outcome::Ok,
         Ok(Some(difference)) => Outcome::Differs(difference),
-        Err(Problem::NotYet(what)) => Outcome::NotYet(what),
+        Err(Problem::Unsupported(what)) => Outcome::Unsupported(what),
         Err(Problem::Failed(what)) => Outcome::Failed(what),
     }
 }
 
 pub(crate) enum Problem {
     /// The scenario uses something the check can't replay.
-    NotYet(String),
+    Unsupported(String),
     /// The scenario or its recording is malformed.
     Failed(String),
 }
@@ -278,7 +278,7 @@ pub(crate) fn token_size(value: &Value) -> Result<FauxTokenSize, Problem> {
     }
     let (min, max) = (value["min"].as_f64(), value["max"].as_f64());
     if min.is_none() || min != max {
-        return Err(Problem::NotYet(format!(
+        return Err(Problem::Unsupported(format!(
             "faux.tokenSize {value}: random chunk sizes need the runner's mulberry32"
         )));
     }
@@ -369,7 +369,7 @@ pub(crate) fn faux_responses(
         .collect()
 }
 
-/// `fauxResponse` in the TypeScript runner: a step that builds its message when its request is made, so its
+/// A step that builds its message when its request is made, so its
 /// timestamp is the clock then.
 fn faux_response(response: &Value, now: &Now) -> Result<FauxResponseStep, Problem> {
     let (content, options) = match response {
@@ -569,7 +569,11 @@ fn stream_options(options: &Value) -> Result<SimpleStreamOptions, Problem> {
             }
             "maxTokens" => simple.base.max_tokens = value.as_f64(),
             key if IGNORED_OPTIONS.contains(&key) => {}
-            key => return Err(Problem::NotYet(format!("option {key} is not replayed"))),
+            key => {
+                return Err(Problem::Unsupported(format!(
+                    "option {key} is not replayed"
+                )));
+            }
         }
     }
     Ok(simple)

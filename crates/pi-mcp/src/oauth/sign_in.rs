@@ -1,19 +1,16 @@
-//! Port of packages/mcp/src/oauth/sign-in.ts at upstream 0b251093e.
-//!
 //! Sign-in to an OAuth-protected MCP server, in two halves so an application can complete it in another
 //! request with the same state store: `start_mcp_sign_in` refreshes the stored tokens when it can, or else
 //! prepares the browser step and returns the authorization URL; `complete_mcp_sign_in` exchanges the
 //! authorization code. The code arrives through a loopback callback server (`loopback.rs`), the
 //! application's own https callback route, or a redirect URL the user pastes.
 //!
-//! Deviations:
 //! - `McpSignInOptions extends McpOAuthClientOptions` holds them as `client`.
 //! - `complete_mcp_sign_in` takes `authorization` and `response` as arguments next to the options.
-//! - `McpSignInRedirect` serializes with its `kind`, so it stores as upstream's object does; `McpSignInStart` is
-//!   `{ kind: "authorized" }` or the redirect. Both read only an object whose `kind` matches, as a discriminated
+//! - `McpSignInRedirect` serializes with its `kind`, so it stores as the TypeScript pi's object does; `McpSignInStart`
+//!   is `{ kind: "authorized" }` or the redirect. Both read only an object whose `kind` matches, as a discriminated
 //!   union does.
 //! - The refresh before a sign-in runs as a tokio task, so it completes and saves its tokens when the sign-in
-//!   is cancelled, as upstream's promise keeps running.
+//!   is cancelled.
 
 use std::sync::Arc;
 
@@ -52,8 +49,8 @@ pub struct McpSignInOptions {
 }
 
 /// The browser step of a sign-in, from `start_mcp_sign_in`. Plain data, so an application can persist it.
-/// It serializes with `"kind": "redirect"` first, as upstream's object does, and reads only an object with that
-/// `kind`.
+/// It serializes with `"kind": "redirect"` first, as the TypeScript pi's object does, and reads only an object with
+/// that `kind`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     remote = "Self",
@@ -94,7 +91,7 @@ impl<'de> Deserialize<'de> for McpSignInRedirect {
 }
 
 /// Result of `start_mcp_sign_in`: signed in by refreshing the stored tokens, or the browser step. `kind`
-/// tells them apart, as in upstream's `{ kind: "authorized" } | McpSignInRedirect`.
+/// tells them apart.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum McpSignInStart {
@@ -337,7 +334,7 @@ fn state_for_sign_in(stored: &McpOAuthState, options: &McpSignInOptions) -> McpO
         next.tokens = None;
         next.tokens_expire_at = None;
     }
-    // Upstream spreads `stored` and deletes keys, so a key set again later goes last, as a spread adds it.
+    // As the TypeScript pi spreads `stored` and deletes keys: a key set again later goes last.
     next.key_order = KeyOrder::of(&next);
     next
 }
@@ -482,7 +479,7 @@ mod tests {
             serde_json::from_str::<McpSignInStart>(&redirect_text).unwrap(),
             McpSignInStart::Redirect(redirect())
         );
-        // A persisted redirect is not `authorized`, which upstream's union would not match either.
+        // A persisted redirect is not `authorized`.
         assert_eq!(
             serde_json::from_value::<McpSignInStart>(redirect_json(Some("redirect"))).unwrap(),
             McpSignInStart::Redirect(redirect())
@@ -577,7 +574,7 @@ mod tests {
             serde_json::to_value(&next).unwrap(),
             json!({ "serverUrl": "https://mcp.example/mcp", "codeVerifier": "verifier" })
         );
-        // As upstream's `{ ...next, oauthState }` orders them: the new key goes last.
+        // As `{ ...next, oauthState }` orders them: the new key goes last.
         next.oauth_state = Some("new-state".to_string());
         assert_eq!(keys(&next), ["serverUrl", "codeVerifier", "oauthState"]);
         // Keys a later update adds follow in the order they are added.

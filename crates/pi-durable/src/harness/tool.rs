@@ -1,40 +1,3 @@
-//! Port of packages/durable/src/harness/tool.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The runtime is `Arc<dyn TaskRuntime<...>>`, and hooks get it through `scheduler::RuntimeHookApi`, which
-//!   forwards the reads of `HookApi`; upstream passes the runtime object itself.
-//! - The api of one run is the [`Api`] struct. `retainedOutput` and `diagnostic` return nothing in the Rust trait, so
-//!   after the run ended they do nothing where upstream throws; `output` returns the error upstream throws. `cancel` gets an api whose `executeTool` and
-//!   `createTask` refuse, where upstream spreads the api with throwing replacements.
-//! - `createTask` takes the task as `&dyn CreatableTask`, which a commit callback cannot keep: its first checkpoint
-//!   is computed before the commit, and the commit creates the task from that.
-//! - Details changes are told apart by a counter of `details()` calls instead of object identity.
-//! - Nested call admissions are spawned on the current runtime, as a promise runs whether or not it is awaited.
-//! - A Rust caller of a finished future goes on in the same poll, where `await f()` of an async function `f` resumes a
-//!   microtask after `f`'s promise settled. So every call of this file's own async functions (and of
-//!   `attempt.progress.stop()`) takes that microtask with `.returned()`. A phase's `return f()` does too: its promise
-//!   adopts `f`'s a microtask after it settled, as each such `f` awaits before it settles, and the scheduler's
-//!   `await` of the phase adds the last one.
-//! - `copyJson` of values that are already serde values is a clone; `undefined` members do not exist.
-//! - The structured output validators are compiled per check instead of cached per schema object.
-//! - `performance.now()` is `pi_js::globals::performance_now`.
-//! - Values nested more than `pi_js::depth::MAX_DEPTH` levels deep fail with `pi_js::StackOverflow` ("Maximum call
-//!   stack size exceeded") where upstream's `copyJson` or `JSON.stringify` of them throws a RangeError: `details()`,
-//!   the arguments of `executeTool()`, and the details, structured output or park checkpoint a tool returns. Deep
-//!   details or structured output that `execute()` or an `afterTool` hook returns are taken out of the result into
-//!   [`DeepValues`] and never cloned or dropped with recursion, so the `afterTool` hooks get the result without them
-//!   where upstream's hooks see them. The structured output check still sees the structured output, and deep
-//!   details, or deep structured output a nested call keeps, fail the attempt once the result is final, as upstream's
-//!   settling commit fails copying them; a model-issued call stores no structured output, so a deep one that passes
-//!   the check, or that the check reports and drops, lets the call complete. A park's checkpoint is held in a
-//!   `pi_js::DropDeep` (`ToolPark`), so the park keeps its identity for the composite check, and the commit runs
-//!   without the checkpoint and is marked (`scheduler::too_deep_to_copy`) to fail with the RangeError where upstream's `tx.setTask` copies
-//!   it, after the commit's checks of the sleep or wait, so the call ends with an `invalid_park` result; a cleanup
-//!   `cancel` gets a copy of the checkpoint.
-//! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
-//!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
-//!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
-
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 
@@ -104,10 +67,7 @@ use crate::types::{
 /// whose call the input carries because no entry holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "values are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "values are passed by value")]
 pub enum ToolTaskInput {
     #[serde(rename_all = "camelCase")]
     Model {
@@ -129,7 +89,7 @@ pub enum ToolTaskInput {
     },
 }
 
-/// The call of a nested call's task input: a `ToolCall` with the arguments the caller passed, which upstream stores
+/// The call of a nested call's task input: a `ToolCall` with the arguments the caller passed, stored
 /// unchecked, so they may be any JSON value (a code mode script's `tools.read("a.txt")`). Validation refuses arguments
 /// that are not an object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,7 +139,7 @@ pub enum ToolTaskCheckpoint {
         )]
         checkpoint: Option<JsonValue>,
     },
-    /// The call is parked: the `sleeping` or `waiting` state holds this checkpoint (spec suspendable §4.2).
+    /// The call is parked: the `sleeping` or `waiting` state holds this checkpoint.
     Parked {
         arguments: JsonMap,
         replay: ToolReplay,
@@ -215,8 +175,7 @@ impl Serialize for ToolTaskResult {
 }
 
 impl<'de> Deserialize<'de> for ToolTaskResult {
-    /// A result without `kind` is a version 1 result, `{ entryId, control? }`: a model-issued call's, as upstream
-    /// reads it (`outcome.result.kind !== "nested"`, generation.ts).
+    /// A result without `kind` is a version 1 result, `{ entryId, control? }`: a model-issued call's.
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut value = JsonValue::deserialize(deserializer)?;
         if let JsonValue::Object(object) = &mut value
@@ -802,7 +761,7 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
     .await
 }
 
-/// Park the call at its gates, before it runs (spec suspendable §5.1): the task sleeps at `call`, its slot
+/// Park the call at its gates, before it runs: the task sleeps at `call`, its slot
 /// `sleeping`, and every wake runs the whole phase again. A sleep the commit refuses (no `until` or signals, a used
 /// key, a bad deadline) ends the call `invalid_park`, through `afterTool`.
 async fn park_at_gate(
@@ -856,14 +815,14 @@ async fn park_at_gate(
     Ok(())
 }
 
-/// Whether a sleeping task is a tool call parked at its gates, before its intent (spec suspendable §5.2): the
+/// Whether a sleeping task is a tool call parked at its gates, before its intent: the
 /// registry, and every open, wake it, so the gates installed then decide.
 pub fn gated_call(record: &TaskRecord) -> bool {
     record.kind == TOOL_TASK.definition.name
         && matches!(&record.state, TaskState::Sleeping { checkpoint, .. } if phase_of(checkpoint) == Some("call"))
 }
 
-/// Whether a task's `abandonOnRestart` children survive a restart (spec suspendable §2.5): it is a tool call that was
+/// Whether a task's `abandonOnRestart` children survive a restart: it is a tool call that was
 /// not cut off while running, parked or not started yet, whatever its status.
 pub fn keeps_children(record: &TaskRecord) -> bool {
     if record.kind != TOOL_TASK.definition.name {
@@ -928,7 +887,7 @@ async fn commit_intent(
         .await
 }
 
-/// End a call cut off `settings.restartLimit` times in a row (spec §5.4) with an error result, built from the slot
+/// End a call cut off `settings.restartLimit` times in a row with an error result, built from the slot
 /// like an interrupted call's, instead of running it again. `failed`, like an interruption, so its owned work is
 /// aborted.
 async fn end_cut_off(
@@ -1000,7 +959,10 @@ async fn reject(
 /// The tool is not running, so the slot read before the commit is still current when it commits. With `hooks`, the
 /// result passes `afterTool` and is bounded with the limits of the tool it holds (the defaults when it is `None`);
 /// without, it is settled as built, when the hooks may be what cuts the task off.
-#[allow(clippy::too_many_arguments, reason = "upstream's parameters")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the call needs every one of them"
+)]
 async fn settle_from_slot(
     runtime: &Runtime,
     input: &ToolTaskInput,
@@ -1067,7 +1029,7 @@ async fn tool_for_limits(
     tool
 }
 
-/// A model-issued call to a tool its request did not offer (spec §8.3).
+/// A model-issued call to a tool its request did not offer.
 fn is_unoffered(input: &ToolTaskInput) -> bool {
     matches!(
         input,
@@ -1222,9 +1184,9 @@ fn invalid(message: &str) -> ToolExecutionResult {
     harness_error("invalid_arguments", message)
 }
 
-/// Rust-only: takes the details and structured output that nest more than `MAX_DEPTH` levels deep out of the result
-/// `execute()` returned, before anything clones it; `final_result` goes on with them as upstream goes on with the
-/// result. A park's checkpoint stays: `ToolPark` holds it in a `pi_js::DropDeep`, and `park()` handles it.
+/// Takes the details and structured output that nest more than `MAX_DEPTH` levels deep out of the result `execute()`
+/// returned, before anything clones it; `final_result` goes on with them. A park's checkpoint stays: `ToolPark` holds
+/// it in a `pi_js::DropDeep`, and `park()` handles it.
 fn take_too_deep(returned: &mut ToolReturn) -> DeepValues {
     let mut deep = DeepValues::default();
     if let ToolReturn::Result(result) = returned {
@@ -1239,7 +1201,7 @@ struct Reported {
     limits: OutputLimits,
     diagnostics: Vec<ToolDiagnostic>,
     details: Option<JsonValue>,
-    /// Counts `details()` calls: upstream tells a new details value by its identity.
+    /// Counts `details()` calls, which tell a new details value from the last.
     details_version: u64,
 }
 
@@ -1277,9 +1239,9 @@ async fn run(
             context.clone(),
         )
         .await;
-        // Every tool's `execute` is an async function upstream, so `await tool.execute(...)` resumes one microtask
-        // after the body returns or throws. Awaiting a finished Rust future takes no turn, so take that one here, and
-        // every tool (bash, read, code mode, a scenario's tool) resumes in TypeScript's order. A microtask of the core,
+        // Awaiting a finished future takes no turn, so take one microtask here: every tool (bash, read, code mode, a
+        // scenario's tool) then resumes one microtask after its body returns or throws, the order the scenario
+        // fixtures record. A microtask of the core,
         // not `yield_now`, which there waits for the core's whole queue.
         crate::session::core_thread::microtask().await;
         measured = Some((pi_js::globals::performance_now() - started_at).round());
@@ -1292,7 +1254,8 @@ async fn run(
             if runtime.signal().aborted() {
                 attempt.ended.store(true, Ordering::SeqCst);
                 // `await attempt.progress.stop()`: `stop()` settles a microtask after the call also with no commit in
-                // flight, as its `await this.#inFlight` takes one (`promise`), and the caller resumes a microtask later.
+                // flight, as its wait for the commit in flight takes one (`promise`), and the caller resumes a
+                // microtask later.
                 for waiter in promise(attempt.progress.stop()).returned().await? {
                     let _ = waiter.send(Err(error.clone()));
                 }
@@ -1311,7 +1274,7 @@ async fn run(
             })
         }
     };
-    // Rust-only: values upstream's copies cannot walk, taken out before anything clones them.
+    // Values nested too deep to copy, taken out before anything clones them.
     let deep = take_too_deep(&mut returned);
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
     let pending = attempt.end().await?;
@@ -1452,7 +1415,7 @@ impl Api {
     }
 
     /// Run a call into `progress` as the tool may make it, from any thread: a host's tool or environment may report
-    /// output from a thread of its own. Upstream marks on the Session's event loop, and so does this: at once on the
+    /// output from a thread of its own. It marks on the Session's core: at once on the
     /// core, and from another thread as a call on the core that the caller waits for, so the commit and the timer a
     /// mark starts run on the core and never on the caller's runtime, which may have none. Once the core stopped, the
     /// mark runs on the caller's thread and its commit starts through the core's spawner, which drops it.
@@ -1477,7 +1440,8 @@ impl Api {
         promise(futures::future::join_all(admissions)).await;
         self.reported.lock().output.end();
         // `return progress.stop()`: `stop()` settles a microtask after the call also with no commit in flight, as its
-        // `await this.#inFlight` takes one (`promise`), and the caller resumes once `end()`'s promise adopted it.
+        // wait for the commit in flight takes one (`promise`), and the caller resumes once `end()`'s promise adopted
+        // it.
         adopted(promise(self.progress.stop()).returned()).await
     }
 
@@ -1987,8 +1951,8 @@ impl CreatableTask for PreparedTask {
     }
 }
 
-/// Start a run of the tool's code. A woken run adds to the details and diagnostics earlier runs left in the slot
-/// (spec suspendable §4.2), so it starts from them; a nested call without progress keeps none there.
+/// Start a run of the tool's code. A woken run adds to the details and diagnostics earlier runs left in the slot,
+/// so it starts from them; a nested call without progress keeps none there.
 async fn start_attempt(
     runtime: &Runtime,
     input: &ToolTaskInput,
@@ -2052,17 +2016,19 @@ fn streams(input: &ToolTaskInput) -> bool {
     }
 }
 
-/// Park the call (spec suspendable §4.2). One commit persists the details and diagnostics the attempt reported, shows
+/// Park the call. One commit persists the details and diagnostics the attempt reported, shows
 /// the slot `sleeping` or `waiting` without output, and stores the `parked` checkpoint with the park's sleep or wait;
 /// the call's live nested calls keep running. Returns why the park is invalid instead, when it is. When the commit is
 /// refused because the call was abort-marked meanwhile, `cancel` cleans up what the run started before the error ends
 /// the run.
 ///
-/// Rust-only: for a checkpoint nested more than `MAX_DEPTH` levels deep, upstream's commit throws a RangeError copying
-/// it (`copyJson` in the transaction's `setTask`), after the scheduler checked the sleep or wait, so the commit runs
-/// without it and is marked to fail at that point (`too_deep_to_copy`). A cleanup `cancel` gets a copy of it, made
-/// without recursion.
-#[allow(clippy::too_many_arguments, reason = "upstream's parameters")]
+/// A checkpoint nested more than `MAX_DEPTH` levels deep cannot be copied, so the commit runs without it and is marked
+/// to fail with a RangeError once the scheduler checked the sleep or wait (`too_deep_to_copy`). A cleanup `cancel` gets
+/// a copy of it, made without recursion.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the call needs every one of them"
+)]
 async fn park(
     runtime: &Runtime,
     input: &ToolTaskInput,
@@ -2200,8 +2166,8 @@ async fn park(
     Err(error)
 }
 
-/// Run the tool's `cancel`, if it has one, to clean up the external work of a call that parked (spec suspendable
-/// §4.2): `api.checkpoint` is the last park's, `api.wake` `None`, and the api starts no nested calls or tasks. A throw
+/// Run the tool's `cancel`, if it has one, to clean up the external work of a call that parked:
+/// `api.checkpoint` is the last park's, `api.wake` `None`, and the api starts no nested calls or tasks. A throw
 /// is reported; the call ends either way.
 async fn cancel(
     runtime: &Runtime,
@@ -2416,7 +2382,7 @@ fn publish_progress(
     });
     let interval = runtime.settings().progress.output_interval_ms;
     let clock = Some(progress_clock(runtime));
-    // Commits start on the core, as upstream's run on the Session's event loop, whatever thread marks; a stopped
+    // Commits start on the core, whatever thread marks; a stopped
     // core drops them. Off a core (a Harness used without one), on the runtime the attempt started on.
     let spawn: Option<Spawn> = match CoreHandle::current() {
         Some(core) => Some(core.watch_spawn()),
@@ -2434,7 +2400,7 @@ fn publish_progress(
 /// after those reported through the api, `afterTool` applied, explicit text bounded, and `structuredOutput` checked
 /// against the tool's schema, with the Harness's diagnostics last. A nested call whose `structuredOutput` breaks the
 /// contract gets an error result without it; a model-issued call only loses it, and the break is reported to the
-/// host. Rust-only: `deep` holds the values of `result` nested too deep to clone ([`DeepValues`]).
+/// host. `deep` holds the values of `result` nested too deep to clone ([`DeepValues`]).
 #[allow(clippy::too_many_arguments)]
 async fn final_result(
     runtime: &Runtime,
@@ -2546,8 +2512,8 @@ async fn final_result(
             harness.push(tool_diagnostic("tool_error", &text));
         }
     }
-    // Rust-only: upstream's settling commit throws a RangeError copying deep details, or the deep structured output a
-    // nested call stores; a model-issued call stores none, so its structured output is dropped.
+    // The settling commit fails with a RangeError for deep details, or for the deep structured output a nested call
+    // stores; a model-issued call stores none, so its structured output is dropped.
     if deep.details.is_some()
         || (deep.structured_output.is_some() && matches!(input, ToolTaskInput::Nested { .. }))
     {
@@ -2562,13 +2528,12 @@ async fn final_result(
     })
 }
 
-/// Rust-only: whether `value` nests more than `MAX_DEPTH` levels deep, where upstream's copies of it throw a
-/// RangeError.
+/// Whether `value` nests more than `MAX_DEPTH` levels deep, too deep to copy.
 fn too_deep(value: &JsonValue) -> bool {
     pi_js::depth::check_depth(value).is_err()
 }
 
-/// Rust-only: the details and structured output of a result, from `execute()` or an `afterTool` hook, that nest more
+/// The details and structured output of a result, from `execute()` or an `afterTool` hook, that nest more
 /// than `MAX_DEPTH` levels deep. They are taken out of the result, so the hooks get the result without them, and
 /// nothing clones or drops them with `Value`'s recursion. A later hook's details or structured output replaces them.
 #[derive(Default)]
@@ -2594,7 +2559,7 @@ impl DeepValues {
     }
 }
 
-/// Run the `afterTool` chain over `result`: each hook's result replaces it. Rust-only: `deep` holds the values of
+/// Run the `afterTool` chain over `result`: each hook's result replaces it. `deep` holds the values of
 /// `result` too deep to clone, and the chain returns them with those the hooks returned ([`DeepValues`]).
 async fn run_after_tool(
     runtime: &Runtime,
@@ -2640,7 +2605,7 @@ async fn run_after_tool(
     Ok(taken)
 }
 
-/// Whether `afterTool` kept the output it was given, as upstream's `final.output === result.output`: the same array,
+/// Whether `afterTool` kept the output it was given: the same array,
 /// or both absent. An equal array the hook built is a different output.
 fn same_output(
     output: Option<&Arc<Vec<TextOrImageContent>>>,
@@ -2692,7 +2657,7 @@ async fn after_harness_result(
     let original_output = result.output.clone();
     let (final_, deep) =
         run_after_tool(runtime, call, result, DeepValues::default(), context).await?;
-    // Rust-only: upstream's settling commit throws a RangeError copying deep details; the hooks' structured output is
+    // The settling commit fails with a RangeError for deep details; the hooks' structured output is
     // dropped below.
     if deep.details.is_some() {
         return Err(AbortReason::error(pi_js::StackOverflow));
@@ -2752,7 +2717,7 @@ fn structured_output_error(
         ..CompileOptions::default()
     };
     let validator = pi_schema::compile(schema, &options).map_err(AbortReason::error)?;
-    // A check that recurses past pi-schema's depth limit fails as upstream's RangeError fails this function.
+    // A check that recurses past pi-schema's depth limit fails this function with a RangeError.
     if validator.check(value).map_err(AbortReason::error)? {
         return Ok(None);
     }
@@ -2830,7 +2795,7 @@ async fn settle(
         .commit(
             Box::new(move |tx, current| {
                 async move {
-                    // The call's whole span, parks, reruns, and downtime included (spec suspendable §4.2); a record from
+                    // The call's whole span, parks, reruns, and downtime included; a record from
                     // before lifecycle times keeps the last attempt's execution time.
                     let duration_ms = match current.started_at {
                         None => measured,
@@ -3280,8 +3245,7 @@ pub struct ToolResultMeta {
 
 /// Append a `pi.tool-result` entry. The content ends with the rendered diagnostics, so the stored message is exactly
 /// what the model sees; `data` keeps the structured list. A result's usage is added to `pi.usage` in the same commit.
-/// It returns 2 microtasks after `append_entry` settled, as upstream's caller of `return tx.appendEntry(...)` resumes:
-/// await it plainly.
+/// It returns 2 microtasks after `append_entry` settled: await it plainly.
 pub async fn append_tool_result(
     tx: &dyn Tx,
     conversation_id: ConversationId,
@@ -3583,7 +3547,7 @@ mod tests {
     }
 
     #[test]
-    fn inputs_and_checkpoints_keep_upstreams_key_order() {
+    fn inputs_and_checkpoints_keep_typescripts_key_order() {
         let input = ToolTaskInput::Model {
             assistant: EntryId(11),
             call_id: "call-1".into(),
@@ -3885,7 +3849,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tool_results_are_stored_in_upstreams_key_order() {
+    async fn tool_results_are_stored_in_typescripts_key_order() {
         let session = session_with_root().await;
         let call = ToolCall::new("call-1", "read", JsonMap::new());
         let result = ToolExecutionResult {
@@ -3910,7 +3874,8 @@ mod tests {
             )
             .await
             .unwrap();
-        // As fixtures/scenarios/expected/crash-during-tool/commits.jsonl stores it, without the task attribution.
+        // As crates/pi-durable/tests/scenarios/fixtures/expected/crash-during-tool/commits.jsonl stores it, without the
+        // task attribution.
         assert_eq!(
             entry_text(&session, entry.id).await,
             format!(
@@ -4076,7 +4041,7 @@ mod tests {
             options: Option<CommitOptions>,
         ) -> BoxFuture<'static, Result<(), AbortReason>> {
             if let Some(error) = self.commit_error.lock().clone() {
-                // Upstream's `commit()` is an async function: it rejects after its `await`, not at the call.
+                // It rejects a microtask later, not at the call.
                 return async move {
                     crate::session::core_thread::microtask().await;
                     Err(error)
@@ -4411,13 +4376,12 @@ mod tests {
         cases
     }
 
-    /// Edits sent as a JSON string nested deeply, repaired and checked as upstream's harness does, on a thread with a
-    /// 2 MiB stack. Upstream's repair never throws: an array or an edit becomes the edits and an object that is no
-    /// edit leaves the string, which the schema check reports. Its copy of the arguments (`structuredClone`) throws
-    /// the RangeError past 3,192 levels with an empty stack, so the 5,000- and 100,000-level edits fail with
+    /// Edits sent as a JSON string nested deeply, repaired and checked on a thread with a 2 MiB stack. Repair never
+    /// fails: an array or an edit becomes the edits and an object that is no edit leaves the string, which the schema
+    /// check reports. The 5,000- and 100,000-level edits fail with
     /// "Maximum call stack size exceeded", and the 1,000-level ones pass or fail the check with its message.
     #[test]
-    fn edits_sent_as_deeply_nested_json_strings_are_checked_as_upstream() {
+    fn edits_sent_as_deeply_nested_json_strings_are_checked_as_typescript() {
         let cases = deep_edit_arguments();
         let actual = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
@@ -4445,7 +4409,7 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        // Upstream's outcomes at the pin, by the first line of the message.
+        // The outcomes, by the first line of the message.
         let outcome = |index: usize| match &actual[index]["invalid"] {
             JsonValue::String(message) => message.lines().next().unwrap().to_owned(),
             _ => "valid".to_owned(),
@@ -4462,7 +4426,7 @@ mod tests {
     }
 
     /// An edit call whose `edits` is a JSON string of 100,000 nested arrays settles with `invalid_arguments` and
-    /// upstream's RangeError message, on a thread with a 2 MiB stack, without running the tool.
+    /// the RangeError message, on a thread with a 2 MiB stack, without running the tool.
     #[test]
     fn an_edit_call_with_edits_nested_100_000_levels_deep_settles_invalid() {
         std::thread::Builder::new()
@@ -4663,7 +4627,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_repair_to_a_non_object_fails_validation_with_upstreams_message() {
+    async fn a_repair_to_a_non_object_fails_validation_with_typescripts_message() {
         let (session, task) = model_call(json!({ "path": "a.txt" })).await;
         let mut tool = registration("read", echo());
         tool.prepare_arguments = Some(Arc::new(|_| Ok(json!(["a.txt"]))));
@@ -4682,7 +4646,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn output_throws_where_upstream_throws() {
+    async fn output_throws_where_typescript_throws() {
         let (session, task) = model_call(json!({ "path": "a.txt" })).await;
         let tool = registration("read", echo());
         let runtime = FakeRuntime::new(session, task.clone(), vec![tool.clone()], Vec::new());
@@ -4723,10 +4687,10 @@ mod tests {
 
     #[tokio::test]
     async fn ending_fails_when_a_failed_progress_commit_cannot_be_reported() {
-        // Upstream's `onError` throws when `runtime.report` does, which rejects the commit `stop()` waits for, so
+        // `onError` throws when `runtime.report` does, which rejects the commit `stop()` waits for, so
         // `attempt.end()` and the run reject with that error.
         let (session, task) = model_call(json!({ "path": "a.txt" })).await;
-        // On the Session's core, as upstream's code runs on its event loop: the progress commit starts there, and
+        // On the Session's core: the progress commit starts there, and
         // `end()` reaches `stop()` while that commit is still in flight.
         session
             .clone()
@@ -4867,8 +4831,8 @@ mod tests {
         }
 
         /// Run one input to idle on a root conversation with the faux model and `answers`. The calls run on the
-        /// Harness's core, as the TypeScript run's calls ran on the Session's event loop, so each continuation comes
-        /// where upstream's does and the counter clock's stamps are upstream's.
+        /// Harness's core, so each continuation comes in a fixed order and the counter clock's stamps do not depend on
+        /// scheduling.
         async fn run(
             tools: Vec<ToolRegistration>,
             answers: Vec<AssistantMessage>,
@@ -4880,7 +4844,7 @@ mod tests {
             opened
                 .faux
                 .set_responses(answers.into_iter().map(Into::into).collect());
-            // Run on the Harness's core, as code on upstream's event loop: the clock reads, and so the timestamps,
+            // Run on the Harness's core: the clock reads, and so the timestamps,
             // do not depend on how the test's calls interleave with the core's work.
             let harness = opened.harness.clone();
             let root = opened
@@ -5113,7 +5077,7 @@ mod tests {
             drop(opened);
         }
 
-        /// Upstream's `details()` sets the details before its first `await`, so a call the tool never awaits still
+        /// `details()` sets the details before its first `await`, so a call the tool never awaits still
         /// sets them; `memo()` and `readSignal()` read at the call too.
         #[tokio::test]
         async fn tool_api_calls_do_their_work_at_the_call() {
@@ -5153,9 +5117,8 @@ mod tests {
             );
         }
 
-        /// Upstream's `readSignal()` reads the task's memos at the call: a read made before the tool delivers a signal
-        /// to its own task finds nothing, though awaited after the delivery, and a read after it finds the value
-        /// (TypeScript run at the pin: `{"before":null,"delivered":"delivered","after":{"kind":"value",...}}`).
+        /// `readSignal()` reads the task's memos at the call: a read made before the tool delivers a signal to its own
+        /// task finds nothing, though awaited after the delivery, and a read after it finds the value.
         #[tokio::test]
         async fn read_signal_reads_at_the_call() {
             let token = crate::signals::define_signal(crate::signals::SignalDefinition {
@@ -5331,8 +5294,8 @@ mod tests {
                 *CANCELLED.lock(),
                 vec![("parker".to_owned(), Some(json!({ "job": "j-1" })))]
             );
-            // The test clock ticks once per read: 121 counts the read of `#sleepsOnSignals()` (change 5 of the app's
-            // patch, 05-context-retention) when the parked call leaves the conversation inactive.
+            // The test clock ticks once per read: 121 counts the read of `sleeps_on_signals()` when the parked call
+            // leaves the conversation inactive.
             assert_eq!(
                 stored(root.as_ref()).await[3],
                 r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":121}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
@@ -5430,9 +5393,9 @@ mod tests {
             }
         }
 
-        /// PORTING.md, "Runtime": a call into a stopped core leaves its asynchronous result pending, as a promise of a
-        /// stopped event loop never settles. `details()` of a call whose core stopped marks a progress commit the core
-        /// drops unrun, so it stays pending instead of reporting a commit that never ran.
+        /// A call into a stopped core leaves its asynchronous result pending. `details()` of a call whose core stopped
+        /// marks a progress commit the core drops unrun, so it stays pending instead of reporting a commit that never
+        /// ran.
         #[tokio::test]
         async fn details_after_the_core_stopped_stay_pending() {
             type KeptApi = std::sync::Arc<dyn crate::harness::types::ToolExecutionApi>;
@@ -5506,12 +5469,11 @@ mod tests {
         }
     }
 
-    /// Values nested 100,000 levels deep, which upstream's `JSON.stringify`, `copyJson` and `structuredClone` cannot
-    /// walk: each run ends as upstream's run of the same tool and answers does. The upstream values were recorded with
-    /// the TypeScript scenario runner at the pin, for copies of fixtures/scenarios/tool-call.json and
-    /// codemode-script.json whose tool (or script) does what each test's tool does: per tool task its input and last
-    /// state, per tool result entry its JSON without `id`, `conversationId`, `byTaskId`, `timestamp` and `durationMs`,
-    /// and the reports.
+    /// Values nested 100,000 levels deep: each run ends as the TypeScript pi-durable's run of the same tool and answers
+    /// does. The expected values were recorded with its scenario runner, for copies of
+    /// crates/pi-durable/tests/scenarios/fixtures/tool-call.json and codemode-script.json whose tool (or script) does
+    /// what each test's tool does: per tool task its input and last state, per tool result entry its JSON without `id`,
+    /// `conversationId`, `byTaskId`, `timestamp` and `durationMs`, and the reports.
     mod deep_values {
         use std::sync::Arc;
 
@@ -5598,7 +5560,7 @@ mod tests {
             )
         }
 
-        /// What a run left, as the upstream values are written.
+        /// What a run left, as the expected values are written.
         struct Ran {
             entries: Vec<JsonValue>,
             tool_tasks: Vec<String>,
@@ -5725,8 +5687,8 @@ mod tests {
 
         #[tokio::test]
         async fn a_call_whose_arguments_nest_100_000_levels_ends_the_turn_with_a_model_error() {
-            // Upstream's faux provider throws in `JSON.stringify(block.arguments)` when it estimates the answer's
-            // usage, before it streams anything; the error becomes the answer, and the run fails with it.
+            // The faux provider fails when it estimates the answer's usage, before it streams anything; the error
+            // becomes the answer, and the run fails with it.
             let mut arguments = Map::new();
             arguments.insert("path".to_owned(), deep());
             let ran = run(
@@ -5771,16 +5733,16 @@ mod tests {
                 ran.reports,
                 ["task_faulted Maximum call stack size exceeded"]
             );
-            // The run goes on to the next answer, as upstream's does.
+            // The run goes on to the next answer.
             assert_eq!(
                 ran.entries.last().unwrap()["model"][0]["content"][0]["text"],
                 json!("The file says line one.")
             );
         }
 
-        /// What upstream stores for a call whose park is invalid with `why`: a failed task and an `invalid_park`
+        /// What is stored for a call whose park is invalid with `why`: a failed task and an `invalid_park`
         /// result.
-        fn invalid_park_upstream(name: &str, why: &str) -> [String; 2] {
+        fn invalid_park_typescript(name: &str, why: &str) -> [String; 2] {
             [
                 format!(
                     r#"{{"input":{{"kind":"model","assistant":11,"callId":"call-1"}},"state":{{"status":"terminal","outcome":{{"status":"failed","error":{{"message":"Tool {name} returned an invalid park"}},"result":{{"kind":"model","entryId":13}}}}}}}}"#
@@ -5802,7 +5764,7 @@ mod tests {
 
         #[tokio::test]
         async fn a_park_whose_checkpoint_nests_100_000_levels_ends_the_call_with_an_invalid_park() {
-            // Upstream's park commit throws in `copyJson` of the checkpoint, and the park turns the refused commit into
+            // The park commit fails copying the checkpoint, and the park turns the refused commit into
             // an invalid park.
             let sleeper = parks("sleeper", || ToolPark::Sleep {
                 checkpoint: Some(deep().into()),
@@ -5818,7 +5780,7 @@ mod tests {
             )
             .await;
             let [task, result] =
-                invalid_park_upstream("sleeper", "Maximum call stack size exceeded");
+                invalid_park_typescript("sleeper", "Maximum call stack size exceeded");
             assert_eq!(ran.tool_tasks, [task]);
             assert_eq!(ran.tool_results, [result]);
             assert_eq!(ran.reports, Vec::<String>::new());
@@ -5826,7 +5788,7 @@ mod tests {
 
         #[tokio::test]
         async fn an_invalid_park_whose_checkpoint_nests_100_000_levels_says_why_it_is_invalid() {
-            // Upstream checks the park before its commit copies the checkpoint.
+            // The park is checked before its commit copies the checkpoint.
             let unowned = parks("unowned", || ToolPark::Wait {
                 checkpoint: Some(deep().into()),
                 on: vec![crate::types::TaskId(999)],
@@ -5841,14 +5803,14 @@ mod tests {
             )
             .await;
             let [task, result] =
-                invalid_park_upstream("unowned", "task 999 is not owned by the call");
+                invalid_park_typescript("unowned", "task 999 is not owned by the call");
             assert_eq!(ran.tool_tasks, [task]);
             assert_eq!(ran.tool_results, [result]);
             assert_eq!(ran.reports, Vec::<String>::new());
         }
 
-        /// Upstream's result of a call whose tool threw "Maximum call stack size exceeded".
-        const THREW_UPSTREAM: [&str; 2] = [
+        /// The result of a call whose tool threw "Maximum call stack size exceeded".
+        const THREW_TYPESCRIPT: [&str; 2] = [
             r#"{"input":{"kind":"model","assistant":11,"callId":"call-1"},"state":{"status":"terminal","outcome":{"status":"failed","error":{"message":"Tool read threw"},"result":{"kind":"model","entryId":13}}}}"#,
             r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"read","content":[{"type":"text","text":"<harness>\n[error] Maximum call stack size exceeded\n</harness>"}],"isError":true}],"data":{"diagnostics":[{"severity":"error","code":"tool_error","message":"Maximum call stack size exceeded"}]},"kind":"pi.tool-result"}"#,
         ];
@@ -5874,8 +5836,8 @@ mod tests {
                 ],
             )
             .await;
-            assert_eq!(ran.tool_tasks, [THREW_UPSTREAM[0]]);
-            assert_eq!(ran.tool_results, [THREW_UPSTREAM[1]]);
+            assert_eq!(ran.tool_tasks, [THREW_TYPESCRIPT[0]]);
+            assert_eq!(ran.tool_results, [THREW_TYPESCRIPT[1]]);
             assert_eq!(ran.reports, Vec::<String>::new());
         }
 
@@ -5911,8 +5873,8 @@ mod tests {
                 ],
             )
             .await;
-            assert_eq!(ran.tool_tasks, [THREW_UPSTREAM[0]]);
-            assert_eq!(ran.tool_results, [THREW_UPSTREAM[1]]);
+            assert_eq!(ran.tool_tasks, [THREW_TYPESCRIPT[0]]);
+            assert_eq!(ran.tool_results, [THREW_TYPESCRIPT[1]]);
             assert_eq!(ran.reports, Vec::<String>::new());
         }
 

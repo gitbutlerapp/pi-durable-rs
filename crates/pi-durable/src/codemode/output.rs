@@ -1,15 +1,8 @@
-//! Port of packages/durable/src/codemode/output.ts at upstream 0b251093e.
-//!
 //! A script's result as the model reads it, copied from the coding agent's code mode: a "Script completed/failed"
 //! header with the wall time, the script's text items (`==> text N/M <==` when there are several), its `console` lines
 //! in one `<console_output>` block, the returned value, and on failure the error with the calls already made. Text past
 //! the token budget is cut to its start and end, with the complete text in a temp file; images are saved to temp files
 //! too, with their path next to them, because a script has no other way to hand their bytes on.
-//!
-//! Deviations from upstream: `OutputFile` is a boxed async closure that takes [`OutputData`], a string or bytes.
-//! Lengths and slices of the text are UTF-16 code units, as upstream's. Images are saved one after another in item
-//! order; upstream starts their writes in the same order and awaits them together. An image whose data is not base64
-//! fails `format_result` with `atob`'s error, as upstream's `fromBase64` throws.
 
 use std::sync::Arc;
 

@@ -1,7 +1,7 @@
 //! The JavaScript globals that read the clock or randomness: `Date.now()`, `performance.now()`, `Math.random()` and
-//! `crypto.getRandomValues()`. Ported code calls these wherever TypeScript calls the globals, so a test runner can fix
-//! all of them at once, as the TypeScript runner that recorded fixtures/scenarios/expected/ replaced the globals before
-//! upstream code loaded.
+//! `crypto.getRandomValues()`. Code calls these wherever the TypeScript pi calls the globals, so a test runner can fix
+//! all of them at once, as the TypeScript runner that recorded crates/pi-durable/tests/scenarios/fixtures/expected/
+//! replaced the globals before the code loaded.
 //!
 //! By default they read the system clock, a monotonic clock from the first call, and the OS's randomness. With the
 //! `test-hooks` cargo feature, `set_globals` replaces them for the whole process until it is called again with `None`,
@@ -32,8 +32,8 @@ static GLOBALS: RwLock<Option<Arc<dyn Globals>>> = RwLock::new(None);
 static ORIGIN: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 /// `performance.timeOrigin`: the wall-clock time, in epoch milliseconds, of the default `performance.now()`'s zero.
-/// It reads the system clocks and never the replaced globals, as `vi.spyOn(Date, "now")` and the TypeScript scenario
-/// runner leave `performance.timeOrigin` alone.
+/// It reads the system clocks and never the replaced globals, as the TypeScript scenario runner left
+/// `performance.timeOrigin` alone.
 pub fn time_origin() -> f64 {
     static TIME_ORIGIN: LazyLock<f64> = LazyLock::new(|| {
         let wall = SystemTime::now()
@@ -66,8 +66,7 @@ thread_local! {
 
 /// Replaces the globals for the calling thread only, over the process-wide ones, or removes the replacement with
 /// `None`. Returns the replaced ones. For tests on a current-thread runtime, where every task of the test runs on the
-/// test's thread, so tests that run at the same time on other threads keep the real clock (vitest's fake timers are
-/// per test file).
+/// test's thread, so tests that run at the same time on other threads keep the real clock.
 #[cfg(feature = "test-hooks")]
 pub fn set_thread_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>> {
     THREAD_GLOBALS.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), globals))

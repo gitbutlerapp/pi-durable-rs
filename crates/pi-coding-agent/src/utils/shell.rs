@@ -1,16 +1,8 @@
-//! Port of packages/coding-agent/src/utils/shell.ts at upstream 0b251093e.
-//!
-//! Not ported: `POWERSHELL_ARGS`, `getPowerShellConfig`: the powershell tool is out of scope (PLAN.md section 2, "Modules of pi-coding-agent").
-//! Not ported: `getShellEnv`, `sanitizeBinaryOutput`: the bash tool is out of scope; pi-durable has its own shell.
-//! Not ported: `trackDetachedChildPid`, `untrackDetachedChildPid`, `killTrackedDetachedChildren`, `getTaskkillPath`,
-//! `killProcessTree`: they manage the bash tool's detached processes.
-//!
-//! Deviations from upstream:
-//! - `getShellConfig` returns a [`ShellConfigError`] with upstream's message where upstream throws.
+//! - `getShellConfig` returns a [`ShellConfigError`] with the TypeScript pi's message where it throws.
 //! - `spawnSync` is [`spawn_process_sync`], which is Node's `spawnSync` off Windows. `windowsHide` has no
 //!   counterpart: std starts console programs without a new window.
-//! - `shellPathExists` is `access(F_OK)` on Unix as upstream's is. Elsewhere it asks std whether the path exists.
-//! - `process.platform` is [`platform`], which tests replace as upstream's tests do.
+//! - `shellPathExists` is `access(F_OK)` on Unix. Elsewhere it asks std whether the path exists.
+//! - `process.platform` is [`platform`], which tests replace.
 
 use super::child_process::{SpawnSyncOptions, spawn_process_sync};
 use super::paths::{platform, win32};
@@ -48,7 +40,7 @@ pub enum ShellConfigError {
 /// Environment variable that carries the command when `commandTransport` is `"env"`.
 pub const SHELL_COMMAND_ENV_VAR: &str = "PI_BASH_COMMAND";
 
-// Keep in sync with packages/durable/src/env/node.ts.
+// Keep in sync with crates/pi-durable/src/env/node.rs.
 fn is_legacy_wsl_bash_path(path: &str) -> bool {
     let system_root = std::env::var("SystemRoot")
         .ok()
@@ -88,7 +80,7 @@ fn has_drive_root(path: &str) -> bool {
         && matches!(bytes[2], b'\\' | b'/')
 }
 
-// Keep in sync with packages/durable/src/env/node.ts.
+// Keep in sync with crates/pi-durable/src/env/node.rs.
 // Bash builds for Windows (Git Bash, MSYS2, Cygwin) parse their command line with the Cygwin
 // runtime, which silently cuts quoted arguments after about 8 KB and splits unquoted ones at
 // newlines (#12340), so `bash -c <command>` can run only part of a command. The command goes in
@@ -134,7 +126,7 @@ fn is_windows_bash_path(path: &str) -> bool {
     matches!(name, Some("bash.exe" | "bash")) && !segments.contains(&"windowsapps")
 }
 
-// Matches harness-v2's pathExists (packages/durable/src/env/node.ts).
+// Matches `path_exists` in crates/pi-durable/src/env/node.rs.
 // On Unix this is identical to existsSync() (both are access(F_OK)), just
 // spelled with try/catch. On Windows we explicitly avoid existsSync(): its
 // extra stat check rejects runnable Store aliases (nodejs/node#36790).
@@ -190,7 +182,7 @@ fn find_executable_on_path(executable: &str) -> Option<String> {
     None
 }
 
-// Keep in sync with packages/durable/src/env/node.ts.
+// Keep in sync with crates/pi-durable/src/env/node.rs.
 // Git for Windows reports its POSIX shell as `<root>/usr/bin/sh.exe`.
 fn git_for_windows_shell_suffix() -> String {
     win32::join(&["usr", "bin", "sh.exe"])

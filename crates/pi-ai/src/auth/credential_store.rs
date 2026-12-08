@@ -1,9 +1,6 @@
-//! Port of packages/ai/src/auth/credential-store.ts at upstream 0b251093e.
-//!
-//! Upstream chains promises per provider. Here each queued task runs on its own tokio task that first waits for the
-//! previous task of the same provider, so a caller that stops waiting (abort, or a dropped future) leaves the task
-//! running and the chain held until it settles, as upstream's `raceWithAbortSignal` does. Tasks queue when
-//! `modify`/`delete` is called, not when their future is first polled. Calling them needs a tokio runtime.
+//! Each queued task runs on its own tokio task that first waits for the previous task of the same provider, so a
+//! caller that stops waiting (abort, or a dropped future) leaves the task running and the chain held until it
+//! settles. Tasks queue when `modify`/`delete` is called, not when their future is first polled. Calling them needs a tokio runtime.
 
 use std::collections::HashMap;
 use std::future::Future;

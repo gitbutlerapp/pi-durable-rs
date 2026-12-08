@@ -1,14 +1,10 @@
-//! Port of packages/mcp/src/oauth/discovery.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `fetch` is `McpFetch`, which takes no signal: `fetch_with_signal` races each request and each body read
 //!   against the signal, and an aborted one fails with `McpAbortError` ("This operation was aborted"), named
 //!   `AbortError` as fetch's. Without `fetch`, requests go through the transport's `default_fetch`.
 //! - URL arguments (`string | URL`) are `&str`; `new URL()` failing is a `TypeError` (`McpOAuthError::Fetch`
-//!   with "Invalid URL"), which discovery passes on as upstream does.
+//!   with "Invalid URL"), which discovery passes on.
 //! - `field` matches the regular expression by hand, since the crate has no regex engine.
-//! - `fetch_with_signal`, `response_text`, `response_json`, `parse_url` and `origin` are not in discovery.ts;
-//!   flow.rs uses them too.
+//! - flow.rs uses `fetch_with_signal`, `response_text`, `response_json`, `parse_url` and `origin` too.
 
 use std::sync::Arc;
 
@@ -93,9 +89,9 @@ pub(crate) async fn response_text(
 
 /// `response.json()`, held in a `DropDeep`: the server's JSON nests as deep as `JSON.parse` reads.
 ///
-/// Rust-only: the metadata and client information read from it keep its members as `Value`s, which are copied and
-/// stored as JSON text. Upstream's `JSON.stringify` of a member nested deeper than the stack holds throws a
-/// RangeError; here a body nested more than `pi_js::MAX_DEPTH` levels deep fails with that error at once.
+/// The metadata and client information read from it keep its members as `Value`s, which are copied and stored as
+/// JSON text. A body nested more than `pi_js::MAX_DEPTH` levels deep fails with a RangeError at once, as
+/// `JSON.stringify` of it would.
 pub(crate) async fn response_json(
     response: reqwest::Response,
     signal: Option<&AbortSignal>,

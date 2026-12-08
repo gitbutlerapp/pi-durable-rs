@@ -1,24 +1,20 @@
-//! Port of packages/chord/src/json.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - `JsonValue` is `serde_json::Value`, with key order as JavaScript keeps it (the workspace enables
 //!   `preserve_order`). JSON text comes from `pi_js::stringify`.
 //! - `copyJson` and `isJsonValue` take `unknown`. Rust takes any `Serialize` value and copies what it serializes to,
-//!   with upstream's rules on what serde can express: a non-finite number is rejected, `None` is `undefined`
+//!   with TypeScript chord's rules on what serde can express: a non-finite number is rejected, `None` is `undefined`
 //!   (rejected, or left out of an object with `omitUndefinedProperties`; `skip_serializing_if` fields never appear),
-//!   `()` and unit structs are `null`, bytes are a typed array (not a plain object or array), and a map key that is
-//!   no string, character, integer, finite number or boolean is a symbol key. Cycles, prototypes, property
-//!   descriptors, sparse arrays' extra keys and symbols do not exist in a serialized Rust value, so the checks for
-//!   them have nothing to check. `isJsonValue` checks with the same rules as `copyJson` without
-//!   `omitUndefinedProperties`, as upstream's `check` does.
-//! - The thrown `TypeError` is [`TypeError`], with upstream's message text. `copy_json` fails with [`CopyJsonError`],
-//!   which is that `TypeError` or the `RangeError` V8 throws when upstream's recursive `copy` runs out of stack
-//!   (`pi_js::StackOverflow`): Rust refuses a value nested more than `pi_js::MAX_DEPTH` levels deep with it, before
-//!   serde's recursion would abort the process. `is_json_value` is false for such a value, where upstream's `check`
-//!   throws the RangeError; callers that must tell the two apart run `copy_json`.
-//!
-//! Not ported: `JsonRepresentation<T>`: a TypeScript type only; Rust serializes the type itself.
-//! Not ported: `DATA_DESCRIPTOR`, `defineData`: JavaScript property descriptors; a copy is a new `serde_json::Value`.
+//!   `()` and unit structs are `null`, bytes are a typed array (not a plain object or array), and a map key that is no
+//!   string, character, integer, finite number or boolean is a symbol key. Cycles, prototypes, property descriptors,
+//!   sparse arrays' extra keys and symbols do not exist in a serialized Rust value, so the checks for them have nothing
+//!   to check. `isJsonValue` checks with the same rules as `copyJson` without `omitUndefinedProperties`, as TypeScript
+//!   chord's `check` does.
+//! - The thrown `TypeError` is [`TypeError`], with TypeScript chord's message text. `copy_json` fails with
+//!   [`CopyJsonError`], which is that `TypeError` or the `RangeError` V8 throws when TypeScript chord's recursive
+//!   `copy` runs out of stack (`pi_js::StackOverflow`): Rust refuses a value nested more than `pi_js::MAX_DEPTH` levels
+//!   deep with it, before serde's recursion would abort the process. `is_json_value` is false for such a value, where
+//!   TypeScript chord's `check` throws the RangeError; callers that must tell the two apart run `copy_json`.
+//! - Rust serializes a type itself, so there is no `JsonRepresentation<T>`. A copy is a new `serde_json::Value`, so
+//!   there is no `DATA_DESCRIPTOR` or `defineData`.
 
 use serde::Serialize;
 use serde::ser::{self, Impossible};
@@ -32,7 +28,7 @@ pub struct CopyJsonOptions {
     pub omit_undefined_properties: bool,
 }
 
-/// The `TypeError` upstream throws for a value that is not strict JSON.
+/// The `TypeError` TypeScript chord throws for a value that is not strict JSON.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct TypeError {
@@ -59,7 +55,7 @@ pub enum CopyJsonError {
 
 impl CopyJsonError {
     /// The error as an abort reason holding the `TypeError` or `StackOverflow` itself, so callers that downcast the
-    /// reason find the error upstream throws.
+    /// reason find the error TypeScript chord throws.
     pub fn into_abort_reason(self) -> pi_js::AbortReason {
         match self {
             Self::Type(error) => pi_js::AbortReason::error(error),
@@ -141,7 +137,7 @@ impl std::error::Error for Failure {}
 impl ser::Error for Failure {
     /// A `Serialize` impl that fails. One that refuses a value nested too deeply (`pi_js::DropDeep`, pi-ai's tool call
     /// arguments) fails with `pi_js::StackOverflow`, which reaches here only as its message: that is the RangeError
-    /// upstream's recursion throws, so it stays one.
+    /// TypeScript chord's recursion throws, so it stays one.
     fn custom<M: std::fmt::Display>(message: M) -> Self {
         let message = message.to_string();
         if message == pi_js::StackOverflow.to_string() {
@@ -151,7 +147,7 @@ impl ser::Error for Failure {
     }
 }
 
-/// Upstream's `copy`, as a serde serializer that builds the copy.
+/// TypeScript chord's `copy`, as a serde serializer that builds the copy.
 #[derive(Clone, Copy)]
 struct Copier {
     omit_undefined_properties: bool,
@@ -160,7 +156,7 @@ struct Copier {
 }
 
 impl Copier {
-    /// The copier for the members of an array or object. Upstream's `copy` recurses once per level and throws a
+    /// The copier for the members of an array or object. TypeScript chord's `copy` recurses once per level and throws a
     /// `RangeError` when V8's stack runs out; serde's recursion here would abort the process instead, so a value
     /// nested more than `pi_js::MAX_DEPTH` levels deep fails with that error (`pi_js::StackOverflow`).
     fn nested(self) -> Result<Copier, Failure> {
@@ -728,7 +724,8 @@ pub fn is_json_value<T: Serialize + ?Sized>(value: &T) -> bool {
     check(value)
 }
 
-/// Upstream's `check` applies `copy`'s rules without `omitUndefinedProperties` and builds nothing; Rust runs the copy.
+/// TypeScript chord's `check` applies `copy`'s rules without `omitUndefinedProperties` and builds nothing; Rust runs
+/// the copy.
 fn check<T: Serialize + ?Sized>(value: &T) -> bool {
     copy(value, false).is_ok()
 }
@@ -737,9 +734,9 @@ fn check<T: Serialize + ?Sized>(value: &T) -> bool {
 mod tests {
     use super::*;
 
-    /// A value nested 100,000 levels deep, as `JSON.parse` reads one from the wire, fails the copy with upstream's
-    /// RangeError on a thread with a 2 MiB stack, also when a `pi_js::DropDeep` inside it refuses to serialize it;
-    /// one nested `pi_js::MAX_DEPTH` levels copies. Only the RangeError makes `is_json_value` false here.
+    /// A value nested 100,000 levels deep, as `JSON.parse` reads one from the wire, fails the copy with TypeScript
+    /// chord's RangeError on a thread with a 2 MiB stack, also when a `pi_js::DropDeep` inside it refuses to serialize
+    /// it; one nested `pi_js::MAX_DEPTH` levels copies. Only the RangeError makes `is_json_value` false here.
     #[test]
     fn a_value_nested_past_the_depth_limit_fails_the_copy_without_overflowing() {
         std::thread::Builder::new()

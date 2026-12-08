@@ -1,15 +1,9 @@
-//! Port of packages/ai/src/utils/validation.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Upstream caches one compiled validator per schema object in a `WeakMap`. A Rust tool owns its schema as a JSON
-//!   value, with no identity to key on, so the cache keys on the schema's JSON text and holds at most
-//!   `VALIDATOR_CACHE_LIMIT` validators, dropping all of them when it is full.
-//! - The thrown `Error`s are [`ToolValidationError`], with the same messages. A schema pi-schema cannot compile
-//!   fails with its compile error, as upstream's `compile()` throws, and a parse() that recurses too deeply fails
-//!   with pi-schema's `StackOverflow`, as upstream's throws its RangeError.
-//! - `ToolCall.arguments` holds only objects, while upstream validates whatever a caller put there (a tool's
-//!   `prepareArguments` repair may return any value). [`validate_tool_argument_value`] validates such a value in
-//!   place of the call's arguments.
+//! - A tool owns its schema as a JSON value, with no identity to key on, so the validator cache keys on the schema's
+//!   JSON text. It holds at most `VALIDATOR_CACHE_LIMIT` validators and drops all of them when it is full.
+//! - The errors are [`ToolValidationError`]. A schema pi-schema cannot compile fails with its compile error, and a
+//!   parse() that recurses too deeply fails with pi-schema's `StackOverflow`.
+//! - `ToolCall.arguments` holds only objects, while a caller may need to validate any value.
+//!   [`validate_tool_argument_value`] validates such a value in place of the call's arguments.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -35,8 +29,8 @@ pub enum ToolValidationError {
     ValidationFailed(String),
     #[error(transparent)]
     Compile(#[from] CompileError),
-    /// Upstream's `RangeError: Maximum call stack size exceeded` from parse(): a schema whose `$ref`s cycle without
-    /// consuming the value, or arguments nested deeper than the validator walks.
+    /// "Maximum call stack size exceeded": a schema whose `$ref`s cycle without consuming the value, or arguments
+    /// nested deeper than the validator walks.
     #[error(transparent)]
     StackOverflow(#[from] StackOverflow),
 }
@@ -183,8 +177,6 @@ mod tests {
         ToolCall::new("c", "t", arguments)
     }
 
-    // Upstream's parse() throws `RangeError: Maximum call stack size exceeded`, and validateToolArguments lets it
-    // through to its caller, which reports its message.
     #[test]
     fn a_ref_cycle_that_consumes_nothing_fails_with_a_stack_overflow() {
         for parameters in [

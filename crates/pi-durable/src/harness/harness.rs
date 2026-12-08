@@ -1,20 +1,3 @@
-//! Port of packages/durable/src/harness/harness.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `HarnessImpl` extends `SessionImpl` upstream. Here it holds an `Arc<SessionImpl>`, installs itself as the
-//!   Session's [`SessionHooks`] (`report`, `conversationCreated`, `membershipKeys`, `beforeClose`), and forwards the
-//!   `Session` methods to it.
-//! - The scheduler's `TaskSchedulerOptions.registry` reads `ToolRegistration` snapshots, so `Harness::open` opens a
-//!   Harness only over a registry of `ToolRegistration`s; another tool type fails open.
-//! - `SCHEDULER_INDEX_SIZES` and `SCHEDULER_IDLE_STATE` are the names of [`HarnessImpl::index_sizes`] and
-//!   [`HarnessImpl::idle_state`], which tests reach through [`harness_impl`].
-//! - `Harness.wake()` cannot throw in Rust: after close it answers from the closed scheduler, which is inactive.
-//! - `HarnessOptions.now` returns its throw as `Err`, which `safe_now` contains.
-//! - A JavaScript async method runs up to its first `await` at its call. The `Conversation`, `Harness`,
-//!   `ConversationHandle` and `Submission` methods, `resolve_agent`, `build_env` and `Harness::open` are plain
-//!   functions that do that part at the call (checks, `resume()`, the read or commit on the Session line) and return
-//!   the rest as a future. `admit` stays an `async fn`: it borrows the caller's transaction.
-
 use std::any::Any;
 use std::sync::{Arc, LazyLock, Weak};
 
@@ -79,11 +62,10 @@ use crate::types::{
 
 const SCAN_PAGE_SIZE: usize = 256;
 
-/// Key of the Harness's internal index-size getter, for tests (upstream `Symbol.for` of this name).
+/// Key of the Harness's internal index-size getter, for tests.
 pub const SCHEDULER_INDEX_SIZES: &str = "pi-durable.schedulerIndexSizes";
 
-/// Key of the Harness's internal idle-state getter (kept contexts against a full recompute), for tests (upstream
-/// `Symbol.for` of this name).
+/// Key of the Harness's internal idle-state getter (kept contexts against a full recompute), for tests.
 pub const SCHEDULER_IDLE_STATE: &str = "pi-durable.schedulerIdleState";
 
 /// Request identity of a Harness's model requests: pi-ai's defaults with provider attribution to pi.
@@ -443,8 +425,8 @@ impl HarnessImpl {
                 storage: storage.clone(),
                 registry: options.registry.clone(),
                 models: current_models(options.models.clone(), options.identity.as_ref()),
-                // Resolved at the call, as upstream's `resolveAgent()` takes the registry snapshot and starts the
-                // `pi.agent` read before it returns.
+                // Resolved at the call: `resolveAgent()` takes the registry snapshot and starts the `pi.agent` read
+                // before it returns.
                 agent: Arc::new(
                     move |id, snapshot, call_context| match agent_harness.upgrade() {
                         Some(harness) => harness.resolve_agent(id, Some(snapshot), &call_context),
@@ -695,8 +677,7 @@ impl HarnessImpl {
         self.tasks.walked_entries()
     }
 
-    /// Internal, for tests: how often the Harness resolved the host settings so far, at the two places upstream calls
-    /// `resolveSettings(hostSettings())` (`src/harness/harness.ts:240`, `src/harness/harness.ts:291`). The Session's
+    /// Internal, for tests: how often the Harness resolved the host settings so far. The Session's
     /// reads of `documentRetentionMs` and `progress` call the host settings source without resolving and do not count.
     #[cfg(feature = "test-hooks")]
     pub fn settings_resolutions(&self) -> usize {
@@ -988,7 +969,7 @@ impl Harness for HarnessImpl {
         let context = context.clone();
         self.session.read_on_line(move |storage| {
             async move {
-                // The registry as it is when the job runs, as upstream reads it inside the job.
+                // The registry as it is when the job runs.
                 let inspection = tasks.inspect(registry.snapshot()).await?;
                 let mut submissions: Vec<SubmissionRecord> = Vec::new();
                 for status in [SubmissionStatus::Queued, SubmissionStatus::Placed] {
@@ -1466,9 +1447,9 @@ pub fn harness_impl(harness: &dyn Harness) -> Option<&HarnessImpl> {
 }
 
 impl dyn Harness {
-    /// Rust only: run host code on the Harness's core ([`SessionImpl::run_on_core`]). Its calls into the Harness, its
+    /// Run host code on the Harness's core ([`SessionImpl::run_on_core`]). Its calls into the Harness, its
     /// conversations, submissions and tasks run at once on the core and its continuations are tasks of the core, so
-    /// it gets upstream's full order (PORTING.md, "Ordering guarantees") whatever runtime the caller uses: a commit's,
+    /// it gets the full ordering guarantees whatever runtime the caller uses: a commit's,
     /// `waitForTask()`'s or `Submission.wait()`'s continuation starts before the next commit is published, and a
     /// `close()` after `await abortTask(id)` seals before the core's next step. A caller off the core is only resumed
     /// before the core's next step, so a host on any runtime drives the Harness through it wherever such an order
@@ -1866,8 +1847,7 @@ pub(crate) mod tests {
     }
 
     /// A clock that counts its reads: 1, 2, 3, and so on. With `PI_CLOCK_TRACE` set, each read prints its number and
-    /// a backtrace to stderr, to compare which code reads the clock with an upstream run that records a stack per
-    /// read.
+    /// a backtrace to stderr, to find which code reads the clock.
     pub(crate) fn counter_clock() -> Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync> {
         let now = Arc::new(parking_lot::Mutex::new(0.0));
         let trace = std::env::var_os("PI_CLOCK_TRACE").is_some();
@@ -2074,7 +2054,7 @@ pub(crate) mod tests {
         assert_eq!(task_state(harness.as_ref(), id).await["status"], "sleeping");
         let weak = Arc::downgrade(&harness);
         drop((harness, root));
-        // Upstream's wake timer closes over the Harness, so it is still there to run the task when it wakes.
+        // The wake timer holds the Harness, so it is still there to run the task when it wakes.
         assert!(weak.upgrade().is_some());
         tokio::time::sleep(Duration::from_millis(NAP_MS as u64 * 2)).await;
         // The wake timer fired on the test's runtime; the task runs on the core.
@@ -2117,7 +2097,7 @@ pub(crate) mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         // The hold timer fired on the test's runtime; its store runs on the core.
         eventually(|| !reports.lock().is_empty()).await;
-        // Upstream's hold timer closes over the Session, which is the Harness: its failed store reaches `onReport`.
+        // The hold timer holds the Session, which is the Harness: its failed store reaches `onReport`.
         let kinds: Vec<&str> = reports
             .lock()
             .iter()
@@ -2199,7 +2179,7 @@ pub(crate) mod tests {
             pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
             r#"{"status":"terminal","outcome":{"status":"faulted","error":{"message":"Task app.steps phase stuck returned without durable progress"}}}"#
         );
-        // Reported once the fault is durable, after the wait resumed, as in TypeScript.
+        // Reported once the fault is durable, after the wait resumed.
         eventually(|| !reports.lock().is_empty()).await;
         let kinds: Vec<&str> = reports
             .lock()
@@ -2439,7 +2419,7 @@ pub(crate) mod tests {
             pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
             r#"{"status":"terminal","outcome":{"status":"completed","result":"answered"}}"#
         );
-        // Reported after the wait resumed, as in TypeScript.
+        // Reported after the wait resumed.
         eventually(|| !reports.lock().is_empty()).await;
         let reports = reports.lock().clone();
         assert_eq!(reports.len(), 1);
@@ -2522,7 +2502,7 @@ pub(crate) mod tests {
         faux.set_responses(vec![
             faux_assistant_message("the summary", Default::default()).into(),
         ]);
-        // Run on the Harness's core, as code on upstream's event loop: the clock reads, and so the timestamps, do not
+        // Run on the Harness's core: the clock reads, and so the timestamps, do not
         // depend on how the test's calls interleave with the core's work.
         let on_core = harness.clone();
         let session_id = harness
@@ -2631,8 +2611,7 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let runtime = KEPT.lock().remove("ended").unwrap();
-        // The invocation ends after the wait resumed, as in TypeScript, where it is still live until a macrotask
-        // later.
+        // The invocation ends after the wait resumed.
         eventually(|| runtime.now().is_err()).await;
         let ended = format!("Task {id} invocation has ended");
         assert_eq!(runtime.now().unwrap_err().to_string(), ended);
@@ -2702,7 +2681,7 @@ pub(crate) mod tests {
         writer.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
     }
 
-    /// Each operation does what upstream does before its first `await` at the call: a call made before a commit and
+    /// Each operation does its first part at the call: a call made before a commit and
     /// awaited after it sees the state before the commit, or takes its place on the line before it.
     mod call_time {
         use pi_schema::builders::obj;
@@ -2858,7 +2837,7 @@ pub(crate) mod tests {
         }
 
         /// A table write takes effect at its call, and `admit()` checks for one at its call: an admission after an
-        /// append the callback has not awaited yet fails with `ReadAfterWrite`, as upstream's does.
+        /// append the callback has not awaited yet fails with `ReadAfterWrite`.
         #[tokio::test]
         async fn conversation_admit_checks_for_a_table_write_at_the_call() {
             let (harness, root) = opened().await;
@@ -2885,8 +2864,6 @@ pub(crate) mod tests {
             })
             .await
             .unwrap();
-            // Upstream (TypeScript run at the pin): "ReadAfterWrite: submit(tx, draft) cannot read tables after the
-            // first table write".
             let read_after_write = failure
                 .downcast_ref::<crate::errors::ReadAfterWrite>()
                 .unwrap_or_else(|| panic!("{failure:?}"));
@@ -2897,9 +2874,9 @@ pub(crate) mod tests {
             harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }
 
-        /// Upstream's `admit()` asks for progress first: the scheduler's `wakeDue()` reads the clock once per sleeping
-        /// task, and only then does the admission read it, for the input's timestamp. TypeScript run at the pin, this
-        /// setup, for 0, 1 and 2 sleeping tasks: `resume()` reads the clock 0, 1 and 2 times, the call to `admit()`
+        /// `admit()` asks for progress first: the scheduler's `wakeDue()` reads the clock once per sleeping task, and
+        /// only then does the admission read it, for the input's timestamp. With this setup, for 0, 1 and 2 sleeping
+        /// tasks: `resume()` reads the clock 0, 1 and 2 times, the call to `admit()`
         /// reads it 2, 3 and 4 times, and the input's timestamp is the 1st, 2nd and 3rd of those reads, after the
         /// reads of `wakeDue()`.
         #[tokio::test]
@@ -2922,7 +2899,7 @@ pub(crate) mod tests {
                 faux.set_responses(vec![
                     faux_assistant_message("ok", Default::default()).into(),
                 ]);
-                // Run on the Harness's core, as code on upstream's event loop: the core runs nothing between
+                // Run on the Harness's core: the core runs nothing between
                 // `resume()` and the read of the clock after it, so the reads counted are resume's own.
                 let on_core = harness.clone();
                 on_core
@@ -2995,7 +2972,7 @@ pub(crate) mod tests {
                             (sleepers, sleepers + 1.0),
                             "{sleepers} sleeping"
                         );
-                        // Two reads during the call, as upstream's: the admission's own, and its `InboxDoc` load touching
+                        // Two reads during the call: the admission's own, and its `InboxDoc` load touching
                         // the cache before the load's first `await`. What comes after that `await` runs after the call.
                         assert_eq!(admitted - start, sleepers + 2.0, "{sleepers} sleeping");
                         harness.close(&BACKGROUND_CONTEXT).await.unwrap();
@@ -3004,9 +2981,8 @@ pub(crate) mod tests {
             }
         }
 
-        /// Upstream's `runtime.abortOwned()` is an async function that runs to its end unawaited: after its read of the
-        /// child it aborts it, so a phase that drops the call and waits for the child sees it aborted (TypeScript run
-        /// at the pin: `{"status":"terminal","outcome":{"status":"aborted"}}`).
+        /// `runtime.abortOwned()` runs to its end unawaited: after its read of the child it aborts it, so a phase that
+        /// drops the call and waits for the child sees it aborted.
         #[tokio::test]
         async fn an_unawaited_abort_owned_runs_on_after_its_read() {
             let mut phases: IndexMap<
@@ -3141,9 +3117,9 @@ pub(crate) mod tests {
             harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }
 
-        /// Upstream's `runtime.agent()` resolves at the call: the registry snapshot and the `pi.agent` read are taken
+        /// `runtime.agent()` resolves at the call: the registry snapshot and the `pi.agent` read are taken
         /// before it returns, so a phase that calls it and then commits a change to the agent gets the agent from
-        /// before the change, and keeps it for the phase (TypeScript run at the pin: `[null, null]`).
+        /// before the change, and keeps it for the phase.
         #[tokio::test]
         async fn a_phase_agent_resolves_at_the_call() {
             let mut phases: IndexMap<

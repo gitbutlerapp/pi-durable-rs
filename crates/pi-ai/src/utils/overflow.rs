@@ -1,6 +1,4 @@
-//! Port of packages/ai/src/utils/overflow.ts at upstream 0b251093e.
-//!
-//! Deviations: the patterns are `regex` crate patterns that match what upstream's JavaScript patterns match. JavaScript
+//! The patterns are `regex` crate patterns that match what the TypeScript pi-ai's JavaScript patterns match. JavaScript
 //! `\d`, `\w`, `\s` and `.` are written as explicit classes, because the `regex` crate's are Unicode-aware and its `.`
 //! matches `\r`, U+2028 and U+2029. The `regex` crate has no lookaround, so the request_too_large pattern takes the
 //! neighbouring character or the string's edge instead of a lookbehind and a lookahead; for `test()` that is the same.

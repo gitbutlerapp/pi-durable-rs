@@ -1,9 +1,5 @@
-//! Port of packages/ai/src/utils/json-parse.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Parsed values are `serde_json::Value`s; upstream's type parameter is an unchecked cast.
-//! - `JSON.parse` is [`pi_js::json_parse`], which gives V8's `SyntaxError` message that `argumentsError` stores.
-//! - The `partial-json` package (0.1.7, `parse` with `Allow.ALL`) is ported below as `partial_parse`. `Infinity`,
+//! - Parsing uses [`pi_js::json_parse`], which gives V8's `SyntaxError` message that `arguments_error` stores.
+//! - `partial_parse` below parses as the `partial-json` package (0.1.7, `parse` with `Allow.ALL`) does. `Infinity`,
 //!   `-Infinity` and `NaN`, which it accepts and JSON can't hold, become `null`, as `JSON.stringify` writes them.
 
 use serde_json::{Map, Value};
@@ -427,7 +423,7 @@ mod tests {
 
     #[test]
     fn arguments_errors_carry_v8s_message_for_the_text_parsed_last() {
-        // `parseToolCallArguments` at the pin in Node 24.
+        // Expected values from the TypeScript `parseToolCallArguments` in Node 24.
         let cases = [
             (
                 r#"{"kind":"seek","clipId":"clip-fl"#,
@@ -462,7 +458,7 @@ mod tests {
 
     #[test]
     fn blank_and_trimmed_text_follows_javascript_trim() {
-        // `parseToolCallArguments` and `parseStreamingJson` at the pin in Node 24. `String.prototype.trim` strips
+        // Expected values from the TypeScript `parseToolCallArguments` and `parseStreamingJson` in Node 24. `String.prototype.trim` strips
         // U+FEFF and keeps U+0085, unlike `str::trim`.
         for blank in ["\u{feff}", " \u{feff} "] {
             assert_eq!(

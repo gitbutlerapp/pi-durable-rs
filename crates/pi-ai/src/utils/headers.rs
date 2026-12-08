@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/headers.ts at upstream 0b251093e.
-
 use indexmap::IndexMap;
 
 use crate::types::ProviderHeaders;

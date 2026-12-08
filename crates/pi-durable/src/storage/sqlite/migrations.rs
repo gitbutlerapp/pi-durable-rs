@@ -1,11 +1,5 @@
-//! Port of packages/durable/src/storage/sqlite/migrations.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The SQL text is upstream's template literals byte for byte, tabs included, with each `${...}` a `format!`
-//!   argument named after the identifier in snake case.
-//! - `SQLITE_MIGRATIONS` is a `LazyLock`, and `CURRENT_SQLITE_SCHEMA_VERSION` a constant that a unit test checks
-//!   against its last migration.
-//! - `migrations` arguments with a default are `Option`s.
+//! The SQL text matches the TypeScript pi-durable's migrations byte for byte, tabs included, so databases written by
+//! either have the same schema.
 
 use std::sync::LazyLock;
 

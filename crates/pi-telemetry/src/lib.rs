@@ -1,20 +1,15 @@
-//! Port of packages/telemetry/src/index.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `TelemetryContext.startSpan<T>` is generic and an interface method in TypeScript. Rust traits with generic methods
-//!   cannot be trait objects, so an adapter implements [`TelemetryContext::start_span_dyn`], which takes a boxed
-//!   callback, and callers use [`TelemetryContextExt::start_span`], which carries the callback's value and error
-//!   through it. The callback returns `Result<T, E>`: an `Err` is what TypeScript throws, and `E:` [`AsSpanError`]
-//!   says what an adapter records of it (`error instanceof Error ? { name, message } : undefined`).
-//! - Adapters find their own contexts (TypeScript's `WeakMap` from context objects to identities) by downcasting:
-//!   every context is `Any`, so `&dyn TelemetryContext` upcasts to `&dyn Any`.
-//! - TypeScript checks span names, attribute names and attribute values against a schema at compile time
-//!   (`InferStartAttributes`, `SchemaTelemetrySpan`, `TypedSpanStarter`'s overloads, `UniqueTelemetrySchemas`). These
-//!   are types only, with no runtime behaviour; Rust takes names and attributes as values and checks nothing, as
-//!   upstream does at runtime. [`SchemaTelemetrySpan`] is [`TelemetrySpan`].
+//! - Rust traits with generic methods cannot be trait objects, so an adapter implements
+//!   [`TelemetryContext::start_span_dyn`], which takes a boxed callback, and callers use
+//!   [`TelemetryContextExt::start_span`], which carries the callback's value and error through it. The callback
+//!   returns `Result<T, E>`, and `E:` [`AsSpanError`] says what an adapter records of an `Err`
+//!   (`error instanceof Error ? { name, message } : undefined`).
+//! - Adapters find their own contexts by downcasting: every context is `Any`, so `&dyn TelemetryContext` upcasts to
+//!   `&dyn Any`.
+//! - Span names and attributes are values, and nothing checks them against a schema. [`SchemaTelemetrySpan`] is
+//!   [`TelemetrySpan`].
 //! - Spans and contexts are `Send + Sync` and callback futures `Send`, so spans can cross tokio tasks and threads.
-//! - `TelemetrySpan::add_event` returns the adapter's throw as `Err`, so callers that catch it upstream (Durable's
-//!   reports and commit events) handle it as their `catch` does.
+//! - `TelemetrySpan::add_event` returns the adapter's throw as `Err`, so callers (Durable's reports and commit events)
+//!   can handle it.
 //! - [`TelemetryStore`]'s queries return `Result<_, AbortReason>`: `Err` is the value a store's promise rejects with,
 //!   such as the `SyntaxError` of a cursor that is not JSON.
 
@@ -107,8 +102,7 @@ impl From<Vec<bool>> for AttributeValue {
     }
 }
 
-/// Attributes by name, in insertion order as a JavaScript object keeps them. TypeScript allows `undefined` values,
-/// which every adapter drops; Rust leaves the key out instead.
+/// Attributes by name, in insertion order. An attribute without a value is left out.
 pub type SpanAttributes = IndexMap<String, AttributeValue>;
 
 /// Opaque, JSON-serializable adapter-owned propagation data.
@@ -220,7 +214,7 @@ pub struct TraceQuery {
     /// All equalities must match one span; that span may be anywhere in the trace. Values are strings, numbers or
     /// booleans.
     pub attributes: Option<IndexMap<String, AttributeValue>>,
-    /// Only traces with an error span when true; upstream's type allows only `true`.
+    /// Only traces with an error span when true.
     pub errors: bool,
     /// Inclusive bounds on the earliest stored span's start time.
     pub start_min: Option<f64>,
@@ -256,7 +250,7 @@ pub struct StoredMetric {
     pub max: f64,
 }
 
-/// One page of `find_traces`: upstream's `{ traces, cursor? }`.
+/// One page of `find_traces`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FoundTraces {
     pub traces: Vec<StoredTrace>,
@@ -265,7 +259,6 @@ pub struct FoundTraces {
 
 /// Read settled traces without depending on a storage backend.
 pub trait TelemetryStore: Send + Sync {
-    /// Upstream's query defaults to `{}`: pass `&TraceQuery::default()`.
     fn find_traces<'a>(
         &'a self,
         query: &'a TraceQuery,
@@ -287,7 +280,7 @@ pub struct Thrown {
     pub error: Option<SpanError>,
 }
 
-/// What an adapter records of a span callback's error: upstream's
+/// What an adapter records of a span callback's error:
 /// `error instanceof Error ? { name: error.name, message: error.message } : undefined`.
 pub trait AsSpanError {
     fn as_span_error(&self) -> Option<SpanError>;
@@ -345,7 +338,7 @@ pub trait TelemetryContext: Any + Send + Sync {
     ) -> BoxFuture<'a, ()>;
 }
 
-/// Upstream's generic `startSpan<T>`, for every context.
+/// The generic `start_span`, for every context.
 pub trait TelemetryContextExt: TelemetryContext {
     /// Runs `callback` in a new span and returns what it returns. An `Err` settles the span as an error (unless the
     /// callback set a status) and comes back unchanged.
@@ -496,7 +489,6 @@ impl TelemetryAttributeKind {
     }
 }
 
-/// Upstream's `TelemetryAttributeMetadata & (one variant per attribute type)`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TelemetryAttributeDefinition {
     #[serde(flatten)]
@@ -570,7 +562,7 @@ pub fn define_telemetry_schema(schema: TelemetrySchemaDefinition) -> TelemetrySc
     schema
 }
 
-/// A span typed by a schema. The schema's checks of event and end attributes are TypeScript types only.
+/// A span typed by a schema. Nothing checks its event and end attributes against the schema.
 pub type SchemaTelemetrySpan = dyn TelemetrySpan;
 
 /// A span starter bound to one explicit parent context and one or more schemas.

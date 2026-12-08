@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/idn_email.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: NFC normalization is `icu_normalizer`.
+//! NFC normalization is `icu_normalizer`.
 
 use std::sync::LazyLock;
 

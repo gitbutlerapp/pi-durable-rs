@@ -1,9 +1,9 @@
 //! A string that grows by appends and that clones share, for streamed text.
 //!
-//! No upstream counterpart (PORTING.md, "Streaming partials"). JavaScript strings are immutable values that V8 builds
-//! by concatenation without copying the left side; Rust strings are owned buffers, so a value that keeps every earlier
-//! version of a streamed string (pi-ai's partial messages, chord's document revisions) would copy the whole string on
-//! every append. pi-ai and chord share this one implementation.
+//! JavaScript strings are immutable values that V8 builds by concatenation without copying the left side; Rust strings
+//! are owned buffers, so a value that keeps every earlier version of a streamed string (pi-ai's partial messages,
+//! chord's document revisions) would copy the whole string on every append. pi-ai and chord share this one
+//! implementation.
 
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError};

@@ -1,10 +1,9 @@
-//! Rust-only: no upstream test. Children the port starts get no descriptor another thread is making at that moment.
+//! Children the crates start get no descriptor another thread is making at that moment.
 //!
-//! On macOS a socket or pipe gets close-on-exec only after it is made, so a child that std or tokio starts on
-//! another thread in that window inherits it (PORTING.md, "Deviations from upstream", the pi-spawn row). Upstream
-//! never hits this: Node runs JavaScript on one thread. Here threads make sockets and pipes in a loop while children
-//! start through the port's real spawn paths, and each child lists the descriptors it holds. With std's and tokio's
-//! spawn a child held a stray one within the first few dozen starts; with pi-spawn none does.
+//! On macOS a socket or pipe gets close-on-exec only after it is made, so a child that std or tokio starts on another
+//! thread in that window inherits it. Here threads make sockets and pipes in a loop while children start through the
+//! real spawn paths, and each child lists the descriptors it holds. With std's and tokio's spawn a child held a stray
+//! one within the first few dozen starts; with pi-spawn none does.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

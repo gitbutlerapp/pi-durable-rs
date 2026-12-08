@@ -1,10 +1,3 @@
-//! Port of packages/ai/src/env-api-keys.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - Upstream loads `node:fs`, `node:os` and `node:path` lazily so browser builds work, and treats them as missing
-//!   until the import resolves. Rust always has the file system, so `hasVertexAdcCredentials` checks files at once.
-//! - The `KnownProvider` and `string` overloads are one function taking `&str`.
-
 use std::path::Path;
 use std::sync::Mutex;
 

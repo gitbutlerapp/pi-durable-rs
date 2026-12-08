@@ -1,32 +1,5 @@
-//! Port of packages/durable/src/session/writer.ts at upstream 0b251093e.
-//!
 //! The Session's writer: commits the mutation line admitted, stored in batches off the line and published in line
 //! order.
-//!
-//! Deviations from upstream:
-//! - Errors of any kind (`unknown`) are [`AbortReason`]s; `new SessionFailed(error)` is
-//!   `AbortReason::error(SessionFailed::new(error))`, and `new Error(message)` a [`PlainError`].
-//! - Promises are shared futures: a part's `outcome` ([`Outcome`]) and its gate ([`Gate`]). `void this.#flush(parts)`
-//!   is `core_thread::start_now`: the flush runs inside `admit()` up to its first suspension, the storage call, as
-//!   upstream's does, and then goes on as a task of the core (PORTING.md, "Runtime"). After each storage call it takes
-//!   one microtask, as `await this.#send(parts)` resumes one later, before it takes the next batch.
-//! - `hop()` (a macrotask) is `core_thread::hop`, a macrotask of the core: it never waits on a host's runtime.
-//! - Every host callback the writer reaches returns its throw as `Err`: Storage's `commit`, and its publication scope
-//!   through `WriterHost.publishing`. What upstream's two `catch`es still take is a throw the writer did not expect,
-//!   which in Rust is a panic, a bug in Durable's own code. They stay `catch_unwind`, as each guards shared state:
-//!   `#flush`'s abandons the parts, so no outcome or gate is stranded and the line goes on; the publication's makes a
-//!   panic in the read caches or a part's `publish` an adoption failure, which fails the Session, as memory may be
-//!   behind what is stored.
-//! - `PartSpec.publish` and `discard` are `FnOnce`: the writer calls each at most once. A part's writes move into the
-//!   storage call, so `Part` keeps `index`, `keys` and `context` but not `writes`.
-//! - `WriterHost.publishing` takes the publication as a boxed closure, as `Storage::publishing` does, and returns a
-//!   future when the publication did not run at once.
-//! - A part whose own observer threw resolves after `WriterHost.fail()`, where upstream resolves it before the
-//!   microtask that fails the Session. Upstream's caller sees the resolution several promise links later, after the
-//!   failure; a tokio task woken by the resolution may run before the writer's yield returns, so the writer resolves
-//!   it once the Session has failed, and the caller finds it failed, as upstream's does.
-//! - `WriterHost.fail(error, at, own)`: upstream passes `own[0]` as `at` for a rejected call, which is `undefined`
-//!   when no part kept the storage error (one failed externally first); Rust passes the first part's index then.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -305,8 +278,8 @@ impl Inner {
             state.flight = true;
             std::mem::take(&mut state.queue)
         };
-        // Upstream's `void this.#flush(parts)` runs the flush at once, up to its first wait (the storage call, or the
-        // hop between two publications), as here; the rest goes on as a task of the core.
+        // The flush runs at once, up to its first wait (the storage call, or the hop between two publications); the
+        // rest goes on as a task of the core.
         let rest = crate::session::core_thread::start_now(self.clone().flush(parts));
         drop(spawn_on_core(rest));
     }
@@ -314,18 +287,16 @@ impl Inner {
     /// Send and publish `parts`, then what was admitted meanwhile. Never fails: a panic the writer did not expect
     /// fails the Session and settles the parts (`abandon()`), so no outcome or gate is stranded.
     async fn flush(self: Arc<Self>, parts: Vec<Arc<Admitted>>) {
-        // Upstream catches any throw of `#send` here. Host failures reach it as `Err` and settle the parts inside
-        // `send`; what is left is a panic, which would otherwise leave `flight` set and every part's outcome and gate
-        // pending, so the writer would never send again.
+        // Host failures reach `send` as `Err` and settle the parts inside it; what is left is a panic, which would
+        // otherwise leave `flight` set and every part's outcome and gate pending, so the writer would never send again.
         let mut parts = parts;
         loop {
             let sent = AssertUnwindSafe(self.send(&parts)).catch_unwind().await;
             if let Err(panic) = sent {
                 self.abandon(&parts, panic_reason(panic));
             }
-            // Upstream's `#pump()` at the end starts the next flush at once, here in this task, after `await
-            // this.#send(parts)` resumed: a microtask, so what the publications queued (the delivery of the outcomes
-            // they released) comes first.
+            // The next flush starts at once, in this task, a microtask after `send` resumed, so what the publications
+            // queued (the delivery of the outcomes they released) comes first.
             crate::session::core_thread::microtask().await;
             let mut state = self.state.lock();
             if state.queue.is_empty() {
@@ -365,7 +336,7 @@ impl Inner {
                 }
                 seqs[index] = Some(seq);
             };
-            // `await this.#host.commit(...)`, an async function.
+            // The commit resumes its caller a microtask after it settles.
             match returned(self.host.commit(&batches, &mut receive, &context)).await {
                 Ok(committed) => result = Some(committed),
                 Err(error) => rejected = Some(error),
@@ -373,7 +344,7 @@ impl Inner {
             crate::core_trace!("writer stored {seqs:?}");
         }
         // A call that settles once another failure failed the Session reports `SessionFailed` with that first error,
-        // whatever it returned (spec §10.1), and publishes nothing.
+        // whatever it returned, and publishes nothing.
         if let Some(failed) = self.host.failure() {
             for part in parts {
                 self.unpublish(part, session_failed(failed.clone()));
@@ -384,7 +355,7 @@ impl Inner {
             .await;
     }
 
-    /// Publish the received parts and held ones in order, a yield apart, and settle every part (group commit §3.4). A
+    /// Publish the received parts and held ones in order, a yield apart, and settle every part. A
     /// refusal, a rejection, or a part whose adoption or own observer throws fails the Session once the parts before
     /// it are published and the host observers got the last one; the parts after it are not published, and reject
     /// with `SessionFailed`. What the failure decides (the outcomes, and the gates of the parts it concerns) is
@@ -466,7 +437,7 @@ impl Inner {
                     // after it.
                     inner.unregister(&part);
                     // A throw anywhere in it, the read caches included, leaves memory behind what is stored: like an
-                    // adoption's. No host code runs here (`publish` returns an adoption's failure), so what upstream's
+                    // adoption's. No host code runs here (`publish` returns an adoption's failure), so what the
                     // catch takes is a panic. It must fail the Session: a storage scope may run this outside `send`,
                     // where nothing else would see it.
                     let ran = catch_unwind(AssertUnwindSafe(|| {
@@ -512,7 +483,7 @@ impl Inner {
                 });
                 continue;
             }
-            // A part published while its call rejected is durable but rejects (spec §10.1); an own observer's throw
+            // A part published while its call rejected is durable but rejects; an own observer's throw
             // is then reported, as the Session fails with the storage error.
             if let Some(error) = &rejected {
                 if let Some(failure) = failure {

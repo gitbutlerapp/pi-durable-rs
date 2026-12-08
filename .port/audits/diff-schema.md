@@ -1,6 +1,0 @@
-# Audit of diff-schema at 3262af2b3
-
-AUDIT: findings
-FINDINGS:
-- [bug] crates/pi-schema/src/coerce.rs:558: upstream coerce.ts (lines 126, 289, 356) builds the pattern list with `Object.entries(patternProperties)`, so an array-index pattern key such as "1" comes first. Each key is then converted by every matching pattern in that order. Rust's `patterns_of` uses the map's insertion order. With `{"patternProperties":{"x":{"type":"array"},"1":{"type":"string"}}}`, the member `{"x1":5}` coerces differently on the two sides. `js_entries` should be used here, and `main.rs` should generate several patterns per object, with an index-like key among them. Today it generates one pattern per object (main.rs:820), and none of the patterns in `PATTERNS` (main.rs:639) is an index-like key.
-- [bug] crates/pi-schema/src/compiler.rs:717: upstream `objectCore` builds the pattern checks over `Object.keys(patterns)`, index keys first. The Rust object check iterates `patterns` in insertion order. So for `{"patternProperties":{"(":{},"0":{"type":"strin"}}}` the first compile error differs: upstream reports the Error for `"0"`'s subschema, Rust the SyntaxError for "(". The commit switched `properties` two lines above to `js_entries` but left `patternProperties` as it was.

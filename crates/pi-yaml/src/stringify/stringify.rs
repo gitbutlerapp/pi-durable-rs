@@ -1,10 +1,10 @@
-//! Port of the parts of yaml 2.9.0's stringifier that `toJS` uses to turn a collection key into an object key
-//! (`stringifyKey` in dist/nodes/addPairToJSMap.js): dist/stringify/{stringify,stringifyCollection,stringifyPair,
-//! stringifyString,stringifyNumber,stringifyComment,foldFlowLines}.js, `Alias.toString`, `YAMLMap.toString`,
-//! `YAMLSeq.toString`, the tags' `stringify` and `Directives.tagString`. A key is always written in flow style, as
+//! The parts of the stringifier that `toJS` uses to turn a collection key into an object key (`stringifyKey`):
+//! `stringify`, `stringifyCollection`, `stringifyPair`, `stringifyString`, `stringifyNumber`, `stringifyComment`,
+//! `foldFlowLines`, `Alias.toString`, `YAMLMap.toString`, `YAMLSeq.toString`, the tags' `stringify` and
+//! `Directives.tagString`. A key is always written in flow style, as
 //! `stringifyKey` sets `inFlow`.
 //!
-//! Not ported: block style and block scalars (never used in flow style) and the options `YAML.parse` leaves at their
+//! Left out: block style and block scalars (never used in flow style) and the options `YAML.parse` leaves at their
 //! defaults.
 
 use std::collections::HashSet;
@@ -128,7 +128,7 @@ enum Item {
     Pair(Pair),
 }
 
-/// `anchorIsValid` of dist/doc/anchors.js.
+/// `anchorIsValid`.
 fn anchor_is_valid(anchor: &str) -> Result<(), YamlError> {
     if anchor
         .chars()
@@ -773,7 +773,6 @@ fn stringify_number(scalar: &Scalar, tag: Option<&str>) -> String {
 }
 
 // ------------------------------------------------------------------------------------------------------------
-// stringifyString.js
 // ------------------------------------------------------------------------------------------------------------
 
 fn contains_document_marker(s: &str) -> bool {
@@ -1022,7 +1021,7 @@ fn needs_quotes(value: &str) -> bool {
 }
 
 // ------------------------------------------------------------------------------------------------------------
-// foldFlowLines.js, without FOLD_BLOCK (block scalars are never written in flow style)
+// foldFlowLines, without FOLD_BLOCK (block scalars are never written in flow style)
 // ------------------------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq)]

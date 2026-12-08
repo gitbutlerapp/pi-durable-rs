@@ -1,8 +1,3 @@
-//! Port of packages/durable/src/tasks.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `defineTask` returns the `TypeError` instead of throwing it.
-
 use std::sync::Arc;
 
 use chord::json::TypeError;

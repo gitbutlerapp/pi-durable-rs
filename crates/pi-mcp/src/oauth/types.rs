@@ -1,17 +1,14 @@
-//! Port of packages/mcp/src/oauth/types.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The interfaces are serde structs with upstream's field names. An index signature
-//!   (`[key: string]: unknown`) is an `extra` map of the other keys. JavaScript objects keep the order their
-//!   keys were added in, which the spreads that built them decide, and that order is stored. A struct has one
-//!   field order, so the stored ones carry a `KeyOrder`: a value read from JSON writes its keys in the order it
-//!   read them, and code that builds one sets the order upstream's spreads give. Without one, known keys
-//!   serialize in declaration order and the other keys after them.
-//! - `OAuthClientInformationMixed` is an untagged enum (the full information boxed): a value with `redirect_uris` is the full information,
-//!   as upstream tells them apart with `"redirect_uris" in client`.
-//! - `parseClientInformation` copies the client metadata fields of the response without checking them, as
-//!   upstream spreads them. A field that is `null` or of another type than `OAuthClientMetadata` declares is
-//!   kept in `extra`, so it is written back as read, and the typed field is `None`.
+//! - The types are serde structs with the TypeScript pi's field names. An index signature (`[key: string]: unknown`) is
+//!   an `extra` map of the other keys. JavaScript objects keep the order their keys were added in, which the spreads
+//!   that built them decide, and that order is stored. A struct has one field order, so the stored ones carry a
+//!   `KeyOrder`: a value read from JSON writes its keys in the order it read them, and code that builds one sets the
+//!   order the TypeScript pi's spreads give. Without one, known keys serialize in declaration order and the other keys
+//!   after them.
+//! - `OAuthClientInformationMixed` is an untagged enum (the full information boxed): a value with `redirect_uris` is
+//!   the full information.
+//! - `parseClientInformation` copies the client metadata fields of the response without checking them. A field that is
+//!   `null` or of another type than `OAuthClientMetadata` declares is kept in `extra`, so it is written back as read,
+//!   and the typed field is `None`.
 
 use std::sync::Arc;
 
@@ -171,8 +168,8 @@ keyed_serde!(OAuthTokens);
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub struct OAuthClientMetadata {
-    /// Always present in upstream's type except in `McpOAuthProviderOptions::client_metadata`, where `None`
-    /// is the omitted field and `Some(vec![])` an empty list.
+    /// Always present except in `McpOAuthProviderOptions::client_metadata`, where `None` is the omitted field and
+    /// `Some(vec![])` an empty list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redirect_uris: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -281,7 +278,7 @@ const CLIENT_INFORMATION_KEYS: [&str; 4] = [
 
 /// The client metadata of a client information object, and its keys other than the client information's. A
 /// metadata key whose value is `null` or of another type than `OAuthClientMetadata` declares stays in the other
-/// keys, as upstream copies such values unchecked.
+/// keys.
 fn client_metadata_of(object: &Map<String, Value>) -> (OAuthClientMetadata, Map<String, Value>) {
     let mut metadata = Map::new();
     let mut extra = Map::new();
@@ -696,7 +693,7 @@ mod tests {
     }
 
     #[test]
-    fn client_information_reads_and_writes_back_as_upstream_stores_it() {
+    fn client_information_reads_and_writes_back_as_typescript_stores_it() {
         let registered = json!({
             "redirect_uris": ["http://127.0.0.1/callback"],
             "client_name": "app",

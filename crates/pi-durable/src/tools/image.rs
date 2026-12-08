@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/tools/image.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `ByteSource` is an `async_trait` trait; its reads fail with an [`AbortReason`], what upstream's `read` throws.
-//! - Image sizes are `u32`, the range the headers that declare them can hold.
-
 use async_trait::async_trait;
 use pi_js::AbortReason;
 

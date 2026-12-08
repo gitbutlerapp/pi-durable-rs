@@ -1,5 +1,3 @@
-//! Port of packages/schema/src/formats/typebox/date_time.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 
 use super::date::is_date;

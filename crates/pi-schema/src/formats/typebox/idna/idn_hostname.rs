@@ -1,10 +1,8 @@
-//! Port of packages/schema/src/formats/typebox/idna/idn-hostname.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: NFC normalization is `icu_normalizer`. The three character replacements of `NormalizeHostname` map
+//! NFC normalization is `icu_normalizer`. The three character replacements of `NormalizeHostname` map
 //! characters directly instead of running global regular expressions; they replace the same sets. Lengths are UTF-16
-//! code units, as upstream's `.length`.
+//! code units, as JavaScript's `.length`.
 
 use pi_js::utf16_len;
 

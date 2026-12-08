@@ -1,12 +1,13 @@
-//! Port of packages/chord/src/delta/diff.ts at upstream 0b251093e.
+//! TypeScript chord marks an overflowed batch in a `WeakSet` of op arrays (`overflowedBatches`); here the batch is an
+//! [`Operations`] with an `overflowed` flag.
 //!
-//! Deviation: upstream marks an overflowed batch in a `WeakSet` of op arrays (`overflowedBatches`); here the batch is
-//! an [`Operations`] with an `overflowed` flag.
-//! Deviation: JavaScript's `===` is [`Json::same`] (containers by identity, primitives by value), and a `Map` keyed by
+//! JavaScript's `===` is [`Json::same`] (containers by identity, primitives by value), and a `Map` keyed by
 //! values keys on [`Identity`], which compares the same way.
-//! Deviation: every read of an item of an array the diff walks goes through [`item`] or [`items`], which count it
-//! (see `item_reads`). Upstream's tests count these reads with a Proxy on the arrays; a Rust slice has no read hook.
-//! The count exists only with the `test-hooks` feature, which chord's own tests turn on; without it a read costs nothing.
+//!
+//! Every read of an item of an array the diff walks goes through [`item`] or [`items`], which count it (see
+//! `item_reads`). TypeScript chord's tests count these reads with a Proxy on the arrays; a Rust slice has no read hook.
+//! The count exists only with the `test-hooks` feature, which chord's own tests turn on; without it a read costs
+//! nothing.
 
 #[cfg(feature = "test-hooks")]
 use std::cell::Cell;
@@ -24,7 +25,7 @@ thread_local! {
 }
 
 /// How many items of arrays the diffs on this thread have read so far. A test takes the difference around one diff, as
-/// upstream's tests count `items[index]` reads through a Proxy. Deep comparisons of two items (`equal_json`,
+/// TypeScript chord's tests count `items[index]` reads through a Proxy. Deep comparisons of two items (`equal_json`,
 /// `semantically_aligned`) read no array the diff walks and count nothing.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
@@ -69,7 +70,7 @@ fn slice(values: &[Json], start: usize, end: usize) -> Vec<Json> {
         .collect()
 }
 
-/// The ops of one diff, and whether it overflowed `MAX_DELTA_OPERATIONS` (upstream's `overflowedBatches`).
+/// The ops of one diff, and whether it overflowed `MAX_DELTA_OPERATIONS` (TypeScript chord's `overflowedBatches`).
 #[derive(Default)]
 pub(crate) struct Operations {
     pub(crate) ops: Vec<Op>,
@@ -856,7 +857,7 @@ mod tests {
             Op::Permute(vec![Seg::from("v")], vec![2, 10, 0]),
             Op::Splice(vec![Seg::from("v")], 3, 1, vec![Json::from(true)]),
         ];
-        // Upstream's splice cost counts one character more than the op's JSON text.
+        // TypeScript chord's splice cost counts one character more than the op's JSON text.
         for (operation, extra) in operations.iter().zip([0, 0, 1]) {
             let text = pi_js::stringify(&operation.to_json().to_value());
             assert_eq!(operation_cost(operation), text.len() + extra, "{text}");

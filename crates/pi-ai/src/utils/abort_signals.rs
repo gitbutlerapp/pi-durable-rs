@@ -1,9 +1,6 @@
-//! Port of packages/ai/src/utils/abort-signals.ts at upstream 0b251093e.
-//!
-//! Deviation from upstream: dropping a [`CombinedAbortSignal`] also removes its listeners from the sources, as
-//! `cleanup()` does. Upstream's callers call `cleanup()` in a `finally`; a Rust future that holds the value and is
-//! dropped before it completes (`select!`, a timeout) runs no `finally`, and would leave one listener per drop on a
-//! long-lived source.
+//! Dropping a [`CombinedAbortSignal`] also removes its listeners from the sources, as `cleanup()` does. A future that
+//! holds the value and is dropped before it completes (`select!`, a timeout) would otherwise leave one listener per
+//! drop on a long-lived source.
 
 use std::sync::Mutex;
 

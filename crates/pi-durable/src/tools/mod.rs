@@ -1,7 +1,3 @@
-//! Port of packages/durable/src/tools/index.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: `CodingTools` is the lazily built [`CODING_TOOLS`].
-
 pub mod bash;
 pub mod edit;
 pub mod edit_diff;

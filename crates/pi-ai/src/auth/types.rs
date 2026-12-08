@@ -1,24 +1,19 @@
-//! Port of packages/ai/src/auth/types.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - A rejected promise is an `AuthError`, a boxed error. Callers downcast it, as upstream checks `instanceof`.
+//! - Errors are `AuthError`s, boxed errors. Callers downcast them.
 //! - `OAuthCredential`'s `type: "oauth"` tag lives on `Credential`, the stored shape. A bare `OAuthCredential`
-//!   serializes without it. `[key: string]: unknown` is `extra`, flattened into the same JSON object; an
-//!   `ApiKeyCredential` has an `extra` too, since erased types keep any key a stored entry has.
+//!   serializes without it. Keys a stored entry has besides the modelled ones are in `extra`, flattened into the
+//!   same JSON object; an `ApiKeyCredential` has an `extra` too.
 //! - A credential keeps the order of its keys, `type` among them, in a [`CredentialKeyOrder`]: a struct has one
 //!   field order, and auth.json, shared with the TypeScript app, has the key order of the object the code that
 //!   built a credential wrote (OpenAI Codex writes `access` before `refresh`, Anthropic `refresh` first). A
 //!   credential read from JSON keeps the order it was read in.
 //! - `Credential::Unknown` holds an entry that is no valid credential of the two types (another `type`, a missing or
-//!   mistyped field, no object), which upstream's erased types hand on unchanged. Code that switches on `type` treats
-//!   it as a credential of another type, also one of type `oauth` with a missing field, where upstream goes on with
-//!   `undefined` fields. `CredentialInfo.type` is a [`CredentialType`], which can hold such an entry's `type` or its
-//!   absence.
-//! - `ApiKeyAuth` and `OAuthAuth` are structs of shared closures, like upstream's object literals. Optional methods
-//!   (`login`, `check`) are `Option`s.
+//!   mistyped field, no object) and hands it on unchanged. Code that switches on `type` treats it as a credential
+//!   of another type, also one of type `oauth` with a missing field. `CredentialInfo.type` is a [`CredentialType`],
+//!   which can hold such an entry's `type` or its absence.
+//! - `ApiKeyAuth` and `OAuthAuth` are structs of shared closures. Optional methods (`login`, `check`) are `Option`s.
 //! - `AuthContext` and `CredentialStore` are traits. `CredentialStore::modify` and `delete` return a boxed future
-//!   instead of being `async fn`, so a store can queue the write when it is called, as upstream's synchronous
-//!   `enqueue` does, not when the future is first polled.
+//!   instead of being `async fn`, so a store can queue the write when it is called, not when the future is first
+//!   polled.
 
 use std::error::Error;
 use std::fmt;
@@ -121,10 +116,10 @@ pub struct ApiKeyCredential {
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub env: Option<ProviderEnv>,
-    /// Keys a stored api-key credential has besides these, which erased TypeScript types keep.
+    /// Keys a stored api-key credential has besides these.
     #[serde(flatten)]
     pub extra: CredentialExtra,
-    /// The order of the stored object's keys (crate docs, deviations).
+    /// The order of the stored object's keys (module docs).
     #[serde(skip)]
     pub key_order: CredentialKeyOrder,
 }
@@ -184,7 +179,7 @@ pub struct OAuthCredentials {
     /// `[key: string]: unknown`: provider-specific fields such as GitHub Copilot's `enterpriseUrl`.
     #[serde(flatten)]
     pub extra: CredentialExtra,
-    /// The order of the stored object's keys (crate docs, deviations).
+    /// The order of the stored object's keys (module docs).
     #[serde(skip)]
     pub key_order: CredentialKeyOrder,
 }
@@ -196,7 +191,7 @@ pub type OAuthCredential = OAuthCredentials;
 ///
 /// A credential writes the keys its order lists first, in that order, then the others: `type`, its fields in
 /// declaration order, then `extra`. Absent optional fields are left out wherever they are listed. Equality ignores
-/// the order, as `toEqual` does.
+/// the order.
 #[derive(Clone, Debug, Default)]
 pub struct CredentialKeyOrder(Option<Arc<[String]>>);
 
@@ -234,10 +229,9 @@ pub enum Credential {
     ApiKey(ApiKeyCredential),
     OAuth(OAuthCredential),
     /// A stored entry that is neither: another `type`, a missing field or one of another JSON type than these
-    /// model, or no object at all. TypeScript's erased types hand such an entry on unchanged. Code that switches on
-    /// `type` sends it down the branch upstream gives a credential of another type, also when its `type` is
-    /// `oauth` or `api_key`: upstream would go on with `undefined` or mistyped fields, which the typed credentials
-    /// cannot hold. The entry nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
+    /// model, or no object at all, handed on unchanged. Code that switches on `type` sends it down the branch of a
+    /// credential of another type, also when its `type` is `oauth` or `api_key`, since the typed credentials cannot
+    /// hold its fields. The entry nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
     Unknown(pi_js::DropDeep),
 }
 
@@ -256,7 +250,7 @@ impl Credential {
     /// The credential an auth.json entry stands for. An object of type `api_key` or `oauth` whose fields have the
     /// JSON types these model is that credential, keeping the order of its keys and the keys it does not model.
     ///
-    /// The fields move into the credential uncopied, as upstream hands the parsed object on, so an entry that nests
+    /// The fields move into the credential uncopied, so an entry that nests
     /// as deep as `JSON.parse` reads is neither copied nor dropped recursively here.
     pub fn from_json(value: Value) -> Credential {
         let Value::Object(object) = value else {
@@ -916,7 +910,7 @@ mod tests {
     }
 
     #[test]
-    fn events_use_upstream_tags_and_field_names() {
+    fn events_use_typescript_tags_and_field_names() {
         let event = AuthEvent::DeviceCode {
             user_code: "ABCD".into(),
             verification_uri: "https://example.com".into(),

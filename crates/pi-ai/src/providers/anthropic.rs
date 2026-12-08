@@ -1,9 +1,4 @@
-//! Port of packages/ai/src/providers/anthropic.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `anthropicMessagesApi()` comes from packages/ai/src/api/anthropic-messages.lazy.ts, a JavaScript lazy-loading
-//!   shim that sync/paths.toml leaves out. Its lazy import is a plain reference to `api::anthropic_messages`, below.
-//! - An empty environment value or stored key counts as unset, as JavaScript's falsy `""` does.
+//! An empty environment value or stored key counts as unset.
 
 use std::sync::Arc;
 
@@ -26,7 +21,7 @@ use crate::models::{CreateProviderOptions, Provider, ProviderApi, create_provide
 use crate::providers::anthropic_models::ANTHROPIC_MODELS;
 use crate::types::{AnyModel, ProviderEnv, ProviderStreams};
 
-/// `anthropicMessagesApi()` of anthropic-messages.lazy.ts: the API module as `ProviderStreams`.
+/// The `anthropic-messages` API module as `ProviderStreams`.
 pub fn anthropic_messages_api() -> ProviderStreams {
     ProviderStreams {
         stream: Arc::new(anthropic_messages::stream),
@@ -211,7 +206,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn resolves_keys_in_upstream_order() {
+    async fn resolves_keys_in_typescript_order() {
         assert_eq!(resolve(&[], None).await, None);
 
         let stored = resolve(

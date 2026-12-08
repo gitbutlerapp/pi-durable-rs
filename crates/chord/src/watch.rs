@@ -1,24 +1,22 @@
-//! Port of packages/chord/src/watch.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - The handle interfaces (`WatchHandle`, `Watchable`, `NativeWatchable`, `NativeWatchHandle`) are traits. Their
 //!   `closed` property and `stop()` return futures of the end; `stop()` ends the watch when called, before its future
-//!   is polled, as upstream's does before its promise settles. `Watchable::watch` rejects with an [`AbortReason`].
-//! - A value that is JavaScript's `unknown` (a failure, a listener's rejection) is a [`pi_js::abort::AbortReason`],
-//!   the crate's type for any thrown JavaScript value: an error or another value, compared by identity with
-//!   `AbortReason::ptr_eq`. `listener_error` always holds an error, as upstream's `Error` does.
+//!   is polled, as TypeScript chord's does before its promise settles. `Watchable::watch` rejects with an
+//!   [`AbortReason`].
+//! - A value that is JavaScript's `unknown` (a failure, a listener's rejection) is a [`pi_js::abort::AbortReason`], the
+//!   crate's type for any thrown JavaScript value: an error or another value, compared by identity with
+//!   `AbortReason::ptr_eq`. `listener_error` always holds an error, as TypeScript chord's `Error` does.
 //! - A listener is an async closure returning `Result<(), AbortReason>`; `Err` is a throw or a rejection. Its future
 //!   is `Send`, as the watch runs it on a task of its own.
 //! - `queueMicrotask` is a [`Spawn`] given at construction ([`Watch::with_spawn`]), which a source sets to its own
-//!   event loop, such as a Session's core: deliveries then run there whatever thread starts or feeds the watch. A
-//!   watch without one delivers on the tokio runtime of the thread that starts or feeds it, never inline; from a
-//!   thread with no runtime it schedules nothing, and what is pending waits for the next `start` or feed from a
-//!   thread with one. A delivery task its runtime drops unrun or mid-call (the runtime shut down) gives back only the
-//!   flag it holds, so the next feed delivers and a delivery running meanwhile stays the only one. Once the source
-//!   ended (`endAfterDelivery`) no feed comes, so a watch without a spawner that has no runtime to deliver the rest on
-//!   (none on the thread, or the one it was scheduled on dropped it) delivers it on a thread of its own, as upstream's
-//!   queued microtask always runs. A watch with a spawner that drops the delivery of the rest keeps it pending and
-//!   never settles `closed`, as a promise of a stopped event loop. Delivery state sits behind a mutex that is never
+//!   event loop, such as a Session's core: deliveries then run there whatever thread starts or feeds the watch. A watch
+//!   without one delivers on the tokio runtime of the thread that starts or feeds it, never inline; from a thread with
+//!   no runtime it schedules nothing, and what is pending waits for the next `start` or feed from a thread with one. A
+//!   delivery task its runtime drops unrun or mid-call (the runtime shut down) gives back only the flag it holds, so
+//!   the next feed delivers and a delivery running meanwhile stays the only one. Once the source ended
+//!   (`endAfterDelivery`) no feed comes, so a watch without a spawner that has no runtime to deliver the rest on (none
+//!   on the thread, or the one it was scheduled on dropped it) delivers it on a thread of its own, as TypeScript
+//!   chord's queued microtask always runs. A watch with a spawner that drops the delivery of the rest keeps it pending
+//!   and never settles `closed`, as a promise of a stopped event loop. Delivery state sits behind a mutex that is never
 //!   held across an await, a callback or a spawn.
 //!
 //! Delivery invariant: a started watch whose source ended (`ending`) delivers every pending frame and then ends
@@ -47,14 +45,14 @@
 //!   task drops early only if the thread or its runtime could not start, or the listener panicked. Without `ending`, the next feed or start claims a delivery.
 //! - `Watch` and `NativeWatch` are cheap handles to one shared watch (`Clone`); the abstract `WatchLifecycle` is a
 //!   struct generic over the pending frames of each kind ([`Frames`]).
-//! - `Watch<T>` needs `T: Into<Json>` for the root replacement `[["r", value]]`, where upstream casts the value.
-//!   A value call's `ops` is an `Arc<[Op]>`, so a lone frame's call reaches the listener with the very ops the source
-//!   made (identity is `Arc::ptr_eq`). The lone call is kept as its parts, the newest value and the batch, instead of
-//!   as one object.
-//! - `NativeWatch` keeps its pending values in a `VecDeque`, which takes a backlog in constant time per value and
-//!   frees taken slots at once, what upstream's array with a read index does by hand.
+//! - `Watch<T>` needs `T: Into<Json>` for the root replacement `[["r", value]]`, where TypeScript chord casts the
+//!   value. A value call's `ops` is an `Arc<[Op]>`, so a lone frame's call reaches the listener with the very ops the
+//!   source made (identity is `Arc::ptr_eq`). The lone call is kept as its parts, the newest value and the batch,
+//!   instead of as one object.
+//! - `NativeWatch` keeps its pending values in a `VecDeque`, which takes a backlog in constant time per value and frees
+//!   taken slots at once, what TypeScript chord's array with a read index does by hand.
 //! - The abort listener holds the watch weakly, so a watch nothing references is freed although its signal lives on.
-//! - `start` and `observeAbort` return [`WatchError`] where upstream throws.
+//! - `start` and `observeAbort` return [`WatchError`] where TypeScript chord throws.
 
 use std::collections::VecDeque;
 use std::future::Future;
@@ -104,7 +102,7 @@ impl WatchEnd {
     }
 }
 
-/// Values equal as vitest's `toEqual` compares ends: by kind, and errors by identity.
+/// Ends are equal by kind, and errors by identity.
 impl PartialEq for WatchEnd {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -176,8 +174,8 @@ pub type Listener<C> =
 /// A future of a watch's end.
 pub type Closed = BoxFuture<'static, WatchEnd>;
 
-/// Rust only: upstream's `queueMicrotask`, which runs a watch's deliveries on the source's event loop. It may drop a
-/// task it cannot run (its event loop stopped); the watch then takes the next feed as a new delivery.
+/// TypeScript chord's `queueMicrotask`, which runs a watch's deliveries on the source's event loop. It may drop a task
+/// it cannot run (its event loop stopped); the watch then takes the next feed as a new delivery.
 pub type Spawn = Arc<dyn Fn(BoxFuture<'static, ()>) + Send + Sync>;
 
 /// Serialized observation of an immutable value: one listener call at a time; changes made meanwhile arrive folded into
@@ -227,7 +225,7 @@ pub trait NativeWatchHandle<T>: Send + Sync {
     fn closed(&self) -> Closed;
 }
 
-/// What upstream throws from `start` and `observeAbort`, with its messages.
+/// What TypeScript chord throws from `start` and `observeAbort`, with its messages.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum WatchError {
     #[error("Watch is already started")]
@@ -274,8 +272,8 @@ impl<T> FramesCall<T> for NativeWatchCall<T> {
     }
 }
 
-/// What each watch kind keeps pending: upstream's abstract members of `WatchLifecycle`. Each call is kept apart from
-/// its frame's context, so the call a listener gets carries nothing but its data.
+/// What each watch kind keeps pending: TypeScript chord's abstract members of `WatchLifecycle`. Each call is kept apart
+/// from its frame's context, so the call a listener gets carries nothing but its data.
 trait Frames<T>: Send + 'static {
     type Call: FramesCall<T> + Send + 'static;
 
@@ -411,7 +409,8 @@ where
                 return Ok(());
             }
         }
-        // The listener keeps the watch, as upstream's does, until the abort fires or the watch's end removes it.
+        // The listener keeps the watch, as TypeScript chord's does, until the abort fires or the watch's end removes
+        // it.
         let watch = self.clone();
         let id = signal.add_abort_listener(move || watch.abort());
         {
@@ -458,9 +457,9 @@ where
             self.finish(terminated, WatchEnd::Ended);
             return;
         }
-        // Upstream's feed always queued a delivery of what is pending. Here none may be: a feed from a thread with no
-        // runtime schedules none, and a delivery its runtime dropped gave its claim back. So the rest is scheduled
-        // here, and the drain that delivers it ends the watch.
+        // TypeScript chord's feed always queued a delivery of what is pending. Here none may be: a feed from a thread
+        // with no runtime schedules none, and a delivery its runtime dropped gave its claim back. So the rest is
+        // scheduled here, and the drain that delivers it ends the watch.
         let runner = self.schedule(&mut state);
         drop(state);
         if let Some(runner) = runner {
@@ -923,7 +922,7 @@ where
         Self::create(value, detach, report, None)
     }
 
-    /// Rust only: a watch whose deliveries `spawn` runs, such as on its source's event loop, whatever thread starts or
+    /// A watch whose deliveries `spawn` runs, such as on its source's event loop, whatever thread starts or
     /// feeds it.
     pub fn with_spawn(
         value: T,
@@ -1325,9 +1324,10 @@ mod tests {
             .expect("the watch delivered and ended")
     }
 
-    /// Upstream's watch makes one listener call at a time. A delivery (B) claimed after the running one (A) gave back
-    /// `scheduled` and before it set `running`, and then dropped unrun by its runtime while A is inside a listener
-    /// call, gives back only its `scheduled`: A keeps `running`, so the next feed starts no delivery next to A.
+    /// TypeScript chord's watch makes one listener call at a time. A delivery (B) claimed after the running one (A)
+    /// gave back `scheduled` and before it set `running`, and then dropped unrun by its runtime while A is inside a
+    /// listener call, gives back only its `scheduled`: A keeps `running`, so the next feed starts no delivery next to
+    /// A.
     #[test]
     fn a_delivery_dropped_unrun_while_another_calls_its_listener_leaves_one_call_at_a_time() {
         let runner = tokio::runtime::Builder::new_multi_thread()
@@ -1389,8 +1389,8 @@ mod tests {
         assert_eq!(most.load(Ordering::SeqCst), 1);
     }
 
-    /// Upstream's `endAfterDelivery` always delivers what is pending, then ends `ended`. A feed from a thread with no
-    /// runtime scheduled no delivery, so ending the watch schedules it.
+    /// TypeScript chord's `endAfterDelivery` always delivers what is pending, then ends `ended`. A feed from a thread
+    /// with no runtime scheduled no delivery, so ending the watch schedules it.
     #[test]
     fn ending_after_delivery_delivers_what_a_feed_without_a_runtime_left_pending() {
         let (watch, mut values) = std::thread::spawn(|| {
@@ -1594,7 +1594,7 @@ mod tests {
     async fn an_abort_listener_keeps_its_watch_until_the_abort_ends_it() {
         let controller = AbortController::new();
         let (closed, weak, detached) = forgotten(controller.signal(), false);
-        // Upstream's listener closes over the watch, so the signal keeps it.
+        // TypeScript chord's listener closes over the watch, so the signal keeps it.
         assert!(weak.upgrade().is_some());
         controller.abort(None);
         assert_eq!(closed.await, WatchEnd::Aborted);

@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/hash.ts at upstream 0b251093e.
-
 /// Fast deterministic hash to shorten long strings
 pub fn short_hash(str: &str) -> String {
     let mut h1: u32 = 0xdeadbeef;
@@ -40,7 +38,7 @@ mod tests {
 
     #[test]
     fn matches_javascript() {
-        // Values from running upstream's shortHash in Node.
+        // Values from running the TypeScript `shortHash` in Node.
         assert_eq!(short_hash(""), "k4n83c7h0j2b");
         assert_eq!(short_hash("hello"), "1h6qa0qrowduu");
         assert_eq!(short_hash("🙈 é"), "14g5axy1r74uor");

@@ -1,13 +1,9 @@
-//! Port of packages/mcp/src/protocol/stateless.ts at upstream 0b251093e.
-//!
 //! Wire rules of the stateless MCP revision (2026-07-28): request metadata, result types, and the
 //! `server/discover` result.
 //!
-//! Deviations:
 //! - Functions that throw return `Result<_, McpError>`.
-//! - `validateDiscoverResult` returns `ValidatedDiscoverResult`. Upstream casts the checked object to
-//!   `DiscoverResult`; Rust builds it from the members upstream checks and keeps the unchecked ones (`capabilities`
-//!   members, `_meta`) as the JSON they are, so it accepts every result upstream accepts.
+//! - `validateDiscoverResult` returns `ValidatedDiscoverResult`, built from the members it checks, with the unchecked
+//!   ones (`capabilities` members, `_meta`) kept as the JSON they are.
 //! - `subscriptionIdOf` returns `None` for `undefined`.
 
 use indexmap::IndexMap;
@@ -157,7 +153,7 @@ pub fn read_stateless_result(method: &str, value: &Value) -> Result<StatelessRes
     })
 }
 
-/// The input requests, when `value` is a record of them (upstream's `isInputRequests`).
+/// The input requests, when `value` is a record of them.
 fn read_input_requests(value: &Value) -> Option<IndexMap<String, InputRequest>> {
     let mut requests = IndexMap::new();
     for (key, request) in is_object(value)? {

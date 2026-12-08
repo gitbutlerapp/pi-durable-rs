@@ -1,9 +1,6 @@
-//! Port of packages/mcp/src/model-content.ts at upstream 0b251093e.
-//!
 //! The model-facing content of an MCP result as pi's coding agent shows it: text and images, embedded text resources
 //! as text, binary resources saved where the model can read them, and resource links that name the tool reading them.
 //!
-//! Deviations:
 //! - `Buffer.from(blob, "base64")` is `decode_base64`, which decodes as Node does: characters outside the base64 and
 //!   base64url alphabets are skipped, decoding stops at the first `=`, and a partial last group keeps its whole
 //!   bytes. `toString("utf8")` is `String::from_utf8_lossy`.

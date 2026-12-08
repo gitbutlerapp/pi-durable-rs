@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/session/forks.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - A thrown `new Error(message)` is an [`AbortReason`] holding a [`PlainError`] with the same message.
-//! - `copiedAddresses` is a `HashSet<String>` of `address_id()` texts, as upstream's `Set<string>`.
-
 use std::collections::HashSet;
 
 use chord::context::Context;

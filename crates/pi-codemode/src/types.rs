@@ -1,6 +1,3 @@
-//! Port of packages/codemode/src/types.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - `unknown` values that may be `undefined` (tool arguments and results, `CodemodeResult.value`,
 //!   `CodemodeOutcome.value`, `CodemodeHostCall.args`) are `Option<Value>`: `None` is `undefined`, `Some(Value::Null)`
 //!   is `null`. Serialized, `None` leaves the field out, as `JSON.stringify` does.
@@ -9,9 +6,8 @@
 //! - `CodemodeTool.execute` is a boxed async closure that returns `Result`; a thrown error is
 //!   `Err(CodemodeToolError)` with the message the script sees.
 //! - `CodemodeSandboxOptions.wasm` is a `CodemodeWasmPromise`, a shared future of the module or of the loading error.
-//! - `CodemodeSandboxOptions.workerUrl` names the module a Node worker runs. Rust runs each VM on a thread of its own
-//!   process, so `worker_url` is the function that thread runs (`CodemodeWorkerUrl`), resolved when the worker is
-//!   created, as `new Worker(url)` resolves its module.
+//! - Rust runs each VM on a thread of its own process, so `CodemodeSandboxOptions::worker_url` is the function that
+//!   thread runs (`CodemodeWorkerUrl`), resolved when the worker is created.
 //! - `CodemodeRun` is a trait; `result` is an async method.
 
 use std::fmt;
@@ -566,7 +562,7 @@ mod tests {
     };
 
     #[test]
-    fn results_and_outcomes_keep_upstream_json_shapes() {
+    fn results_and_outcomes_keep_typescript_json_shapes() {
         let result = CodemodeResult::Ok(CodemodeResultOk {
             ok: True,
             value: None,

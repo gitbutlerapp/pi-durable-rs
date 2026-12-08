@@ -1,10 +1,5 @@
-//! Port of packages/mcp/src/transports/stdio.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The server starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread
-//!   is making (Rust-only, PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one
-//!   thread). `cross-spawn` is not ported: on Unix it is plain `spawn`, and the Windows parts it adds (PATHEXT lookup,
-//!   shebangs, `.cmd` shims) are left out.
+//! - The server starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread is
+//!   making. Windows program lookup (PATHEXT, shebangs, `.cmd` shims) is left out.
 //! - Node's `close` event of the child (it exited and its stdout and stderr ended) is a task that waits for all
 //!   three, then sends on a `watch` channel that `close()` waits for.
 //! - `child.stdin.write(payload, callback)` and `stdin.end()` are a writer task fed by a channel: writes run in

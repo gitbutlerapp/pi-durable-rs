@@ -1,37 +1,3 @@
-//! Port of packages/durable/src/session/transaction.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - A thrown `new Error(message)` is an [`AbortReason`] holding a [`PlainError`], a `new TypeError(message)` one
-//!   holding Chord's [`TypeError`]. Document and tracker errors convert the same way.
-//! - `Transaction` is a cheap handle (`Clone`) on shared state behind a mutex, so the operations it starts are
-//!   `'static` futures. `#track` makes each one a [`Shared`] future and keeps a clone until it settles, as upstream's
-//!   set of pending promises: settlement drains them by polling them to the end. An operation starts at the call: it
-//!   runs up to its first pending `await` there, and on from it as a task of the core ([`start`]).
-//! - Memoized promises (`committedRead`, `draftPromise`) are [`Shared`] futures.
-//! - `TransactionHost.storage` is a method returning the shared Storage. `conversationCreated` gets the transaction as
-//!   a `&Transaction`.
-//! - `LoadedDocument` is shared (`Arc`) between the Session's cache and the transactions that change it; the fields
-//!   adoption advances (`storedVersion`, `deltasSinceBase`) are atomics. `HeldDocument` keeps its `pending` queue and
-//!   `base` flag behind a mutex and an atomic for the same reason, and `takeHeld` accepts any `AsRef<HeldDocument>`.
-//! - `settleSuccess()` returns a copy of the batch. Upstream returns the array itself, which `takeHeld()` then changes
-//!   in place; [`Transaction::writes`] returns the batch as `take_held` left it.
-//! - `ownedBy(tx, host)` is [`Transaction::owned_by`] on the transaction, comparing hosts by pointer.
-//! - `copyJson` of table records is not needed: typed records hold only JSON, and `omitUndefinedProperties` is what
-//!   their `Option` fields already do. Key order follows upstream's spreads through `KeyOrder` (types.rs).
-//! - `TaskCreationOptions` holds the `TaskOptions` it extends in `options`. `createTask` runs the definition's
-//!   `initial` before its first await, since the task is borrowed, but reports its error where upstream calls it.
-//! - `adopt` and `adoptHeld` return the tracker's refusal as an error instead of throwing it.
-//! - A checkpoint predicate returns its throw as `Err`, which settlement returns as the commit's error.
-//! - The overloads of `entry` and `appendEntry` that take an entry token are `entry_of` and `append_typed_entry`.
-//! - `settleSubmission` and `placeSubmission` return the error for a settled transaction; through [`Tx`], whose
-//!   methods return nothing, they panic with it, which a callback's `&dyn Tx` cannot reach.
-//! - `appendEntry` refuses `data` nested more than `pi_js::depth::MAX_DEPTH` levels deep with `pi_js::StackOverflow`
-//!   ("Maximum call stack size exceeded"), and so model messages whose tool call arguments nest that deep, where
-//!   upstream's `copyJson` of the record throws a RangeError.
-//! - Rust only, for tests: [`spy_adopt`], [`spy_adopt_held`] and [`spy_discard`] stand in for upstream's
-//!   `vi.spyOn(Transaction.prototype, "adopt" | "adoptHeld" | "discard")`, as Rust has no prototype to patch. They exist only with
-//!   the `test-hooks` feature, which pi-durable's own tests turn on; the app's build has no hook and no check.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -101,7 +67,7 @@ fn set_spy<H>(spies: &Spies<H>, hook: Option<H>) {
 }
 
 #[cfg(feature = "test-hooks")]
-/// Rust only, for tests (`vi.spyOn(Transaction.prototype, "adopt")`): run `hook` at the start of every
+/// For tests: run `hook` at the start of every
 /// [`Transaction::adopt`] of the Sessions this thread opened until it is replaced or cleared with `None`. A Session
 /// adopts on its core thread, which knows the thread that opened it (`core_thread::opener_thread`), so a test's hook
 /// reaches only its own Sessions.
@@ -111,7 +77,7 @@ pub fn spy_adopt(hook: Option<SpyHook>) {
 }
 
 #[cfg(feature = "test-hooks")]
-/// Rust only, for tests (`vi.spyOn(Transaction.prototype, "adoptHeld")`): as [`spy_adopt`], for
+/// For tests: as [`spy_adopt`], for
 /// [`Transaction::adopt_held`].
 #[doc(hidden)]
 pub fn spy_adopt_held(hook: Option<SpyHook>) {
@@ -119,7 +85,7 @@ pub fn spy_adopt_held(hook: Option<SpyHook>) {
 }
 
 #[cfg(feature = "test-hooks")]
-/// Rust only, for tests (`vi.spyOn(Transaction.prototype, "discard")`): as [`spy_adopt`], for
+/// For tests: as [`spy_adopt`], for
 /// [`Transaction::discard`], which cannot fail, so the hook returns nothing.
 #[doc(hidden)]
 pub fn spy_discard(hook: Option<Box<dyn FnMut() + Send>>) {
@@ -353,8 +319,8 @@ pub trait TransactionHost: Send + Sync {
 type Tracked<T> = Shared<BoxFuture<'static, Result<T, AbortReason>>>;
 
 /// Run a tracked operation up to its first pending `await`, as calling an async function does in JavaScript: what
-/// upstream does before its first `await` (minting IDs, starting Storage reads, staging) happens at the call, not
-/// when the caller first polls. The rest runs on its own (`as_promise()`). Called without the state lock, which the
+/// comes before its first `await` (minting IDs, starting Storage reads, staging) happens at the call, not when the
+/// caller first polls. The rest runs on its own (`as_promise()`). Called without the state lock, which the
 /// operation may take.
 fn start<T: Clone + Send + Sync + 'static>(tracked: &Tracked<T>) {
     drop(tracked.clone().now_or_never());
@@ -1099,7 +1065,7 @@ impl Transaction {
     ) -> BoxFuture<'static, Result<TaskId, AbortReason>> {
         let kind = task.name().to_owned();
         let version = task.version();
-        // Run before the first await, as the task is borrowed; its error is reported where upstream calls it.
+        // Run before the first await, as the task is borrowed; its error is reported later, where the task is created.
         let checkpoint = task.initial_json(&input);
         self.write(|tx| {
             async move {
@@ -1264,9 +1230,8 @@ impl Transaction {
         Ok(())
     }
 
-    /// Deliver a signal to a task (spec suspendable §3.2): a read of the task, then a write of it when the key
-    /// changes. The read check and the read's place in the transaction happen at the call, as upstream's
-    /// `#read()` does before its first `await`, so deliveries started together are all reads.
+    /// Deliver a signal to a task: a read of the task, then a write of it when the key changes. The read check and the
+    /// read's place in the transaction happen at the call, so deliveries started together are all reads.
     pub fn signal<T: Serialize + Send + Sync + 'static>(
         &self,
         task_id: TaskId,
@@ -1279,7 +1244,7 @@ impl Transaction {
         self.read("signal", |tx| {
             async move {
                 let committed = tx.committed_task(task_id);
-                // Upstream's `await` yields even when the read has settled: deliveries started together all pass the
+                // The `await` yields even when the read has settled: deliveries started together all pass the
                 // read check before the first one stages its write.
                 yield_once().await;
                 let committed = committed.await?;
@@ -1397,9 +1362,9 @@ impl Transaction {
 
     // ─── Documents ──────────────────────────────────────────────────────────
 
-    /// The draft of the document at the token's address, created from `seed` (families) or `initial()` when absent.
-    /// The address is resolved, checked and staged, and the acquisition started, at the call, as upstream's does
-    /// before its first `await`: two calls for one address share one acquisition however their futures are polled.
+    /// The draft of the document at the token's address, created from `seed` (families) or `initial()` when absent. The
+    /// address is resolved, checked and staged, and the acquisition started, at the call: two calls for one address
+    /// share one acquisition however their futures are polled.
     pub fn doc(
         &self,
         token: &AnyDocToken,
@@ -1466,7 +1431,7 @@ impl Transaction {
         Ok(draft)
     }
 
-    /// The retirement is staged, and its lookup started, at the call, as upstream's before its first `await`.
+    /// The retirement is staged, and its lookup started, at the call.
     pub fn retire_doc(
         &self,
         token: &AnyDocToken,
@@ -1558,7 +1523,7 @@ impl Transaction {
         let loaded = if skip_load {
             None
         } else {
-            // `await this.#host.load(...)`: the load's synchronous part (a cache hit's touch) runs at the call, and the
+            // The load's synchronous part (a cache hit's touch) runs at the call, and the
             // acquisition goes on a microtask later, also when the load found the document at once.
             promise(
                 self.host()
@@ -1742,7 +1707,6 @@ impl Transaction {
             }
             Ok(prepared) => {
                 let result = match prepared {
-                    // `return await this.#assemble()`.
                     Ok(()) => returned(self.assemble()).await,
                     Err(failure) => Err(failure),
                 };
@@ -2197,7 +2161,7 @@ impl Transaction {
             self.inner.state.lock().plans[index].conversation_id = owner;
         }
 
-        // Created settled, or settled by a change: each one with `notify` signals its task (spec suspendable §4.5).
+        // Created settled, or settled by a change: each one with `notify` signals its task.
         let (mut settling, changes) = {
             let state = self.inner.state.lock();
             let settling: Vec<SubmissionRecord> = state
@@ -2339,7 +2303,7 @@ impl Transaction {
     }
 
     /// New owned work needs a live owner, judged on the owner's final candidate: not `completing`, terminal, or
-    /// abort-marked. A task therefore cannot create owned work in the commit that finishes it (spec §5.5).
+    /// abort-marked. A task therefore cannot create owned work in the commit that finishes it.
     async fn validate_owners(&self) -> Result<(), AbortReason> {
         let owners: Vec<(&str, TaskId)> = {
             let state = self.inner.state.lock();
@@ -2414,9 +2378,8 @@ impl Transaction {
         tracked
     }
 
-    /// A table read: the checks, the read's place in the transaction and the read's start happen at the call, as
-    /// upstream's `#read()` does before its first `await`; a failed check is the returned future's error, as
-    /// upstream's rejected promise.
+    /// A table read: the checks, the read's place in the transaction and the read's start happen at the call; a
+    /// failed check is the returned future's error.
     fn read<T: Clone + Send + Sync + 'static>(
         &self,
         method: &str,
@@ -2440,8 +2403,7 @@ impl Transaction {
         tracked.boxed()
     }
 
-    /// A table write: marks the transaction written and starts the write at the call, as upstream's `#write()` does
-    /// before its first `await`.
+    /// A table write: marks the transaction written and starts the write at the call.
     fn write<T: Clone + Send + Sync + 'static>(
         &self,
         write: impl FnOnce(Self) -> BoxFuture<'static, Result<T, AbortReason>>,
@@ -2658,12 +2620,12 @@ impl Tx for Transaction {
         Transaction::create_submission(self, create)
     }
 
-    /// Panics on a settled transaction, where upstream throws: a callback's `&dyn Tx` cannot outlive its callback.
+    /// Panics on a settled transaction: a callback's `&dyn Tx` cannot outlive its callback.
     fn settle_submission(&self, id: SubmissionId, settlement: SubmissionSettlement) {
         Transaction::settle_submission(self, id, settlement).expect("Transaction has settled");
     }
 
-    /// Panics on a settled transaction, where upstream throws: a callback's `&dyn Tx` cannot outlive its callback.
+    /// Panics on a settled transaction: a callback's `&dyn Tx` cannot outlive its callback.
     fn place_submission(&self, id: SubmissionId, entry: EntryId) {
         Transaction::place_submission(self, id, entry).expect("Transaction has settled");
     }
@@ -2721,7 +2683,7 @@ fn address_of(record: &impl DocumentAddressLike) -> DocumentAddress {
     record.address()
 }
 
-/// Records whose kind, scope and key are an address, as upstream passes a record where it takes an address.
+/// Records whose kind, scope and key are an address.
 trait DocumentAddressLike {
     fn address(&self) -> DocumentAddress;
 }
@@ -3044,8 +3006,8 @@ fn tracker_error(failure: TrackerError) -> AbortReason {
     }
 }
 
-/// Rust-only: whether `message` calls a tool with arguments nested more than `pi_js::depth::MAX_DEPTH` levels deep,
-/// which upstream's `copyJson` of an entry holding it cannot copy. The streaming parser accepts any depth.
+/// Whether `message` calls a tool with arguments nested more than `pi_js::depth::MAX_DEPTH` levels deep, too deep to
+/// copy. The streaming parser accepts any depth.
 fn too_deep_message(message: &pi_ai::types::Message) -> bool {
     let pi_ai::types::Message::Assistant(message) = message else {
         return false;
@@ -3698,7 +3660,7 @@ mod tests {
         assert!(stored.ops.is_empty());
     }
 
-    /// Every `Tx` method does what upstream's does before its first `await` at the call: the open and read-after-write
+    /// Every `Tx` method does its first part at the call: the open and read-after-write
     /// checks, its place in the transaction, and a write's table-write mark and id. These tests make a call, do
     /// something else, and only then await it, or start calls together.
     mod call_time {
@@ -3828,7 +3790,7 @@ mod tests {
                     "Tx.task() cannot read tables after the first table write",
                     "{name}"
                 );
-                // Upstream (TypeScript run at the pin): every write resolves but the fork, whose entry is not visible.
+                // Every write resolves but the fork, whose entry is not visible.
                 let started = started.await.map_err(|error| message(&error));
                 let expected = match name {
                     "fork_conversation" => {
@@ -3854,7 +3816,7 @@ mod tests {
                 .await
                 .unwrap();
             let first = first.await.unwrap();
-            // Upstream (TypeScript run at the pin) mints 2 and 3.
+            // The appends mint 2 and 3.
             assert_eq!(
                 [first.id, second.id],
                 [ConversationId(2), ConversationId(3)]
@@ -3907,7 +3869,7 @@ mod tests {
             };
             let stored = record.id;
 
-            // Upstream's `doc()` places its acquisition at the call, so the `retireDoc()` after it retires that
+            // `doc()` places its acquisition at the call, so the `retireDoc()` after it retires that
             // document, even when the retirement is awaited first.
             let transaction = transaction(&host);
             let tx: &dyn Tx = &transaction;
@@ -3916,7 +3878,7 @@ mod tests {
             retired.await.unwrap();
             draft.await.unwrap();
             let (writes, ..) = store(&host, &transaction).await;
-            // Upstream (TypeScript run at the pin): the batch is exactly `[document.retire 2]`.
+            // The batch is exactly `[document.retire 2]`.
             assert_eq!(stored, DocumentId(2));
             assert_eq!(writes, vec![StorageWrite::DocumentRetire { id: stored }]);
         }
@@ -3971,7 +3933,7 @@ mod tests {
             let [StorageWrite::Task { value }] = &writes[..] else {
                 panic!("expected one task write, got {writes:?}");
             };
-            // Upstream (TypeScript run at the pin): one task write with the three memos.
+            // One task write with the three memos.
             let approved = serde_json::json!({ "version": 1, "value": { "approved": true } });
             assert_eq!(
                 serde_json::to_value(&value.memos).unwrap(),

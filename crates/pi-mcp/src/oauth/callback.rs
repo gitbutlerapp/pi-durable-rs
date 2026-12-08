@@ -1,13 +1,8 @@
-//! Port of packages/mcp/src/oauth/callback.ts at upstream 867444aa6.
-//!
-//! Deviations:
 //! - The server is hyper on a tokio listener. A fixed port is bound while no child starts
 //!   (`pi_spawn::bind_tcp_listener`), so a child that is starting on another thread holds no copy of a socket that was
-//!   on the port (Rust-only, PORTING.md, "Deviations from upstream"; upstream relies on Node running JavaScript on one
-//!   thread). `close()` aborts the accept loop and with it every connection,
-//!   as `closeAllConnections()` drops them upstream.
-//! - `waitForCallback` registers the pending state at once, as upstream's promise executor does, and returns
-//!   the future of its result. Its timer is a tokio task.
+//!   on the port. `close()` aborts the accept loop and with it every connection.
+//! - `waitForCallback` registers the pending state at once and returns the future of its result. Its timer is a tokio
+//!   task.
 //! - `OAuthCallbackPage` is an enum: `Ok` is `{ ok: true }`, `Failed` is `{ ok: false, message, details }`.
 
 use std::collections::HashMap;

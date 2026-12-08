@@ -1,8 +1,3 @@
-//! Port of packages/durable/src/tools/path-utils.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: `String.prototype.normalize("NFD")` is `icu_normalizer`. A failed environment call
-//! (`getOrThrow`) returns its `FileError` in an [`AbortReason`].
-
 use std::sync::LazyLock;
 
 use chord::context::Context;

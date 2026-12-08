@@ -1,22 +1,11 @@
-//! Port of packages/coding-agent/src/core/resource-loader.ts at upstream 0b251093e.
+//! `loadProjectContextFiles` and what it calls (`loadContextFileFromDir`, `findShadowedContextFile`).
 //!
-//! Partly ported: `loadProjectContextFiles` and what it calls (`loadContextFileFromDir`, `findShadowedContextFile`),
-//! which the app calls (PLAN.md section 2).
-//!
-//! Not ported: `ResourceExtensionPaths`, `ResourceLoaderReloadOptions`, `HOST_PROVIDED_EXTENSION_PACKAGES`,
-//! `collectExtensionPackageWarnings`, `describePackageInstallFailure`, `formatPackageInstallWarning`,
-//! `collectPackageInstallWarnings`, `mergeExtensionWarnings`, `isBuiltinExtension`, `omitReplacedExtensions`,
-//! `ResourceLoader`, `resolvePromptInput`, `DefaultResourceLoaderOptions` and `DefaultResourceLoader`: extensions,
-//! prompt templates, themes and system prompts are out of scope.
-//!
-//! Deviations from upstream:
-//! - `findGitPaths` comes from footer-data-provider.ts, which has no task (out of scope with the TUI footer). The part
-//!   this file needs is ported below as [`find_git_paths`], and a partial row of sync/paths.toml maps it here.
+//! - [`find_git_paths`] is the part of the footer's `findGitPaths` that this file needs.
 //! - `path.basename` and `path.dirname` are small helpers here for the resolved paths this file passes; the
-//!   `node:path` port in utils/paths.rs has neither.
+//!   `node:path` code in utils/paths.rs has neither.
 //! - The warning for a context file that cannot be read goes to stderr without chalk's yellow.
-//! - `vi.spyOn(console, "error")` is [`take_console_errors`]: the warnings this file wrote on the calling thread. It
-//!   exists only with the `test-hooks` feature, which pi-coding-agent's own tests turn on.
+//! - [`take_console_errors`] returns the warnings this file wrote on the calling thread. It exists only with the
+//!   `test-hooks` feature, which pi-coding-agent's own tests turn on.
 //! - `loadProjectContextFiles` returns the error `resolvePath` throws for a file URL Node rejects.
 
 #[cfg(feature = "test-hooks")]
@@ -70,8 +59,7 @@ thread_local! {
     static CONSOLE_ERRORS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Returns and forgets the messages this file wrote with `console.error` on the calling thread, as upstream's tests
-/// read them with `vi.spyOn(console, "error")`.
+/// Returns and forgets the messages this file wrote with `console.error` on the calling thread.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn take_console_errors() -> Vec<String> {
@@ -99,14 +87,14 @@ fn read_file_utf8(path: &str) -> Result<String, ErrnoException> {
     })
 }
 
-/// `GitPaths` from footer-data-provider.ts, without `headPath`, which only the footer reads.
+/// `GitPaths`, without `headPath`, which only the footer reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct GitPaths {
     repo_dir: String,
     common_git_dir: String,
 }
 
-/// `findGitPaths` from footer-data-provider.ts: find git metadata paths by walking up from cwd.
+/// `findGitPaths`: find git metadata paths by walking up from cwd.
 /// Handles both regular git repos (.git is a directory) and worktrees (.git is a file).
 fn find_git_paths(cwd: &str) -> Option<GitPaths> {
     let mut dir = cwd.to_owned();

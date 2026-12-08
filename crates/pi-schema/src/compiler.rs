@@ -1,24 +1,20 @@
-//! Port of packages/schema/src/compiler.ts at upstream 0b251093e.
-//!
 //! The compiler: a schema to one check closure, built once. Keywords group by the type they constrain, so a value
 //! is classified once per schema, and the common shapes (closed objects, arrays of one item schema, tagged unions,
 //! leaf schemas) get one specialized closure each.
 //!
-//! Deviations:
-//! - Caches are keyed by the address of the borrowed schema node, where upstream keys them by object identity.
-//!   Upstream compiles a copy of a schema object without some keywords (`buildAnnotating`'s `rest`); Rust reads the
-//!   same node through a `View` that hides those keywords, since a copy would have no stable address.
+//! - Caches are keyed by the address of the borrowed schema node, which stands for object identity. Rust reads a
+//!   schema object without some keywords (`buildAnnotating`'s `rest`) through a `View` that hides those keywords,
+//!   since a copy would have no stable address.
 //! - A recursive reference goes through a `Weak` slot (`checks::indirect`). When the compile made one, the root check
 //!   also holds every cached check, so a slot's target lives as long as the root and no cycle of `Arc`s forms.
 //! - `$dynamicRef` targets are compiled once the root check is built, for every `$dynamicAnchor` of the name, until
 //!   compiling them loads no document with more anchors; a lookup the explainer or the coercer adds later is filled
-//!   when its outermost compile returns. Upstream compiles each on first use while a value is checked. The checks are the same; a schema whose anchors fail to compile fails at compile() instead of at
-//!   check time.
+//!   when its outermost compile returns. The TypeScript pi-schema compiles each on first use while a value is checked.
+//!   The checks are the same; a schema whose anchors fail to compile fails at compile() instead of at check time.
 //! - `RESTART` is `CompileError::Restart`.
-//! - A node whose build fails keeps its indirection in the cache, as upstream's does, and a later check built on it
-//!   compiles. Upstream's indirection then throws when called; Rust's records the call instead
-//!   (`checks::catch_empty_slots`), and the coercer, the only caller that compiles after a failed build, treats
-//!   the check as upstream's catch does.
+//! - A node whose build fails keeps its indirection in the cache, and a later check built on it compiles. Calling the
+//!   indirection records the call (`checks::catch_empty_slots`), and the coercer, the only caller that compiles after
+//!   a failed build, treats the check as failed.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, Weak};
@@ -46,7 +42,7 @@ use crate::types::{
     Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, SchemaObject,
 };
 
-/// A schema object read without some of its keywords: upstream's copy of an object without them.
+/// A schema object read without some of its keywords.
 #[derive(Clone, Copy)]
 struct View<'a, 's> {
     o: &'a SchemaObject,
@@ -172,8 +168,8 @@ impl<'a> Compiler<'a> {
     }
 
     // Compiles the targets of the `$dynamicRef` lookups. A target's own `$dynamicRef`s add lookups, and a target that
-    // references a registered document adds that document's `$dynamicAnchor`s, so it compiles until neither grows;
-    // upstream reads the anchors when a value is checked and sees every document loaded by then.
+    // references a registered document adds that document's `$dynamicAnchor`s, so it compiles until neither grows; the
+    // TypeScript pi-schema reads the anchors when a value is checked and sees every document loaded by then.
     fn fill_lookups(&mut self) -> Result<(), CompileError> {
         self.filling = true;
         let filled = self.fill_lookups_now();
@@ -854,8 +850,8 @@ impl<'a> Compiler<'a> {
         Ok(check)
     }
 
-    /// The annotating check of `node` without the keywords in `skip`, uncached: upstream's annotating check of a
-    /// copy of the object without them (the explainer's `rest`).
+    /// The annotating check of `node` without the keywords in `skip`, uncached: the annotating check of a copy of the
+    /// object without them (the explainer's `rest`).
     pub fn annotating_without(
         &mut self,
         node: &'a Value,
@@ -1184,7 +1180,7 @@ fn tag_of<'v>(branch: &'v SchemaObject, key: &str) -> Option<&'v Value> {
     }
 }
 
-/// A number keyword's value. Upstream also takes a bigint (TypeBox's `Type.BigInt` bounds); JSON has only numbers.
+/// A number keyword's value. TypeScript also takes a bigint (TypeBox's `Type.BigInt` bounds); JSON has only numbers.
 fn bound(value: Option<&Value>) -> Option<Bound> {
     value.and_then(Value::as_f64)
 }
@@ -1216,7 +1212,7 @@ mod tests {
         assert!(crate::resolver::is_schema_object(&schema));
     }
 
-    // Expected values from upstream at the pin, run with node.
+    // Expected values from the TypeScript pi-schema, run with Node.
     #[test]
     fn a_dynamic_lookup_sees_the_anchors_of_documents_its_targets_load() {
         // `r.json#a` (x) compiles only as a lookup target, after the lookup of `b` from qref is filled; it loads

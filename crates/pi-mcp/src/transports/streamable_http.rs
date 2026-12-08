@@ -1,18 +1,13 @@
-//! Port of packages/mcp/src/transports/streamable-http.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `fetch` is `McpFetch` (auth_provider.rs), which takes a `reqwest::Request` without a signal. The transport
 //!   races each fetch and each body read against the fetch's signal, and drops the response to cancel its body,
 //!   which closes the connection as `reader.cancel()` does.
-//! - Without `options.fetch`, requests go through one shared reqwest client (`default_fetch`), where upstream calls
-//!   `globalThis.fetch`. Calling fetch "without a receiver" has no Rust meaning.
-//! - Response bodies are streams of `Bytes` (`ByteStream`). `consume_sse_stream` takes one and drops it when it
-//!   fails, as upstream cancels the reader.
-//! - `McpHttpError` covers upstream's three classes: `McpHttpErrorKind` says which, and `name()` returns its
-//!   `error.name`. `instanceof McpHttpError` is a match on `McpTransportError::Http`.
+//! - Without `options.fetch`, requests go through one shared reqwest client (`default_fetch`).
+//! - Response bodies are streams of `Bytes` (`ByteStream`). `consume_sse_stream` takes one and drops it when it fails.
+//! - `McpHttpError` covers three error classes: `McpHttpErrorKind` says which, and `name()` returns its `error.name`.
+//!   `instanceof McpHttpError` is a match on `McpTransportError::Http`.
 //! - A failed fetch or body read (`TypeError` from `fetch`) is `McpFetchError`, `McpTransportError::Fetch`.
-//!   `isRetryable` treats it as upstream treats a `TypeError`. A fetch aborted by its signal fails with
-//!   `McpAbortError` ("This operation was aborted").
+//!   `isRetryable` treats it as a `TypeError`. A fetch aborted by its signal fails with `McpAbortError` ("This
+//!   operation was aborted").
 //! - The transport's state lives behind an `Arc`, so the response and GET streams run as tokio tasks
 //!   (`void this.consumeResponseStream(...)`, `void this.runGetStream()`).
 
@@ -95,7 +90,6 @@ thread_local! {
 }
 
 /// Bytes the SSE parsers on this thread read so far: each chunk scanned for line ends, then each complete line.
-/// Upstream's test counts the same with a spy on `Buffer.byteLength`.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn sse_bytes_read() -> usize {
@@ -337,7 +331,7 @@ impl fmt::Debug for StreamableHttpTransportOptions {
     }
 }
 
-/// Which of upstream's HTTP error classes an `McpHttpError` is.
+/// Which HTTP error class an `McpHttpError` is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum McpHttpErrorKind {
     /// `McpHttpError`.

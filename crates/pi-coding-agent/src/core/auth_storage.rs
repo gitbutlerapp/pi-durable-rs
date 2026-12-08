@@ -1,40 +1,33 @@
-//! Port of packages/coding-agent/src/core/auth-storage.ts at upstream 0b251093e.
-//!
 //! CredentialStore implementation backed by auth.json.
 //! Provider auth orchestration belongs to ModelRuntime and pi-ai Models.
 //!
-//! Deviations from upstream:
-//! - auth.json's contents are a JSON object (`AuthStorageData`) as upstream's are, so entries this port does not
-//!   model keep their fields when another entry is written. `read` and `modify` hand an entry on as the pi-ai
-//!   `Credential` it stands for: an entry that is no valid credential is a `Credential::Unknown` holding it
-//!   unchanged, as upstream's erased types hand the raw value on, and `list` reports its `type` as it is. A falsy
-//!   entry (`null`, `false`, `0`, `""`) reads as `None`, which every caller treats as upstream treats it. An entry of
-//!   type `api_key` that is no valid `ApiKeyCredential` has its `key` resolved all the same, and a `key` that is no
-//!   string fails with the `TypeError` text upstream's `config.startsWith` throws.
+//! - auth.json's contents are a JSON object (`AuthStorageData`), so entries this crate does not model keep their fields
+//!   when another entry is written. `read` and `modify` hand an entry on as the pi-ai `Credential` it stands for: an
+//!   entry that is no valid credential is a `Credential::Unknown` holding it unchanged, and `list` reports its `type`
+//!   as it is. A falsy entry (`null`, `false`, `0`, `""`) reads as `None`. An entry of type `api_key` that is no valid
+//!   `ApiKeyCredential` has its `key` resolved all the same, and a `key` that is no string fails with the `TypeError`
+//!   text the TypeScript pi's `config.startsWith` throws.
 //! - A credential written by `modify` keeps the key order of the object it stands for (pi-ai's
 //!   `CredentialKeyOrder`), so auth.json gets the bytes TypeScript writes.
-//! - auth.json content that is valid JSON but no object is an error (`Invalid auth.json: expected an object`), where
-//!   upstream fails later on a property access or treats an array as an object.
+//! - auth.json content that is valid JSON but no object is an error (`Invalid auth.json: expected an object`).
 //! - `withLock<T>` and `withLockAsync<T>` are generic, so [`AuthStorageBackend`] has object-safe forms that return
 //!   only `next`, and [`AuthStorageBackendExt`] adds the generic forms on top.
-//! - Upstream shares one read state between the `AuthStorage` instances of the first auth path a process opens.
-//!   Rust shares one per auth path. A process that opens a single auth path, as pi does, sees no difference; tests
-//!   that run in parallel with their own paths each get the sharing upstream's test process gets.
+//! - The `AuthStorage` instances of one auth path share one read state, so tests that run in parallel with their own
+//!   paths do not share it.
 //! - `withLockAsync` of both backends and the coalesced reload run on their own tokio task, so they settle even when
 //!   the caller drops the future, as a JavaScript promise does. Calling them needs a tokio runtime.
-//! - proper-lockfile 4.1.2, which upstream locks auth.json with, has no task of its own. The part this file uses
-//!   is ported in [`lockfile`] below: the same `<file>.lock` directory, staleness and mtime updates, so Rust and
-//!   TypeScript processes exclude each other. Not ported from it: `retries` (every caller passes 0), `unlock`,
-//!   `check`, custom `fs` and `lockfilePath`, and the exit hook that removes held locks; a [`lockfile::Release`]
-//!   that is dropped without being called removes its lock instead. The synchronous lock has no mtime updates:
-//!   upstream's never run either, since `withLock` releases the lock before the event loop runs again. Every
-//!   synchronous lock probes the mtime precision, as upstream's does on the copy of `fs` it makes for each call.
+//! - [`lockfile`] below is the part of proper-lockfile 4.1.2 that this file uses, the lock the TypeScript pi takes on
+//!   auth.json: the same `<file>.lock` directory, staleness and mtime updates, so Rust and TypeScript processes exclude
+//!   each other. Left out: `retries` (every caller passes 0), `unlock`, `check`, custom `fs` and `lockfilePath`, and
+//!   the exit hook that removes held locks; a [`lockfile::Release`] that is dropped without being called removes its
+//!   lock instead. The synchronous lock has no mtime updates: proper-lockfile's never run either, since `withLock`
+//!   releases the lock before the event loop runs again. Every synchronous lock probes the mtime precision, as
+//!   proper-lockfile does on the copy of `fs` it makes for each call.
 //! - A synchronous `withLock` runs in [`lockfile::sync_section`], so threads of one process that take the same
 //!   file's lock synchronously wait for each other instead of racing for it: Node's single thread never runs two
 //!   at once, so only another process can make one fail with ELOCKED.
-//! - `vi.spyOn(lockfile, "lock")` and `vi.spyOn(lockfile, "lockSync")` are [`lockfile::stub_lock`] and
-//!   [`lockfile::stub_lock_sync`], which hold for the calling thread only. They exist only with the `test-hooks`
-//!   feature, which pi-coding-agent's own tests turn on.
+//! - [`lockfile::stub_lock`] and [`lockfile::stub_lock_sync`] replace the lock functions in tests. They hold for the
+//!   calling thread only. They exist only with the `test-hooks` feature, which pi-coding-agent's own tests turn on.
 //! - Node errors with a `code` (`ELOCKED`, `EPERM`, `ENOENT`) are [`ErrnoException`]s.
 //! - `Math.random()` for the lock retry jitter comes from std's randomly seeded hasher.
 
@@ -73,7 +66,7 @@ use crate::utils::text::strip_bom;
 ///
 /// An entry nests as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone and drop fit on the stack, so
 /// the data copies itself with `pi_js::depth::clone_object` and drops itself with `pi_js::drop_deep`. Writing it
-/// refuses such an entry, as upstream's `JSON.stringify` throws on it (`stringify_storage_data`).
+/// refuses such an entry, as `JSON.stringify` throws on it (`stringify_storage_data`).
 #[derive(Debug, Default, PartialEq)]
 pub struct AuthStorageData(serde_json::Map<String, Value>);
 
@@ -666,9 +659,8 @@ fn stored_credential(value: &Value) -> Option<Credential> {
     is_truthy(value).then(|| Credential::from_json(pi_js::depth::clone_value(value)))
 }
 
-/// `{ ...credential, key: resolveConfigValue(credential.key, credential.env) }` for an entry of type `api_key` that
-/// is no valid `ApiKeyCredential`, which upstream's erased types resolve all the same. An entry without a `key` is
-/// returned as it is.
+/// `{ ...credential, key: resolveConfigValue(credential.key, credential.env) }` for an entry of type `api_key` that is
+/// no valid `ApiKeyCredential`. An entry without a `key` is returned as it is.
 fn resolve_unknown_api_key(object: serde_json::Map<String, Value>) -> Result<Value, AuthError> {
     // The entry may nest as deep as `JSON.parse` reads; dropped without recursion when the key fails.
     let mut object = pi_js::DropDeep(Value::Object(object));
@@ -1456,8 +1448,7 @@ pub mod lockfile {
         static LOCK_SYNC_STUB: RefCell<Option<LockSyncFn>> = const { RefCell::new(None) };
     }
 
-    /// Replaces [`lock`] for the calling thread, as upstream's tests do with `vi.spyOn(lockfile, "lock")`; `None`
-    /// restores it. [`original_lock`] stays the real one.
+    /// Replaces [`lock`] for the calling thread; `None` restores it. [`original_lock`] stays the real one.
     #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn stub_lock(stub: Option<LockFn>) {
@@ -1549,7 +1540,6 @@ pub mod lockfile {
             .map_err(|error| ErrnoException::from_io(&error, "realpath", file))
     }
 
-    /// Upstream's error also carries the `file`, which nothing reads.
     fn elocked() -> ErrnoException {
         ErrnoException::new("Lock file is already being held", Some("ELOCKED"))
     }
@@ -1906,8 +1896,8 @@ pub mod lockfile {
 #[cfg(test)]
 mod tests {
     //! What auth.json and the store's callers get from entries TypeScript writes. The expected text is the output of
-    //! upstream's `AuthStorage`, `RuntimeCredentials` and `resolveProviderAuth` at the pin, run under Node on the
-    //! same entries.
+    //! the TypeScript pi's `AuthStorage`, `RuntimeCredentials` and `resolveProviderAuth`, run under Node on the same
+    //! entries.
 
     use std::time::{SystemTime, UNIX_EPOCH};
 

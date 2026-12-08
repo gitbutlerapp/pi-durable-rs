@@ -1,12 +1,6 @@
-//! Port of packages/ai/src/utils/identity.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - The detailed `User-Agent` describes the Rust process: `pi/<version> (<platform>; rust; <arch>)`, with Node's
-//!   names for the platform (`darwin`, `linux`, `win32`) and architecture (`arm64`, `x64`). Rust has no runtime
-//!   with a version to report where upstream writes `node/<version>` or `bun/<version>`.
+//!   names for the platform (`darwin`, `linux`, `win32`) and architecture (`arm64`, `x64`).
 //! - `ClientIdentityTarget` borrows the provider and base URL of a model.
-//! - `mergeClientIdentity(...sources)` takes a slice. The overloads of `withClientIdentity` are two functions:
-//!   `with_client_identity` for `Models` and `with_client_identity_mutable` for `MutableModels`.
 
 use serde::{Deserialize, Serialize};
 

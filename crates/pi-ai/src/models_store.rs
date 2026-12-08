@@ -1,13 +1,8 @@
-//! Port of packages/ai/src/models-store.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - A rejected promise is a `ModelsStoreError`: the signal's abort reason (`throwIfAborted`), or the error of a
-//!   store that keeps entries elsewhere.
-//! - `structuredClone` is `Clone`: entries are plain data.
-//! - Reading an entry from JSON drops models of types this version does not know (`withKnownModelTypes` of
-//!   models.ts), since `AnyModel` cannot hold them, and leaves out of `models` a model of a known type that
-//!   `AnyModel` cannot hold, where upstream casts it unchecked. The entry keeps the JSON it was read from
-//!   ([`EntryJson`]) and writes it back, so stored entries keep upstream's key order and their models' fields.
+//! - A failed store call returns a `ModelsStoreError`: the signal's abort reason, or the error of a store that keeps
+//!   entries elsewhere.
+//! - Reading an entry from JSON drops models of types this version does not know, since `AnyModel` cannot hold them,
+//!   and leaves out of `models` a model of a known type that `AnyModel` cannot hold. The entry keeps the JSON it was
+//!   read from ([`EntryJson`]) and writes it back, so stored entries keep their key order and their models' fields.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -23,8 +18,7 @@ use crate::types::{AnyModel, JsonObject};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelsStoreEntry {
-    /// Persisted models of every type. Reading drops models of types this version does not know
-    /// (`withKnownModelTypes` in models.ts).
+    /// Persisted models of every type. Reading drops models of types this version does not know.
     pub models: Vec<AnyModel>,
     /// Unix timestamp from the remote catalog's Last-Modified header.
     pub last_modified: Option<f64>,
@@ -37,9 +31,9 @@ pub struct ModelsStoreEntry {
     pub json: EntryJson,
 }
 
-/// The JSON object a [`ModelsStoreEntry`] was read from. Upstream stores entries as JavaScript objects and writes
-/// them with `JSON.stringify`, so an entry built by spreading another (`{ ...stored, checkedAt }`) keeps that
-/// entry's key order and every field of its models, and a remote catalog's models are saved as the catalog sent
+/// The JSON object a [`ModelsStoreEntry`] was read from. The TypeScript pi-ai stores entries as JavaScript objects
+/// and writes them with `JSON.stringify`, so an entry built by spreading another (`{ ...stored, checkedAt }`) keeps
+/// that entry's key order and every field of its models, and a remote catalog's models are saved as the catalog sent
 /// them. An entry read from JSON keeps the order of its keys, the keys it does not model, and its models' JSON
 /// (including models `AnyModel` cannot hold, which `models` leaves out), and writes them back while `models` is
 /// unchanged. An entry built in Rust writes its fields in struct order.
@@ -105,7 +99,7 @@ impl ModelsStoreEntry {
             .into_iter()
             .filter(crate::models::has_known_model_type)
             .collect();
-        // Upstream casts stored models without a check, so a model `AnyModel` cannot hold stays in the JSON only.
+        // A model `AnyModel` cannot hold stays in the JSON only.
         let parsed: Vec<AnyModel> = models
             .iter()
             .filter_map(|model| pi_js::from_value(model.clone()).ok())

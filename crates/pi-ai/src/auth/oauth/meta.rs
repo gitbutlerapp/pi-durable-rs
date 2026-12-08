@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/auth/oauth/meta.ts at upstream 0b251093e.
-//!
 //! Meta Model API OAuth flow
 //!
 //! RFC 8628 device authorization grant against https://auth.meta.com (JSON

@@ -1,15 +1,13 @@
-//! Port of packages/chord/src/delta/draft.ts at upstream 0b251093e.
+//! TypeScript chord's `Draft<T>` is a mapped type: the mutable, Proxy-backed view of a tracked value that a change
+//! hands out. Rust has no Proxies, so a draft is an explicit handle on an overlay node of the change: reads return
+//! values, `at` returns the handle of a nested container, and writes go through `set`, `delete`, `set_len` and the
+//! array mutators. A handle follows its container as a Proxy does: through an array reorder it still names the same
+//! element. It is usable while its change is open and throws TypeScript chord's `TypeError`s after it settles. The
+//! tracker (`tracker.rs`) holds the overlay and records what the writes change.
 //!
-//! Upstream's `Draft<T>` is a mapped type: the mutable, Proxy-backed view of a tracked value that a change hands out.
-//! Rust has no Proxies, so a draft is an explicit handle on an overlay node of the change (PLAN.md, section 4, "Chord
-//! delta"): reads return values, `at` returns the handle of a nested container, and writes go through `set`,
-//! `delete`, `set_len` and the array mutators. A handle follows its container as a Proxy does: through an array
-//! reorder it still names the same element. It is usable while its change is open and throws upstream's `TypeError`s
-//! after it settles. The tracker (`tracker.rs`) holds the overlay and records what the writes change.
-//!
-//! The writes follow upstream's draft rules: placements must be strict JSON and are copied, `set` of an object key is
-//! an assignment (`delete` is `obj.key = undefined`), arrays stay dense (no writes past the next index, no deletions),
-//! and growing the length inserts `null`.
+//! The writes follow TypeScript chord's draft rules: placements must be strict JSON and are copied, `set` of an object
+//! key is an assignment (`delete` is `obj.key = undefined`), arrays stay dense (no writes past the next index, no
+//! deletions), and growing the length inserts `null`.
 
 use std::cmp::Ordering;
 

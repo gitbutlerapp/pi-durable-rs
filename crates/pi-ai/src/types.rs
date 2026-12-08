@@ -1,34 +1,25 @@
-//! Port of packages/ai/src/types.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - String unions open to any string (`Api`, `ImageApi`, `ClassifierApi`, `ProviderId`) are `String`; the known
-//!   values are the `KNOWN_*` lists. Closed string unions are enums that serialize to the same strings.
-//! - Interfaces that extend another (`StreamOptions extends ProviderRequestOptions`) hold the base in a field named
-//!   `base` and deref to it, so `options.api_key` reads as upstream's `options.apiKey`.
+//! - String types open to any value (`Api`, `ImageApi`, `ClassifierApi`, `ProviderId`) are `String`; the known
+//!   values are the `KNOWN_*` lists. Closed sets of strings are enums that serialize to the same strings.
+//! - Option structs that extend another (`StreamOptions` extends `ProviderRequestOptions`) hold the base in a field
+//!   named `base` and deref to it, so `options.api_key` reads the base's field.
 //! - `AbortSignal` is `pi_js::abort::AbortSignal`, the signal type chord and pi-durable use too. `fetch` takes and returns reqwest's request and response.
 //!   Callbacks are `Arc`ed closures that return boxed futures.
 //! - Objects with a literal tag (`{ type: "text", ... }`, `{ role: "user", ... }`) keep the tag as a field of a
 //!   one-value enum (`TextType::Text`), so each type serializes with its tag on its own, and the unions
-//!   (`Message`, `AssistantContent`, ...) read the tag to pick the type. Unions upstream writes inline get Rust names:
-//!   `TextOrImageContent`, `AssistantContent`, `UserMessageContent`, `SystemMessageContent`.
-//! - `SystemMessage` declares `toolsRemoved` before `toolsAdded`, the reverse of the interface, because serde writes
-//!   fields in declaration order and the only upstream writer of a stored system message with both keys, durable's
-//!   `systemEntry` (packages/durable/src/harness/prompt.ts), writes `toolsRemoved` first. The transcript helpers
+//!   (`Message`, `AssistantContent`, ...) read the tag to pick the type.
+//! - `SystemMessage` declares `toolsRemoved` before `toolsAdded`, because serde writes fields in declaration order and
+//!   pi-durable writes `toolsRemoved` first in the stored system messages that have both keys. The transcript helpers
 //!   write only `toolsAdded`, so their output is the same either way.
-//! - Message `content` that is `null` or missing reads as empty. Upstream's types require it, and
-//!   `transformMessages` normalizes such messages from untyped callers; Rust can only accept them while reading JSON.
-//! - `ToolResultMessage` is not generic: `details` is a `JsonValue`. The TypeScript-only checks that typed details are
-//!   JSON (`IsJsonCompatible`, `JsonRepresentation`) are not ported; serialize typed details with serde.
-//! - `TranscriptContext`'s brand is `#[non_exhaustive]`: only crate code (`normalizeContext`) builds one.
+//! - Message `content` that is `null` or missing reads as empty, so messages from untyped writers still read.
+//! - `ToolResultMessage` is not generic: `details` is a `JsonValue`. Serialize typed details with serde.
+//! - `TranscriptContext` is `#[non_exhaustive]`: only crate code (`normalize_context`) builds one.
 //! - `Model`, `ImageModel` and `ClassifierModel` are not generic over their API; `api` is a string and `compat` a
 //!   JSON object, which a provider reads as its API's compat type (`OpenAICompletionsCompat`, ...) with serde.
 //!   `BaseModel` is a trait over their shared fields.
 //! - Numbers are `f64`, as in JavaScript.
-//!
-//! - `ProviderStreams`, `ProviderImages` and `ProviderClassifier` are structs of shared closures, like upstream's
-//!   module objects; optional methods are `Option`s. Their stream functions take `ProviderStreamOptions`
-//!   (`StreamOptions & Record<string, unknown>`), so per-API options travel by name in `extra`. A rejected promise
-//!   is a `ProviderError`.
+//! - `ProviderStreams`, `ProviderImages` and `ProviderClassifier` are structs of shared closures; optional methods are
+//!   `Option`s. Their stream functions take `ProviderStreamOptions`, so per-API options travel by name in `extra`. A
+//!   failed call returns a `ProviderError`.
 //! - `StreamFunction`, `ImagesFunction` and `ClassifierFunction` are generic over their options only: models are not
 //!   generic over their API.
 //! - `Usage` keeps the order of its keys in a [`UsageKeyOrder`] field, because providers build the object in
@@ -37,28 +28,23 @@
 //!   the object Anthropic, OpenAI Codex and faux start from and append counters to.
 //! - Messages and their content blocks (`TextContent`, `ThinkingContent`, `ImageContent`, `ToolCall`) keep the order
 //!   of the keys of the JSON they were read from and the keys they do not model in a [`MessageJson`] field, so a
-//!   stored message written back, such as durable generation.ts `convertPartial`'s `{ ...copyJson(partial),
-//!   stopReason }`, a queued write's entry draft or an `onYield` task's `continue` content, keeps every object's
-//!   order and every field, as the copy does. Blocks from providers this port does not model keep their keys.
+//!   stored message written back, such as a partial message finished with its `stopReason`, a queued write's entry
+//!   draft or an `onYield` task's `continue` content, keeps every object's order and every field. Blocks from
+//!   providers this crate does not model keep their keys.
 //! - Strings that streams grow or that partials repeat are [`SharedText`]: the text of text and thinking blocks and
 //!   their signatures, and a tool call's `thoughtSignature`. A tool call's `arguments` are [`ToolCallArguments`], a JSON
-//!   object of shared containers and strings. Upstream's events all hold the one message object a provider mutates;
-//!   Rust events hold clones of it, and these types make a clone share every string, so streaming a long text or tool
-//!   input costs time and memory linear in its length. Both serialize as the string and object they hold. `SharedText` lives
-//!   in pi-js, which chord's JSON strings use too; this module re-exports it.
+//!   object of shared containers and strings. Events hold clones of the message a provider builds, and these types
+//!   make a clone share every string, so streaming a long text or tool input costs time and memory linear in its
+//!   length. Both serialize as the string and object they hold. `SharedText` lives in pi-js, which chord's JSON
+//!   strings use too; this module re-exports it.
 //! - The content block unions (`TextOrImageContent`, `AssistantContent`) have an `Unknown` variant that holds a block
-//!   of any other `type`, or without one, as the JSON it was read from, and writes it back unchanged. TypeScript's
-//!   types are erased, so upstream reads, copies and writes such blocks as they are, such as the agent app's
-//!   `{ type: "file", ... }` attachments in user messages. Code that switches on a block's `type` treats an unknown
-//!   block as upstream's switch does with a type it has no case for.
+//!   of any other `type`, or without one, as the JSON it was read from, and writes it back unchanged, such as the
+//!   agent app's `{ type: "file", ... }` attachments in user messages. Code that switches on a block's `type` treats an
+//!   unknown block as a type it has no case for.
 //! - `ImageContent.data` is an `Option`: `None` for a block read without it, as the agent app stores an image it keeps
-//!   in a file (`{ type: "image", file, mimeType, width, height }`), and upstream reads such a block with `data`
-//!   `undefined`. `None` writes no `data` key; `Some("")` writes `"data": ""`. The block's other keys (`file`,
-//!   `width`, ...) stay in its [`MessageJson`], so it writes back as it was read.
-//!
-//! Not ported:
-//! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
-//!   express over strings.
+//!   in a file (`{ type: "image", file, mimeType, width, height }`). `None` writes no `data` key; `Some("")` writes
+//!   `"data": ""`. The block's other keys (`file`, `width`, ...) stay in its [`MessageJson`], so it writes back as it
+//!   was read.
 
 use std::error::Error;
 use std::ops::{Deref, DerefMut};
@@ -92,7 +78,7 @@ pub use crate::providers::model_schema::{
     ModelThinkingLevel, ThinkingLevel, ThinkingLevelMap,
 };
 
-// Rust-only serde helpers for the shapes TypeScript writes.
+// Serde helpers for the JSON shapes the TypeScript pi-ai writes.
 
 /// For `field?: T | null`: with `#[serde(default, deserialize_with = "deserialize_some")]` on an
 /// `Option<Option<T>>`, a missing field is `None` and `null` is `Some(None)`; for an `Option<JsonValue>`, `null` is
@@ -302,8 +288,8 @@ pub type FetchFunction = Arc<
         + Sync,
 >;
 
-// early: needed by ai-auth. `globalThis.fetch` for code that calls the global (OAuth flows), with
-// `vi.stubGlobal("fetch", ...)` as `stub_global_fetch` behind the `test-hooks` feature.
+// `globalThis.fetch` for code that calls the global (OAuth flows). With the `test-hooks` feature, `stub_global_fetch`
+// replaces it.
 #[cfg(feature = "test-hooks")]
 static GLOBAL_FETCH: parking_lot::RwLock<Option<FetchFunction>> = parking_lot::RwLock::new(None);
 
@@ -328,7 +314,7 @@ pub fn global_fetch() -> FetchFunction {
 #[cfg(feature = "test-hooks")]
 static GLOBAL_FETCH_STUB_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-/// Restores the previous `globalThis.fetch` when dropped (`vi.unstubAllGlobals()`).
+/// Restores the previous `globalThis.fetch` when dropped.
 #[cfg(feature = "test-hooks")]
 #[must_use = "the stub is removed when the guard is dropped"]
 pub struct GlobalFetchStub {
@@ -343,8 +329,8 @@ impl Drop for GlobalFetchStub {
     }
 }
 
-/// `vi.stubGlobal("fetch", fetch)`. The stub is process-wide, so stubs are serialized: a second call blocks its
-/// thread until the first stub's guard drops, as upstream's `describe.sequential` files run one test at a time.
+/// Replaces the global fetch until the returned guard drops. The stub is process-wide, so stubs are serialized: a
+/// second call blocks its thread until the first stub's guard drops.
 #[cfg(feature = "test-hooks")]
 pub fn stub_global_fetch(fetch: FetchFunction) -> GlobalFetchStub {
     let serialized = GLOBAL_FETCH_STUB_LOCK.lock();
@@ -354,7 +340,7 @@ pub fn stub_global_fetch(fetch: FetchFunction) -> GlobalFetchStub {
     }
 }
 
-/// `new WebSocket(url)` as a test stubs it with `vi.stubGlobal("WebSocket", ...)`: the client end of an in-memory
+/// `new WebSocket(url)` as a test stubs it: the client end of an in-memory
 /// connection for `url`. The provider runs the WebSocket handshake over it, so the test's end sees the request headers
 /// and answers as the server would.
 #[cfg(feature = "test-hooks")]
@@ -374,7 +360,7 @@ pub fn global_web_socket() -> Option<WebSocketConnector> {
     GLOBAL_WEB_SOCKET.read().clone()
 }
 
-/// Restores the previous `globalThis.WebSocket` when dropped (`vi.unstubAllGlobals()`).
+/// Restores the previous `globalThis.WebSocket` when dropped.
 #[cfg(feature = "test-hooks")]
 #[must_use = "the stub is removed when the guard is dropped"]
 pub struct GlobalWebSocketStub {
@@ -389,8 +375,8 @@ impl Drop for GlobalWebSocketStub {
     }
 }
 
-/// `vi.stubGlobal("WebSocket", connector)`. Stubs are serialized as `stub_global_fetch`'s are; a test that stubs both
-/// stubs `fetch` first.
+/// Replaces `globalThis.WebSocket` with `connector` until the returned guard drops. Stubs are serialized as
+/// `stub_global_fetch`'s are; a test that stubs both stubs `fetch` first.
 #[cfg(feature = "test-hooks")]
 pub fn stub_global_web_socket(connector: WebSocketConnector) -> GlobalWebSocketStub {
     let serialized = GLOBAL_WEB_SOCKET_STUB_LOCK.lock();
@@ -406,20 +392,20 @@ pub struct ProviderResponse {
     pub headers: IndexMap<String, String>,
 }
 
-/// `onPayload`: returns the payload to send instead, or `None` to keep it unchanged. `Err` is upstream's throw: the
-/// provider ends the request with it, as its `catch` does, without sending anything.
+/// `onPayload`: returns the payload to send instead, or `None` to keep it unchanged. On `Err` the provider ends the
+/// request with the error without sending anything.
 pub type OnPayload<TModel> = Arc<
     dyn Fn(Value, &TModel) -> BoxFuture<'static, Result<Option<Value>, ProviderError>>
         + Send
         + Sync,
 >;
-/// `onResponse`. `Err` is upstream's throw, handled where the provider awaits the hook.
+/// `onResponse`. The provider handles an `Err` where it awaits the hook.
 pub type OnResponse<TModel> = Arc<
     dyn Fn(ProviderResponse, &TModel) -> BoxFuture<'static, Result<(), ProviderError>>
         + Send
         + Sync,
 >;
-/// `onProviderStreamEvent`. `Err` is upstream's throw, which ends the stream with an error result. The event is a
+/// `onProviderStreamEvent`. An `Err` ends the stream with an error result. The event is a
 /// `DropDeep`: it nests as deep as `JSON.parse` reads, deeper than `Value`'s recursive drop fits on the stack, so a
 /// hook that lets it go drops it without recursion (`DropDeep::into_inner` takes the value out).
 pub type OnProviderStreamEvent = Arc<
@@ -509,7 +495,7 @@ impl<TModel> Clone for ProviderRequestOptions<TModel> {
     }
 }
 
-/// Implements `Deref` and `DerefMut` to a struct's `base` field: upstream's `interface X extends Base`.
+/// Implements `Deref` and `DerefMut` to a struct's `base` field, for a struct that extends a base.
 macro_rules! extends {
     ($name:ty => $base:ty) => {
         impl Deref for $name {
@@ -805,7 +791,7 @@ pub struct TextContent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_signature: Option<SharedText>,
     /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -835,7 +821,7 @@ pub struct ThinkingContent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redacted: Option<bool>,
     /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -857,13 +843,13 @@ impl ThinkingContent {
 pub struct ImageContent {
     pub r#type: ImageType,
     /// base64 encoded image data. `None` for a block read without it, such as the agent app's image blocks that name
-    /// a stored `file` instead, as upstream reads such a block with `data` undefined (crate docs, deviations).
+    /// a stored `file` instead (module docs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
     /// e.g., "image/jpeg", "image/png"
     pub mime_type: String,
     /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -897,7 +883,7 @@ pub struct ToolCall {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arguments_error: Option<String>,
     /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -923,8 +909,7 @@ impl ToolCall {
 
 /// `ToolCall.arguments`: a JSON object whose containers and strings are shared
 /// ([`SharedJson`](crate::utils::streaming_json::SharedJson)), so a partial message
-/// shares the arguments a tool call streams, the growing string included, as upstream's events share one object
-/// (crate docs, deviations). Code that needs a `JsonObject` converts with [`ToolCallArguments::to_object`].
+/// shares the arguments a tool call streams, the growing string included (module docs). Code that needs a `JsonObject` converts with [`ToolCallArguments::to_object`].
 #[derive(Clone, Default)]
 pub struct ToolCallArguments(Arc<SharedObject>);
 
@@ -957,8 +942,8 @@ impl ToolCallArguments {
     }
 
     /// Whether the arguments nest more than `limit` arrays and objects inside one another, the arguments object
-    /// itself included, found without recursion: the streaming parser accepts any depth, where upstream's
-    /// `JSON.stringify` and `copyJson` of the arguments throw past V8's stack.
+    /// itself included, found without recursion: the streaming parser accepts any depth, but writing arguments past
+    /// `pi_js::MAX_DEPTH` levels fails.
     pub fn deeper_than(&self, limit: usize) -> bool {
         enum Children<'v> {
             Items(std::slice::Iter<'v, SharedJson>),
@@ -1057,7 +1042,7 @@ impl std::fmt::Debug for ToolCallArguments {
 
 impl Serialize for ToolCallArguments {
     /// Fails with "Maximum call stack size exceeded" for arguments nested more than `pi_js::MAX_DEPTH` levels deep,
-    /// as upstream's `JSON.stringify` and `copyJson` of them throw a RangeError. The streaming parser accepts any
+    /// the RangeError JavaScript's `JSON.stringify` throws for them. The streaming parser accepts any
     /// depth, so the copy is dropped without recursion.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let value = self.to_value();
@@ -1082,7 +1067,7 @@ pub enum TextOrImageContent {
     Text(TextContent),
     Image(ImageContent),
     /// A block of a type this union does not have, such as the agent app's `{ type: "file", ... }` attachments, as
-    /// the JSON it was read from (crate docs, deviations). It nests as deep as `JSON.parse` reads, so it is held in a
+    /// the JSON it was read from (module docs). It nests as deep as `JSON.parse` reads, so it is held in a
     /// `DropDeep`, which drops, copies, compares and formats it without recursion.
     Unknown(pi_js::DropDeep),
 }
@@ -1095,7 +1080,7 @@ pub enum AssistantContent {
     Text(TextContent),
     Thinking(ThinkingContent),
     ToolCall(ToolCall),
-    /// A block of a type this union does not have, as the JSON it was read from (crate docs, deviations), held in
+    /// A block of a type this union does not have, as the JSON it was read from (module docs), held in
     /// a `DropDeep` as `TextOrImageContent::Unknown` is.
     Unknown(pi_js::DropDeep),
 }
@@ -1147,15 +1132,14 @@ pub struct Usage {
     pub image_output: Option<f64>,
     pub total_tokens: f64,
     pub cost: UsageCost,
-    /// The order this usage writes its keys in (crate docs, deviations).
+    /// The order this usage writes its keys in (module docs).
     #[serde(skip)]
     pub key_order: UsageKeyOrder,
 }
 
-/// The keys of a stored [`Usage`] in the order a usage without a [`UsageKeyOrder`] writes them: the object every
-/// in-scope provider starts from (`{ input, output, cacheRead, cacheWrite, totalTokens, cost }`, anthropic-messages.ts,
-/// openai-codex-responses.ts, faux.ts), with the optional counters appended in the order Anthropic and `addUsage` set
-/// them.
+/// The keys of a stored [`Usage`] in the order a usage without a [`UsageKeyOrder`] writes them: the object the
+/// Anthropic, OpenAI Codex and faux providers start from (`{ input, output, cacheRead, cacheWrite, totalTokens, cost }`),
+/// with the optional counters appended in the order the Anthropic provider sets them.
 pub const USAGE_KEYS: [&str; 9] = [
     "input",
     "output",
@@ -1172,7 +1156,7 @@ pub const USAGE_KEYS: [&str; 9] = [
 ///
 /// A usage writes the keys its order lists first, in that order, then the others in [`USAGE_KEYS`] order, as
 /// JavaScript appends a key an object did not have. Absent optional counters are left out wherever they are listed.
-/// Equality ignores the order, as `toEqual` does.
+/// Equality ignores the order.
 #[derive(Clone, Debug, Default)]
 pub struct UsageKeyOrder(Option<Arc<[&'static str]>>);
 
@@ -1186,9 +1170,9 @@ impl UsageKeyOrder {
         ))
     }
 
-    /// `{ input, output, cacheRead, cacheWrite, reasoning?, imageOutput?, totalTokens, cost }`: the object
-    /// openai-responses-shared.ts builds for a completed response (OpenAI Codex) and json-request.ts `parsePiUsage`
-    /// builds, with the counter splits before `totalTokens`.
+    /// `{ input, output, cacheRead, cacheWrite, reasoning?, imageOutput?, totalTokens, cost }`: the object the
+    /// OpenAI Codex provider builds for a completed response and `parse_pi_usage` builds, with the counter splits
+    /// before `totalTokens`.
     pub fn splits_before_total() -> Self {
         Self::new([
             "input",
@@ -1352,7 +1336,7 @@ pub struct SystemMessage {
     /// Unix timestamp in milliseconds
     pub timestamp: f64,
     /// The order of the keys of the JSON this message was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -1380,7 +1364,7 @@ pub struct UserMessage {
     /// Unix timestamp in milliseconds
     pub timestamp: f64,
     /// The order of the keys of the JSON this message was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -1427,12 +1411,12 @@ pub struct AssistantMessage {
     pub duration_ms: Option<f64>,
     /// Pi thinking level the agent loop requested for this response. Absent outside the agent loop and for legacy responses.
     ///
-    /// Last: the agent loop sets it on the finished message (durable generation.ts `message.thinkingLevel = ...`), after
-    /// the stream set `durationMs`, and JSON keeps that order.
+    /// Last: the agent loop sets it on the finished message after the stream set `durationMs`, and JSON keeps that
+    /// order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thinking_level: Option<ModelThinkingLevel>,
     /// The order of the keys of the JSON this message was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
@@ -1498,7 +1482,7 @@ impl MessageJson {
 
     /// The record of a message built in Rust whose JavaScript object got its keys in `keys` order: it writes them in
     /// that order, then the keys it has that `keys` does not list. Providers that build a message field by field set
-    /// it so the stored JSON has upstream's key order (anthropic_messages.rs).
+    /// it so the stored JSON has the key order the TypeScript pi-ai writes (anthropic_messages.rs).
     pub fn with_key_order<'a>(keys: impl IntoIterator<Item = &'a str>) -> Self {
         Self(Some(Arc::new(ReadJson {
             keys: keys.into_iter().map(str::to_owned).collect(),
@@ -1511,7 +1495,7 @@ impl MessageJson {
     }
 
     /// The record of an object built in Rust as an object literal with `keys`, in their order. Code that builds
-    /// a message whose keys upstream sets one by one starts from it and reports each later key with
+    /// a message key by key starts from it and reports each later key with
     /// [`MessageJson::set_key`].
     pub fn with_keys(keys: &[&str]) -> Self {
         Self(Some(Arc::new(ReadJson {
@@ -1738,22 +1722,19 @@ pub struct ToolResultMessage {
     pub is_error: bool,
     /// Milliseconds the tool's execution took, measured with a monotonic clock. Absent for legacy results.
     ///
-    /// Before `timestamp`, the order durable tool.ts `appendToolResult` writes them in.
+    /// Before `timestamp`, the order pi-durable's `append_tool_result` writes them in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
     /// Unix timestamp in milliseconds when the result was created.
     pub timestamp: f64,
     /// The order of the keys of the JSON this message was read from, and the keys it held that this struct does not
-    /// model (crate docs, deviations).
+    /// model (module docs).
     #[serde(skip)]
     pub json: MessageJson,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "messages are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "messages are passed by value")]
 pub enum Message {
     System(SystemMessage),
     User(UserMessage),
@@ -1987,7 +1968,7 @@ impl<'de> Deserialize<'de> for ToolConstrainedSampling {
 }
 
 /// A tool the model may call. `parameters` is the JSON Schema of its arguments: pi-schema's builders (which also type
-/// the arguments, see `Static` in `@earendil-works/pi-schema`), TypeBox schemas, or any JSON Schema object.
+/// the arguments), TypeBox schemas, or any JSON Schema object.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tool {
@@ -2281,10 +2262,7 @@ pub enum ModelType {
 
 /// Anything a provider can list: `ModelTypeMap[ModelType]`. Narrow with `isModelType()`.
 #[derive(Clone, Debug, PartialEq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "models are passed by value as upstream passes objects"
-)]
+#[allow(clippy::large_enum_variant, reason = "models are passed by value")]
 pub enum AnyModel {
     Chat(Model),
     Image(ImageModel),
@@ -2412,9 +2390,8 @@ mod tests {
         );
     }
 
-    /// A `pi.system` delta with both tool keys has the key order of durable's `systemEntry`:
-    /// `role`, `content`, `sections`, `toolsRemoved`, `toolsAdded`, `timestamp`, as in the delta example of
-    /// packages/durable/docs/spec.md.
+    /// A `pi.system` delta with both tool keys has the key order of pi-durable's `system_entry`:
+    /// `role`, `content`, `sections`, `toolsRemoved`, `toolsAdded`, `timestamp`.
     #[test]
     fn system_message_writes_tools_removed_before_tools_added() {
         let message = SystemMessage {
@@ -2508,7 +2485,7 @@ mod tests {
 
     /// An assistant message read from text whose unknown content block, unmodeled key and tool call arguments nest
     /// 100,000 levels deep, on a thread with a 2 MiB stack: it is copied, compared, formatted and dropped without
-    /// overflowing the stack, and writing it fails with the RangeError upstream's `JSON.stringify` throws.
+    /// overflowing the stack, and writing it fails with the RangeError JavaScript's `JSON.stringify` throws.
     #[test]
     fn a_message_with_members_nested_100_000_levels_deep_is_copied_compared_formatted_and_dropped()
     {
@@ -2567,7 +2544,7 @@ mod tests {
     }
 
     /// A block of a type the unions do not have, such as the agent app's `file` attachment, reads as `Unknown` and
-    /// writes back byte for byte, in user, tool result and assistant content, as TypeScript copies it.
+    /// writes back byte for byte, in user, tool result and assistant content.
     #[test]
     fn content_blocks_of_unknown_types_write_back_unchanged() {
         let file = r#"{"type":"file","file":"594f5228.csv","name":"Visa.csv","mimeType":"text/csv","size":83080,"number":1}"#;
@@ -2695,7 +2672,7 @@ mod tests {
         pi_js::stringify(&serde_json::to_value(usage).unwrap())
     }
 
-    /// A faux usage as fixtures/scenarios/expected/compaction-then-turn/commits.jsonl records it.
+    /// A faux usage as crates/pi-durable/tests/scenarios/fixtures/expected/compaction-then-turn/commits.jsonl records it.
     const FAUX_USAGE: &str = r#"{"input":0,"output":2,"cacheRead":0,"cacheWrite":6,"totalTokens":8,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}"#;
 
     #[test]
@@ -2712,7 +2689,7 @@ mod tests {
     }
 
     /// Anthropic starts from `{ input, output, cacheRead, cacheWrite, totalTokens, cost }` and assigns
-    /// `cacheWrite1h` at `message_start` and `reasoning` at `message_delta` (anthropic-messages.ts), so both follow
+    /// `cacheWrite1h` at `message_start` and `reasoning` at `message_delta`, so both follow
     /// `cost`.
     #[test]
     fn usage_without_an_order_appends_optional_counters_after_cost() {
@@ -2731,7 +2708,7 @@ mod tests {
         assert_eq!(usage_text(&read), text);
     }
 
-    /// openai-responses-shared.ts builds `{ input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost }`.
+    /// The OpenAI Codex provider builds `{ input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost }`.
     #[test]
     fn usage_with_splits_before_total_writes_reasoning_before_total_tokens() {
         let mut usage = Usage {

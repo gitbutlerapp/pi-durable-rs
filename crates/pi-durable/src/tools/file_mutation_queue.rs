@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/tools/file-mutation-queue.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - The tail of each chain is a shared future; releasing the slot is a guard's drop, so a mutation whose future is
-//!   dropped (Rust's cancellation, which a promise has no counterpart of) still lets the next one run, after the
-//!   previous one, as upstream's `finally` does.
-//! - A failed environment call (`getOrThrow`) returns its `FileError` in an [`AbortReason`].
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::LazyLock;

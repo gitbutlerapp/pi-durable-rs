@@ -1,5 +1,3 @@
-//! Port of packages/coding-agent/src/core/virtual-models.ts at upstream 0b251093e.
-//!
 //! Virtual models are catalog entries that route each request to a physical model.
 //!
 //! The selection (`model_change`, `agent.state.model`, `ctx.model`) may name a virtual model.
@@ -10,11 +8,9 @@
 //! separately and adds them to the provider's catalog with `withVirtualModels()`, so any provider,
 //! including one with physical models, can list several virtual models.
 //!
-//! Partial (tasks.toml): upstream imports only the `SessionEntry` type from session-manager.ts, which is not ported.
 //! [`SessionEntry`] below has the entry types and fields this file reads; every other entry is `Other`.
 //!
-//! Deviations:
-//! - `AgentMessage` (pi-agent-core, out of scope) is pi-ai's `Message`: the functions here read only assistant
+//! - `AgentMessage` (pi-agent-core) is pi-ai's `Message`: the functions here read only assistant
 //!   messages, which both unions share.
 //! - Router state (`TState`, any JSON-serializable value) is a `serde_json::Value`; `undefined` is `None`.
 //! - `isVirtualModel({ api })` takes anything with an `api` ([`HasApi`]): models and assistant messages.
@@ -207,19 +203,18 @@ pub fn find_latest_response(messages: &[Message]) -> Option<&AssistantMessage> {
     })
 }
 
-/// The session entries this file reads (`SessionEntry` of session-manager.ts, which sync/paths.toml maps to this
-/// file).
+/// The session entries this file reads (`SessionEntry`).
 #[derive(Clone, Debug, PartialEq)]
 #[allow(
     clippy::large_enum_variant,
-    reason = "entries hold their message by value as upstream does"
+    reason = "entries hold their message by value"
 )]
 pub enum SessionEntry {
-    /// `ModelChangeEntry` of session-manager.ts: `{ type: "model_change", provider, modelId }`.
+    /// `ModelChangeEntry`: `{ type: "model_change", provider, modelId }`.
     ModelChange { provider: String, model_id: String },
-    /// `SessionMessageEntry` of session-manager.ts: `{ type: "message", message }`.
+    /// `SessionMessageEntry`: `{ type: "message", message }`.
     Message { message: Message },
-    /// `CustomEntry` of session-manager.ts: `{ type: "custom", customType, data }`.
+    /// `CustomEntry`: `{ type: "custom", customType, data }`.
     Custom {
         custom_type: String,
         data: Option<Value>,

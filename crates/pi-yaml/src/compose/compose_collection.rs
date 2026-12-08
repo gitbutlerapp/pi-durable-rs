@@ -1,5 +1,4 @@
-//! Port of yaml 2.9.0 dist/compose/compose-collection.js, with the `resolve` of the collection tags
-//! (dist/schema/common/{map,seq}.js, dist/schema/yaml-1.1/{set,omap,pairs}.js).
+//! Composes collections, with the `resolve` of the collection tags (map, seq, set, omap, pairs).
 
 use super::composer::{ComposeContext, ErrorSource, OnError};
 use super::resolve_block_map::resolve_block_map;
@@ -142,7 +141,7 @@ fn collection_of(tag: &str) -> Option<CollectionType> {
     }
 }
 
-/// `set.resolve` of yaml-1.1/set.js.
+/// `set.resolve`.
 fn resolve_set(ctx: &mut ComposeContext, map: NodeId, on_error: &mut dyn FnMut(String)) {
     if ctx.nodes.get(map).is_map() {
         if ctx.nodes.has_all_null_values(map, true) {
@@ -157,7 +156,7 @@ fn resolve_set(ctx: &mut ComposeContext, map: NodeId, on_error: &mut dyn FnMut(S
     }
 }
 
-/// `resolvePairs` of yaml-1.1/pairs.js.
+/// `resolvePairs`.
 fn resolve_pairs(ctx: &mut ComposeContext, seq: NodeId, on_error: &mut dyn FnMut(String)) {
     let NodeKind::Seq { items, .. } = &ctx.nodes.get(seq).kind else {
         on_error("Expected a sequence for this tag".to_owned());
@@ -230,7 +229,7 @@ fn resolve_pairs(ctx: &mut ComposeContext, seq: NodeId, on_error: &mut dyn FnMut
     }
 }
 
-/// `omap.resolve` of yaml-1.1/omap.js.
+/// `omap.resolve`.
 fn resolve_omap(ctx: &mut ComposeContext, seq: NodeId, on_error: &mut dyn FnMut(String)) {
     resolve_pairs(ctx, seq, on_error);
     let mut seen_keys: Vec<ScalarValue> = Vec::new();

@@ -1,21 +1,6 @@
-//! Port of packages/durable/src/harness/generation.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Phases read and write `pi.live` through the explicit draft API (`chord::delta::Draft`); objects written whole
-//!   are built as JSON in the key order upstream's literals and spreads give, such as a tool slot's
-//!   `{ callId, name, taskId, status }`, which `ToolSlot`'s declared order would not give.
-//! - A `finish` checkpoint stores its run summary as upstream's `{ ...end, first }` orders it: `reason`, `answer`,
-//!   `last`, then `first`.
-//! - Hooks get the task runtime as a `HookApi` through `scheduler::RuntimeHookApi`, which forwards to the runtime.
-//! - The partial throttle of `streamResponse` arms the runtime's timer as upstream does; the timer's callback signals
-//!   the streaming loop, which starts the commit, so one future drives events, timer and commit.
-//! - The provider session IDs upstream keeps per runtime in `providerSessionsByRuntime` come from a
-//!   [`ProviderSessions`] attached to the runtime's signal; without one the session ID is recorded nowhere else.
-//! - `createGeneration` passes `submissionIds` through the Session's own `Transaction`, the only `Tx` that takes them.
-//! - `endedByCrashes` marks the JSON form of the terminal state (`scheduler::ended_by_crashes`).
-//! - A `beforeProviderRequest` chain that rejects fails pi-ai's `onPayload` with a [`ProviderPayloadError`], which
-//!   carries the rejection's reason as the provider's thrown error.
-//! - Hook rejections are `PlainError`s; the aggregate of several is `HookTaskRequestsRejected`.
+//! Objects written whole to `pi.live` are built as JSON in the key order the TypeScript pi-durable writes, such as a
+//! tool slot's `{ callId, name, taskId, status }`, which `ToolSlot`'s declared order would not give. A `finish`
+//! checkpoint stores its run summary in the order `reason`, `answer`, `last`, then `first`, for the same reason.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -107,7 +92,7 @@ pub enum GenerationCheckpoint {
     #[serde(rename_all = "camelCase")]
     Prepare {
         attempt: f64,
-        /// The blocking compaction this generation waited for; it starts no other compaction (spec §8.3).
+        /// The blocking compaction this generation waited for; it starts no other compaction.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         compacted: Option<TaskId>,
         /// Error text of the overflow that started `compacted`; checked once when `prepare` resumes.
@@ -153,7 +138,7 @@ pub enum GenerationCheckpoint {
         handle: DeferredHandle,
         poll_at: f64,
     },
-    /// Waiting on the round's tool tasks, which the generation owns (spec §8.5).
+    /// Waiting on the round's tool tasks, which the generation owns.
     Tools {
         /// The tool-calling answer.
         assistant: EntryId,
@@ -163,7 +148,7 @@ pub enum GenerationCheckpoint {
         pending: Vec<String>,
     },
     /// The run answered: its answer is committed and its inputs settled, and it keeps `pi.live.run` while `afterRun`
-    /// hooks are asked for tasks (spec §8.3). A crash here asks them again: nothing was created yet.
+    /// hooks are asked for tasks. A crash here asks them again: nothing was created yet.
     Finish {
         #[serde(serialize_with = "serialize_run_summary")]
         run: RunSummary,
@@ -171,7 +156,7 @@ pub enum GenerationCheckpoint {
     /// Waiting on the tasks `afterRun` hooks asked for, which the generation owns; then the run ends.
     Drain { answer: EntryId, tasks: Vec<TaskId> },
     /// The round is complete and waits on the tasks `afterTools` hooks asked for, which the generation owns; then it
-    /// ends as the `tools` phase ends it (spec suspendable §6). A crash before they exist asks the hooks again.
+    /// ends as the `tools` phase ends it. A crash before they exist asks the hooks again.
     #[serde(rename = "afterTools")]
     AfterTools {
         assistant: EntryId,
@@ -244,8 +229,7 @@ const DEFAULT_POLL_AFTER_MS: f64 = 5000.0;
 /// The generation's task kind.
 const GENERATION_NAME: &str = "pi.generation";
 
-/// The provider session IDs of a runtime's Harness (upstream's `providerSessionsByRuntime`), attached to the
-/// runtime's signal by the scheduler.
+/// The provider session IDs of a runtime's Harness, attached to the runtime's signal by the scheduler.
 #[derive(Clone, Default)]
 pub struct ProviderSessions(pub Arc<Mutex<HashSet<String>>>);
 
@@ -307,7 +291,7 @@ pub static GENERATION_TASK: LazyLock<
     .expect("a valid task kind")
 });
 
-// Helpers of the Rust port: errors, JSON, drafts and commits.
+// Helpers: errors, JSON, drafts and commits.
 
 fn error(message: impl Into<String>) -> AbortReason {
     AbortReason::error(PlainError {
@@ -718,7 +702,7 @@ async fn request(task: Running, runtime: Runtime, context: Context) -> Result<()
         return end_cut_off(&runtime, &task, &context).await;
     }
     let checkpoint = checkpoint_of(&task)?;
-    // The host stopped while this request was in flight: a failed attempt, not a resend (spec §8.3).
+    // The host stopped while this request was in flight: a failed attempt, not a resend.
     if task.restarts.is_some() {
         return interrupted(&runtime, &checkpoint, &context).await;
     }
@@ -1147,7 +1131,7 @@ async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), 
         cancel_deferred(&runtime, &polled.0, &polled.1, &context).await?;
     }
     let conversation_id = runtime.conversation_id();
-    // Runs after the round's tool tasks are terminal; calls never started get `aborted` results (spec §8.5),
+    // Runs after the round's tool tasks are terminal; calls never started get `aborted` results,
     // unoffered ones `tool_unavailable`.
     let unstarted = match &checkpoint {
         GenerationCheckpoint::Tools {
@@ -1189,7 +1173,7 @@ async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), 
                             call,
                             &result,
                             ToolResultMeta {
-                                // Read per result, as upstream's `{ timestamp: runtime.now() }`.
+                                // Read per result.
                                 timestamp: runtime_.now()?,
                                 duration_ms: None,
                             },
@@ -1286,7 +1270,7 @@ enum Threshold {
     Background,
 }
 
-/// Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
+/// Which threshold compaction preparation starts before its request: `blocking` above
 /// `contextWindow - reserveTokens`, `background` above the background threshold, and only when range selection finds
 /// a cut. The caller starts a background one only while no compaction is listed.
 fn threshold_compaction(
@@ -1361,7 +1345,7 @@ async fn fail_model_error(
 }
 
 /// The host stopped while this attempt's request or poll was in flight (`TaskRecord.restarts`): a failed attempt
-/// under `settings.retry` (spec §8.3). The committed partial becomes an aborted entry; the next attempt follows the
+/// under `settings.retry`. The committed partial becomes an aborted entry; the next attempt follows the
 /// backoff, a poll's by polling its deferred response again, or, with no retry left, the run ends `interrupted`.
 async fn interrupted(
     runtime: &Runtime,
@@ -1460,7 +1444,7 @@ async fn interrupted(
         .await
 }
 
-/// End a run whose generation was cut off `settings.restartLimit` times in a row (spec §5.4). At the limit it still
+/// End a run whose generation was cut off `settings.restartLimit` times in a row. At the limit it still
 /// keeps a committed partial as an aborted entry and cancels a deferred response it polled; past the limit that
 /// cleanup may be what cut it off, so it ends without it.
 async fn end_cut_off(
@@ -1646,7 +1630,7 @@ async fn prepare_failure(tx: &dyn Tx, runtime: &Runtime) -> Result<Failure, Abor
 }
 
 /// End a failed run, settling its inputs with `end`, and do with the inputs queued behind it what
-/// `settings.afterFailedRun` says (spec §6): keep them, start the next run with them, or withdraw them.
+/// `settings.afterFailedRun` says: keep them, start the next run with them, or withdraw them.
 async fn end_failed_run(
     tx: &dyn Tx,
     runtime: &Runtime,
@@ -1982,7 +1966,7 @@ async fn stream_response(
             biased;
             flushed = async { in_flight.as_mut().expect("a commit in flight").await }, if in_flight.is_some() => {
                 in_flight = None;
-                // Upstream leaves this rejection unhandled: a report after the invocation ended reaches no one.
+                // A report after the invocation ended reaches no one, so the rejection is dropped.
                 drop(flushed);
                 if pending.is_some() {
                     timer = Some(arm());
@@ -2250,7 +2234,7 @@ fn stop_reason_text(reason: StopReason) -> String {
         .unwrap_or_default()
 }
 
-/// A final answer; the final boundary places queued items (spec §6). The first `onYield` result wins: a continuation
+/// A final answer; the final boundary places queued items. The first `onYield` result wins: a continuation
 /// appends a user message and hands the run to a successor generation, but only when the inbox holds no user item and
 /// no reset; tasks decide whether the answer stands, in `yield`. Otherwise the run's inputs settle `done`; with
 /// `afterRun` hooks selected the run waits for the tasks they ask for, in `finish` and `drain`, before the final
@@ -2485,7 +2469,7 @@ fn after_tools_decision(result: &JsonValue) -> Option<AfterToolsDecision> {
     }
 }
 
-/// Whether the phase's agent selects an `afterRun` hook, so a run that answers waits for its tasks (spec §8.3).
+/// Whether the phase's agent selects an `afterRun` hook, so a run that answers waits for its tasks.
 async fn asks_after_run(runtime: &Runtime, context: &Context) -> Result<bool, AbortReason> {
     let agent = runtime.agent(context).await?;
     let hooks = agent_hooks(&agent, GENERATION_NAME);
@@ -2496,7 +2480,7 @@ async fn asks_after_run(runtime: &Runtime, context: &Context) -> Result<bool, Ab
     }))
 }
 
-/// Commit A of a run that answered with `afterRun` hooks selected (spec §8.3): settle the run's inputs `done` with
+/// Commit A of a run that answered with `afterRun` hooks selected: settle the run's inputs `done` with
 /// the answer and keep `pi.live.run` for the after-run tasks, then ask the hooks in `finish`. The final boundary waits
 /// for the run's end, so queued items stay queued.
 fn hold_run(
@@ -2670,7 +2654,7 @@ async fn create_hook_tasks(
     Ok(tasks)
 }
 
-/// Commit B of a run that answered (spec §8.3): its after-run tasks are terminal, or there were none. Place what the
+/// Commit B of a run that answered: its after-run tasks are terminal, or there were none. Place what the
 /// final boundary selects, end the run, and start the next one for selected user items.
 async fn end_answered_run(
     runtime: &Runtime,
@@ -2713,7 +2697,7 @@ async fn end_answered_run(
         .await
 }
 
-/// End a run that answered once its `finish` or `drain` phase was cut off `settings.restartLimit` times (spec §5.4):
+/// End a run that answered once its `finish` or `drain` phase was cut off `settings.restartLimit` times:
 /// the run answered, so it ends `completed`, without a failure and without the tasks it would still have waited for,
 /// marked so the scheduler reports it `task_interrupted`. Queued items stay queued, as after a failed run.
 async fn end_answered_cut_off(
@@ -2748,7 +2732,7 @@ async fn end_answered_cut_off(
         .await
 }
 
-/// Whether an answer's `onYield` continuation is taken (spec §8.3), decided from the inbox before the final boundary
+/// Whether an answer's `onYield` continuation is taken, decided from the inbox before the final boundary
 /// places anything: only when it holds no user item, of which the boundary would select one, and no reset, which would
 /// otherwise run first. A continuation starts the turn count over.
 fn takes_continuation(
@@ -2773,7 +2757,7 @@ fn takes_continuation(
     Ok(!has_queued_reset(&from_json::<Vec<_>>(items)?))
 }
 
-/// Append the tool-calling answer and start its tool round in one commit (spec §8.3). Every call gets a tool task
+/// Append the tool-calling answer and start its tool round in one commit. Every call gets a tool task
 /// owned by the generation, in call order, only the first one now when the round is sequential; a call to a tool the
 /// request did not offer is flagged, and its task settles `tool_unavailable`. The generation then waits for them in
 /// its `tools` phase, keeping the run.
@@ -2960,7 +2944,7 @@ async fn round_slots(
 /// End a tool round: apply its controls, append a `handoff`'s reset, and then end the run at the final boundary
 /// (`terminate`, asked by every call or by an `afterTools` task), end it like a failure at the conversation's turn
 /// limit (`turn_limit`), end it at a queued reset, or hand it to the next generation at the `postTools` boundary, in
-/// the handoff's new context when there is one (spec §8.5).
+/// the handoff's new context when there is one.
 async fn end_tool_round(
     runtime: &Runtime,
     assistant: EntryId,
@@ -3265,7 +3249,7 @@ pub fn hand_over(live: &Draft, from: TaskId, to: TaskId) -> Result<(), AbortReas
     Ok(())
 }
 
-// Conversions of the Rust port between Durable's and pi-ai's option types.
+// Conversions between Durable's and pi-ai's option types.
 
 /// `{ ...streamOptions }` as pi-ai's simple stream options.
 fn simple_stream_options(stream: &ConversationStreamOptions) -> SimpleStreamOptions {
@@ -3326,7 +3310,6 @@ mod tests {
         ROOT_CONVERSATION_ID, SubmissionStatus, SubmissionType, TaskOutcomeError, TaskRecord,
     };
 
-    /// The app's patch change 4, cache-retention (patches/README.md).
     #[test]
     fn conversation_stream_options_lays_the_conversation_s_cache_retention_over_the_harness_s() {
         use crate::harness::agent::{resolve_agent, resolve_settings};
@@ -3368,7 +3351,7 @@ mod tests {
     }
 
     /// `{ ...settings.stream, cacheRetention }` keeps the harness's keys in their order, with `cacheRetention` in its
-    /// place when the harness's options have it and last otherwise (the app's patch change 4).
+    /// place when the harness's options have it and last otherwise.
     #[test]
     fn conversation_stream_options_keep_the_key_order_of_the_spread() {
         use pi_ai::types::CacheRetention;
@@ -3455,7 +3438,7 @@ mod tests {
         .unwrap()
     }
 
-    /// The scheduler's fault of a generation goes through `convert_partial()` (`settleSchedulerOutcome` upstream): the
+    /// The scheduler's fault of a generation goes through `convert_partial()`: the
     /// committed partial becomes an aborted assistant entry without `byTaskId`, its usage is counted, and the run ends
     /// `faulted`.
     #[tokio::test]
@@ -3546,7 +3529,7 @@ mod tests {
     }
 
     /// `convert_partial()` appends `{ ...copyJson(partial), stopReason: "aborted" }`: the stored partial's keys in their
-    /// order, such as `responseId` that a TypeScript provider sets after `timestamp`, and the keys `AssistantMessage`
+    /// order, such as `responseId` that a provider sets after `timestamp`, and the keys `AssistantMessage`
     /// does not model, with `stopReason` in its place.
     #[tokio::test]
     async fn convert_partial_keeps_the_stored_key_order_and_unmodeled_keys() {
@@ -3591,7 +3574,7 @@ mod tests {
     }
 
     /// `convert_partial()`'s `copyJson(partial)` copies the content blocks as they are stored too: each block's keys in
-    /// their order and the keys the block types do not model, such as a provider's that this port does not model.
+    /// their order and the keys the block types do not model, such as a provider's.
     #[tokio::test]
     async fn convert_partial_keeps_the_stored_block_key_order_and_unmodeled_keys() {
         let session = session_with_root().await;
@@ -3640,7 +3623,7 @@ mod tests {
         .unwrap();
     }
 
-    /// A `file` block as the agent app writes it for an attachment in a user message. Upstream pi-ai has no such type.
+    /// A `file` block as the agent app writes it for an attachment in a user message. pi-ai has no such type.
     fn file_block() -> JsonValue {
         json!({
             "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
@@ -3648,8 +3631,8 @@ mod tests {
         })
     }
 
-    /// A stored entry whose message holds a block of a type the port does not model reads and writes back byte for
-    /// byte, as TypeScript, whose types are erased, reads and writes it.
+    /// A stored entry whose message holds a block of a type pi-ai does not model reads and writes back byte
+    /// for byte.
     #[tokio::test]
     async fn an_entry_with_a_file_block_reads_and_writes_back_unchanged() {
         let stored = pi_js::stringify(&json!({
@@ -3698,7 +3681,7 @@ mod tests {
         .unwrap();
     }
 
-    /// `convert_partial()`'s `copyJson(partial)` copies an assistant block of a type the port does not model as it is
+    /// `convert_partial()`'s `copyJson(partial)` copies an assistant block of a type pi-ai does not model as it is
     /// stored.
     #[tokio::test]
     async fn convert_partial_copies_blocks_of_unknown_types_unchanged() {
@@ -3926,7 +3909,7 @@ mod tests {
     }
 
     #[test]
-    fn checkpoints_keep_upstream_key_order() {
+    fn checkpoints_keep_typescript_key_order() {
         let finish = GenerationCheckpoint::Finish {
             run: RunSummary {
                 reason: RunSummaryReason::Terminate,

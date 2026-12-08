@@ -1,13 +1,9 @@
-//! Port of packages/chord/src/delta/apply-immutable-trusted.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
 //! - Copy on write is `Arc::make_mut` (see `delta`'s header): a container is copied when anything else holds it, which
-//!   is what upstream's `owned` set tracks, so each touched container is copied once per call.
-//! - Upstream trusts the ops and lets a bad one throw a `TypeError` or write past the end; Rust returns the same
-//!   `TypeError` messages and clamps splice offsets to the array, since an index out of range would panic.
-//!
-//! Not ported: `DATA_DESCRIPTOR`, `defineData`, `shallowCopy`: JavaScript property descriptors and object copies;
-//! a Rust write is an assignment and a copy is `Arc::make_mut`.
+//!   is what TypeScript chord's `owned` set tracks, so each touched container is copied once per call.
+//! - TypeScript chord trusts the ops and lets a bad one throw a `TypeError` or write past the end; Rust returns the
+//!   same `TypeError` messages and clamps splice offsets to the array, since an index out of range would panic.
+//! - A Rust write is an assignment and a copy is `Arc::make_mut`, so there is no `DATA_DESCRIPTOR`, `defineData` or
+//!   `shallowCopy`.
 
 use std::sync::Arc;
 

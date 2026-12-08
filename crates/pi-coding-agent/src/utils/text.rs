@@ -1,6 +1,4 @@
-//! Port of packages/coding-agent/src/utils/text.ts at upstream 0b251093e.
-//!
-//! Deviations: `splitBom` returns a [`SplitBom`] that borrows the text from its input instead of a copied string.
+//! `splitBom` returns a [`SplitBom`] that borrows the text from its input instead of a copied string.
 
 /// What [`split_bom`] returns: the byte order mark, `"\u{FEFF}"` or empty, and the text after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

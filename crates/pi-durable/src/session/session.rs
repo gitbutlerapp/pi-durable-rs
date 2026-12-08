@@ -1,41 +1,17 @@
-//! Port of packages/durable/src/session/session.ts at upstream 0b251093e.
+//! `SessionImpl` lives in an `Arc` (`SessionImpl::new` returns one) and its state behind a mutex that is never held
+//! across an await or a call out of the Session. The transaction host, the writer host and the gated Storage hold a
+//! `Weak` reference to it.
 //!
-//! Deviations from upstream:
-//! - `SessionImpl` lives in an `Arc` (`SessionImpl::new` returns one) and its state behind a mutex that is never held
-//!   across an await or a call out of the Session. The transaction host, the writer host and the gated Storage hold
-//!   a `Weak` reference to it.
-//! - The members a subclass overrides (`report`, `conversationCreated`, `membershipKeys`, `beforeClose`) are the
-//!   methods of [`SessionHooks`], which the Harness sets with [`SessionImpl::set_hooks`]; without hooks they do what
-//!   upstream's base class does. `writeAtClose` and `storage` are public.
-//! - The line (`#tail`) is a [`LineTail`]: the job before starts the next one as it leaves the line. The outcome fence
-//!   (`#fence`), a promise chain upstream, is the set of jobs whose outcome is not settled and the deliveries waiting
-//!   for them ([`SessionImpl::fence`]): a chain of nested futures would poll as deep as it is long, and overflow the
-//!   stack with tens of thousands of queued jobs, where a promise chain does not. `#enqueue` and `#maintain` register a
-//!   job in line order when they are called, as upstream does, and spawn it as a task on the Session's core
-//!   (`core_thread`) when the line reaches it, as `#tail.then(...)` queues its callback then (`spawn_job`), so it runs
-//!   as a promise chain does, whether or not anyone polls the handle they return. Dropping the handle does not cancel
-//!   the job. Their callbacks are therefore `'static`.
-//! - `queueMicrotask` and `SETTLED.then` (the host dispatch of a commit) spawn a task on the core: it runs after the
-//!   publication that queued it, before the continuations of the waits that publication resolves.
-//! - Errors (`unknown`) are [`AbortReason`]s. The throw of a host observer (`advance` and `end`), a close listener, a
-//!   telemetry adapter and a Storage scope is its `Err`, which the Session handles as upstream's catch does. A panic
-//!   is a bug and is not caught.
-//! - The clock (`now`) and the retention callbacks return their throw as `Err`, which the Session handles as
-//!   upstream's catch does: now, and the default.
-//! - The overloads of `snapshot`, `watchDoc`, `observeDoc` and `snapshotAsOf` take the owner and key as [`DocArgs`].
-//!   `snapshotAsOf`'s `at` is an [`EntryId`]; it is checked to be a safe integer.
-//! - `observeCommits`, `subscribeClose` and `followCommits` throw on a failed or closed Session. Through the
-//!   [`Session`] trait, whose methods return no error, `observe_commits` then ends the observer `failed` with the
-//!   error and `subscribe_close` returns a detach that does nothing; [`SessionImpl::try_observe_commits`] and
-//!   [`SessionImpl::try_subscribe_close`] return the error.
-//! - Upstream's Harness is a Session subclass, so whatever keeps the Session alive keeps the Harness. Here the Harness
-//!   owns the Session and the Session holds it weakly through its hooks. Each pending reference upstream's closures
-//!   make (a timer, a queued dispatch, an attached observer or watch) holds a [`KeepAlive`]: the Session and, while
-//!   it has one, its owner, released when the reference ends.
-//! - `ownsTransaction(tx)` downcasts the `&dyn Tx` (`Tx::as_any`) and returns the [`Transaction`].
-//! - A guarded observer's `advance` returns its throw as `Err`; there are no thenables to observe.
-//! - `GuardedStorage`'s set of calls underway is a count with a notifier. `toWellFormed` of a document key is the key
-//!   itself: a Rust string has no lone surrogates.
+//! The line is a [`LineTail`]: the job before starts the next one as it leaves the line. The outcome fence is the set
+//! of jobs whose outcome is not settled and the deliveries waiting for them (`fence`): a chain of nested
+//! futures would poll as deep as it is long, and overflow the stack with tens of thousands of queued jobs. `enqueue`
+//! and `maintain` register a job in line order when they are called, and spawn it as a task on the Session's core
+//! (`core_thread`) when the line reaches it (`spawn_job`), so it runs whether or not anyone polls the handle they
+//! return. Dropping the handle does not cancel the job.
+//!
+//! The Harness owns the Session, and the Session holds it weakly through its hooks. Each pending reference (a timer, a
+//! queued dispatch, an attached observer or watch) holds a [`KeepAlive`]: the Session and, while it has one, its owner,
+//! released when the reference ends.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -107,7 +83,7 @@ pub enum ObservedCommit {
 pub type InternalListener =
     Arc<dyn Fn(&ObservedCommit, &Context) -> Result<(), AbortReason> + Send + Sync>;
 
-/// Release of a pin (`#pinDocument`); idempotent.
+/// Release of a pin (`pin_document`); idempotent.
 type Unpin = Arc<dyn Fn() + Send + Sync>;
 
 /// A held document (`HeldDocument`) as the Session keeps it: pinned in the cache until stored.
@@ -153,9 +129,9 @@ impl DocumentSweep {
     }
 }
 
-/// The disarm of a timer the Session publishes under its lock and arms after releasing it, where upstream arms and
-/// stores it in one synchronous step. A disarm that comes first, from a close or a re-arm on another thread, is
-/// remembered, and the timer is disarmed as soon as it is stored: a pending timer keeps the Session and its owner.
+/// The disarm of a timer the Session publishes under its lock and arms after releasing it. A disarm that comes first,
+/// from a close or a re-arm on another thread, is remembered, and the timer is disarmed as soon as it is stored: a
+/// pending timer keeps the Session and its owner.
 #[derive(Default)]
 struct ArmedDisarm(Mutex<ArmedState>);
 
@@ -187,8 +163,8 @@ impl ArmedDisarm {
     }
 }
 
-/// A pending reference to a Session, as upstream's closures make: the Session and, while it has one, its owner (the
-/// Harness), since upstream's Session is the Harness. Taken where the reference starts and dropped where it ends.
+/// A pending reference to a Session: the Session and, while it has one, its owner (the Harness). Taken where the
+/// reference starts and dropped where it ends.
 #[derive(Clone)]
 pub struct KeepAlive {
     session: Arc<SessionImpl>,
@@ -275,7 +251,7 @@ fn signal() -> (oneshot::Sender<()>, Signal) {
 /// so does the job, in line order, whatever its caller polls. Dropping the handle does not cancel the job. A panic in
 /// the job resumes in whoever awaits the handle.
 ///
-/// The job starts as upstream's `this.#tail.then(...)` callback does, a microtask after the tail settled: it is
+/// The job starts a microtask after the tail settled: it is
 /// spawned once `previous` settles, now on a settled tail, and runs after what is queued on the core already. A task
 /// spawned at the call instead would run at its place in the queue at the call, ahead of what the jobs before it queue
 /// as they run.
@@ -306,16 +282,14 @@ fn spawn_job<R: Send + 'static>(
     .boxed()
 }
 
-/// The microtasks between the settling of a line job's work and the settling of upstream's `#tail` in `#enqueue()`:
-/// `#onLine`'s `await work(...)` resumes and its promise settles (1), the async callback's promise that adopted it
-/// settles a microtask later (2), `ran`, which adopted that, another later (3), and `#tail = ran.then(ignore, ignore)`
-/// another (4). The next job's callback runs a microtask after that, and `outcome`'s reaction to `ran` in the same
-/// microtask as `#tail`'s, after it.
+/// The microtasks between the settling of a line job's work and the settling of the line's tail: the job's line part
+/// resumes and settles (1), the callback that adopted it settles a microtask later (2), `ran`, which adopted that,
+/// another later (3), and the tail another (4). The next job's callback runs a microtask after that, and `outcome`'s
+/// reaction to `ran` in the same microtask as the tail's, after it.
 const LINE_TAIL_TICKS: usize = 4;
 
-/// The microtasks between the settling of a `#maintain()` job's work and the settling of its `ran`, whose callback
-/// returns `#onLine`'s promise from a plain arrow (session.ts:1671): `#onLine`'s promise settles (1), and `ran`, which
-/// adopted it, a microtask later (2). `#tail` settles a microtask after `ran`.
+/// The microtasks between the settling of a `maintain()` job's work and the settling of its `ran`: the job's line part
+/// settles (1), and `ran`, which adopted it, a microtask later (2). The tail settles a microtask after `ran`.
 const MAINTAIN_RAN_TICKS: usize = 2;
 
 /// The end of the line: settles once the last job enqueued is through its line part, and then starts what waits for
@@ -459,8 +433,7 @@ fn date_now() -> f64 {
     pi_js::globals::date_now()
 }
 
-/// The members upstream's subclasses override: the Harness implements them. Each default does what the base class
-/// does.
+/// The members the Harness implements. Each default is what a Session without a Harness does.
 #[async_trait]
 pub trait SessionHooks: Send + Sync {
     /// Internal: the Session's failure, and errors of listeners, which never fail what ran them. A plain Session drops
@@ -552,7 +525,7 @@ struct State {
     next_index: usize,
     /// The job on the line, while one runs: its index, and whether it waited at a gate.
     current: Option<Arc<Job>>,
-    /// Upstream's `#fence`: settles once the newest job `enqueue()` registered, and every one before it, has its
+    /// The fence: settles once the newest job `enqueue()` registered, and every one before it, has its
     /// outcome.
     fence: Signal,
     last_delivered: i64,
@@ -619,8 +592,7 @@ pub struct SessionImpl {
     failed: Shared<BoxFuture<'static, AbortReason>>,
     closed: Shared<BoxFuture<'static, SessionEnd>>,
     state: Mutex<State>,
-    /// Test hook: sees every key `touch()` gets before it looks for a writer. Upstream tests replace `touch` on the
-    /// instance instead.
+    /// Test hook: sees every key `touch()` gets before it looks for a writer.
     #[cfg(feature = "test-hooks")]
     touch_hook: Mutex<Option<TouchHook>>,
     /// The thread the Session's core runs on (`core_thread`); last, so it stops after the rest is dropped.
@@ -757,12 +729,12 @@ impl SessionImpl {
         self.core.handle()
     }
 
-    /// Rust only: run host code on the Session's core. `work` is called on the core and the future it returns runs as
-    /// a task of the core, so its calls into the Session run at once and its continuations are tasks of the core: it
-    /// gets upstream's full order (PORTING.md, "Ordering guarantees"), as code on the Session's event loop does,
-    /// whatever runtime the caller uses. A caller off the core is only resumed before the core's next step, so a host
-    /// on any runtime drives the Session through it where a continuation must run before the core's next step; only the
-    /// caller's own continuation after it awaited the result runs off the core ([`CoreHandle::run`]).
+    /// Run host code on the Session's core. `work` is called on the core and the future it returns runs as a task of
+    /// the core, so its calls into the Session run at once and its continuations are tasks of the core: it gets the
+    /// full ordering guarantees, whatever runtime the caller uses. A caller off the core is only resumed before the
+    /// core's next step, so a host on any runtime drives the Session through it where a continuation must run before
+    /// the core's next step; only the caller's own continuation after it awaited the result runs off the core
+    /// ([`CoreHandle::run`]).
     pub fn run_on_core<R, F, Fut>(&self, work: F) -> BoxFuture<'static, R>
     where
         R: Send + 'static,
@@ -941,8 +913,7 @@ impl SessionImpl {
         )
     }
 
-    /// For tests: call `hook` with every key `touch()` gets, before it looks for a writer, as upstream tests do by
-    /// replacing `touch` on the instance; `None` removes it.
+    /// For tests: call `hook` with every key `touch()` gets, before it looks for a writer; `None` removes it.
     #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn set_touch_hook(&self, hook: Option<TouchHook>) {
@@ -1110,7 +1081,6 @@ impl SessionImpl {
                 async move {
                     session.assert_healthy()?;
                     let storage: Arc<dyn Storage> = session.gated.clone();
-                    // `{ value: await job(this.#gated) }`.
                     Ok(Ran::value(
                         crate::session::core_thread::returned(job(storage)).await?,
                     ))
@@ -1419,8 +1389,8 @@ impl SessionImpl {
                 unstored = Some(error);
             }
         }
-        // The host dispatch of the last publication (`notify_hosts()`) is a task of its own, where upstream's is a
-        // microtask that runs before this continuation: let it run before the observers end.
+        // The host dispatch of the last publication (`notify_hosts()`) is a task of its own: let it run before the
+        // observers end.
         tokio::task::yield_now().await;
         let (observers, end) = {
             let mut state = self.state.lock();
@@ -1493,12 +1463,11 @@ impl SessionImpl {
         }
     }
 
-    /// Rust only: the report of a guarded observer, a listener error, with the call's context when `with_context`
-    /// (`Session.observeCommits()`) or without it (`(error) => this.report(error)`). Upstream's closes over the
-    /// Session; this one holds it weakly, since the work an observer's `advance` returns holds the report on the
-    /// Session's own core, where a strong reference would keep the Session and its core alive for as long as that
-    /// work is pending. A report once the Session is gone is dropped. The guard's `detach` holds the Session while the
-    /// observer is attached, as upstream's closures do.
+    /// The report of a guarded observer, a listener error, with the call's context when `with_context`
+    /// (`Session.observeCommits()`) or without it. It holds the Session weakly, since the work an observer's `advance`
+    /// returns holds the report on the Session's own core, where a strong reference would keep the Session and its core
+    /// alive for as long as that work is pending. A report once the Session is gone is dropped. The guard's `detach`
+    /// holds the Session while the observer is attached.
     pub fn guard_report(&self, with_context: bool) -> GuardReport {
         let session = self.weak.clone();
         Arc::new(move |error, context: Option<&Context>| {
@@ -1577,7 +1546,7 @@ impl SessionImpl {
         crate::off_core_sync!(self.core(), this = self.arc(), [] => this.try_observe_commits(observer));
         self.assert_usable()?;
         let id = self.next_listener();
-        // The detach closes over the Session, as upstream's does: an attached observation keeps its Session and its
+        // The detach holds the Session: an attached observation keeps its Session and its
         // owner alive. The guard drops it once it detaches or ends, which breaks the cycle through
         // `commit_listeners`. The report holds the Session weakly (`guard_report`).
         let session = self.keep_alive();
@@ -1622,9 +1591,8 @@ impl SessionImpl {
         })))
     }
 
-    // early: needed by durable-harness-tests-lifecycle
     /// The number of internal commit followers (`followCommits`), for tests that check an acquisition cancelled on the
-    /// line leaves none behind; upstream's test wraps `followCommits` to count them.
+    /// line leaves none behind.
     #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn commit_follower_count(&self) -> usize {
@@ -1783,8 +1751,7 @@ impl SessionImpl {
             }
             (sweep, delay)
         };
-        // The pending sweep keeps the Session and its owner alive until it fires or is disarmed, as upstream's timer
-        // closure does.
+        // The pending sweep keeps the Session and its owner alive until it fires or is disarmed.
         let session = self.keep_alive();
         let run_sweep = sweep.clone();
         let run = move || {
@@ -1916,8 +1883,8 @@ impl SessionImpl {
             context.clone(),
             scope.unwrap_or_default(),
         );
-        // Upstream's `await change(tx)`, `await tx.settleFailure()` and `await tx.settleSuccess()` each resume a
-        // microtask after the call returned.
+        // The awaits of the change, `settle_failure()` and `settle_success()` each resume a microtask after the call
+        // returned.
         let result = match crate::session::core_thread::returned(change(&tx)).await {
             // A callback that caught a failed read must not commit, nor succeed as if it had.
             Ok(result) => self.assert_healthy().map(|()| result),
@@ -2311,7 +2278,7 @@ impl SessionImpl {
             state.hold_timer = Some(timer.clone());
             (timer, at)
         };
-        // The pending timer keeps the Session and its owner alive, as upstream's closure over it does, so what is held
+        // The pending timer keeps the Session and its owner alive, so what is held
         // is stored, and a failure reported to the owner, even when every other reference is gone; disarming it drops
         // that reference.
         let session = self.keep_alive();
@@ -2487,7 +2454,7 @@ impl SessionImpl {
     /// before the Session's own observers run, before the waits they resolve and the aborts they queue. The observers
     /// are those attached when it runs; their guards report a throw.
     fn notify_hosts(&self, publication: CommitPublication, context: &Context) {
-        // The queued dispatch keeps the Session and its owner alive until it ran, as upstream's microtask does.
+        // The queued dispatch keeps the Session and its owner alive until it ran.
         let session = self.keep_alive();
         let context = context.clone();
         drop(self.core().spawn(async move {
@@ -2555,10 +2522,10 @@ impl SessionImpl {
             },
             false,
         );
-        // The rest of upstream's async frame, its `finally` included, runs whether or not anyone polls the result.
+        // The rest, the listener's removal included, runs whether or not anyone polls the result.
         spawn_job(self.core(), &LineTail::settled(), async move {
             let attached = attached.await;
-            // Upstream's `finally { removeEventListener(...) }`. The guard also removes it when the runtime cancels
+            // Remove the listener. The guard also removes it when the runtime cancels
             // this job as it shuts down.
             drop(listener);
             let Some(attached) = attached? else {
@@ -2639,7 +2606,7 @@ impl SessionImpl {
                 drop(session);
             })
         };
-        // Upstream's report closes over the Session; a watch drops it once it ends. A guarded observer reports through
+        // The report holds the Session; a watch drops it once it ends. A guarded observer reports through
         // `guard_report` instead, which holds the Session weakly.
         let report_session = self.keep_alive();
         let observer = create(
@@ -2800,7 +2767,7 @@ impl SessionImpl {
         {
             let mut follow = follow.lock();
             follow.unsubscribe_close = Some(unsubscribe_close);
-            // Upstream's detach closes over the Session: until it runs, the observer keeps its Session and its owner
+            // The detach holds the Session: until it runs, the observer keeps its Session and its owner
             // alive.
             if follow.attached {
                 follow.session = Some(self.keep_alive());
@@ -2892,9 +2859,9 @@ impl SessionImpl {
     /// most `MAX_OUTSTANDING` jobs wait for their delivery; beyond it the line waits. The job takes its place in line
     /// order now and runs as its own task (`spawn_job()`), whether or not anyone polls the returned future.
     ///
-    /// Each promise of upstream's `#enqueue` that settles after another is a step of a core task here, and the caller
-    /// resumes in the microtask upstream's does. With W the microtask in which the work settles: `ran` settles in W+3
-    /// (`#onLine`'s `await`, then two adoptions), and `#tail` ([`LINE_TAIL_TICKS`]) and `outcome`'s reaction both in
+    /// Each promise step of the line that settles after another is a step of a core task here, so the caller resumes in
+    /// a fixed microtask. With W the microtask in which the work settles: `ran` settles in W+3 (the line part's
+    /// `await`, then two adoptions), and the tail ([`LINE_TAIL_TICKS`]) and `outcome`'s reaction both in
     /// W+4, so the next job's callback runs in W+5. `outcome`'s reaction is the outcome
     /// (O = W+4) when no commit was admitted; else it returns `result.after.then(...)`, which runs a microtask after
     /// the publication and no earlier than W+5 (A), and `outcome` adopts it, so O = A+1. `fence.then(() => outcome)`
@@ -2911,7 +2878,7 @@ impl SessionImpl {
             state.next_index += 1;
             let (line_done, tail) = LineTail::pending();
             let previous = std::mem::replace(&mut state.tail, tail);
-            // `this.#fence = fence.then(() => outcome).then(ignore, ignore)`.
+            // The next fence: settles once this job's outcome follows the current fence.
             let (next_fence, fence_signal) = signal();
             let fence = std::mem::replace(&mut state.fence, fence_signal);
             (job, previous, line_done, fence, next_fence)
@@ -2957,7 +2924,7 @@ impl SessionImpl {
                 job.index,
                 matches!(&ran, Ok(Ok(Ran { after: Some(_), .. })))
             );
-            // `ran` settles, then `#tail` and `outcome`'s reaction to `ran` in one microtask.
+            // `ran` settles, then the tail and `outcome`'s reaction to `ran` in one microtask.
             for _ in 0..LINE_TAIL_TICKS {
                 crate::session::core_thread::microtask().await;
             }
@@ -3033,7 +3000,7 @@ impl SessionImpl {
         .boxed()
     }
 
-    /// `#delivered()` and the poison check of a delivery of job `index`, which upstream's caller then sees: the
+    /// The delivered outcome and the poison check of a delivery of job `index`, which the caller then sees: the
     /// outcome, or `SessionFailed` when a failure comes before it. `None` when the job's task ended without one.
     fn take_delivery<T>(
         &self,
@@ -3119,7 +3086,7 @@ impl SessionImpl {
                 crate::session::core_thread::microtask().await;
             }
             let _ = settled.send(result);
-            // `#tail = ran.then(ignore, ignore)`.
+            // The tail settles a microtask after `ran`.
             crate::session::core_thread::microtask().await;
             drop(line_done);
         }));
@@ -3242,8 +3209,7 @@ impl Drop for CurrentGuard<'_> {
 /// A job's outcome as its caller gets it: its result, or the panic of its work, which resumes in the caller.
 type Delivered<T> = Result<Result<T, AbortReason>, Box<dyn std::any::Any + Send>>;
 
-/// Hand a delivery to the caller; without one (the job's task ended before its outcome), the caller waits forever, as
-/// nothing settles upstream's promise.
+/// Hand a delivery to the caller; without one (the job's task ended before its outcome), the caller waits forever.
 fn send_delivery<T>(
     deliver: &Mutex<Option<oneshot::Sender<Delivered<T>>>>,
     delivery: Option<Delivered<T>>,
@@ -3254,10 +3220,10 @@ fn send_delivery<T>(
     }
 }
 
-/// `fence.then(() => outcome)`, made as the task that runs this is spawned: settles in the microtask upstream's
-/// promise does. Its reaction to `fence` runs in the task's first poll, a microtask after the spawn, or once `fence`
-/// settles. It returns `outcome`, a thenable: `NewPromiseResolveThenableJob` runs a microtask later, and the reaction
-/// that settles the promise a microtask after both it ran and `outcome` settled (`core_thread::promise`).
+/// `fence.then(() => outcome)`, made as the task that runs this is spawned: settles in a fixed microtask. Its reaction
+/// to `fence` runs in the task's first poll, a microtask after the spawn, or once `fence` settles. It returns
+/// `outcome`, a thenable: `NewPromiseResolveThenableJob` runs a microtask later, and the reaction that settles the
+/// promise a microtask after both it ran and `outcome` settled (`core_thread::promise`).
 async fn fence_then_outcome(fence: Signal, outcome: Signal) {
     fence.await;
     crate::session::core_thread::microtask().await;
@@ -3281,7 +3247,7 @@ impl Drop for JobGuard {
     }
 }
 
-/// What a document observation follows (`#observeDocument`), behind a mutex never held across a call out.
+/// What a document observation follows, behind a mutex never held across a call out.
 struct Follow {
     incarnation: Option<DocumentId>,
     value: Option<JsonObject>,
@@ -3289,13 +3255,13 @@ struct Follow {
     unpin: Unpin,
     unsubscribe_commit: Option<Detach>,
     unsubscribe_close: Option<Detach>,
-    /// The Session, while attached, as upstream's detach closes over it: an observer someone references keeps its
+    /// The Session, while attached: an observer someone references keeps its
     /// Session alive until it detaches. The cycle through the Session's listeners exists only until then.
     session: Option<KeepAlive>,
     attached: bool,
 }
 
-/// The transaction host of a Session (`#host`).
+/// The transaction host of a Session.
 struct SessionTransactionHost {
     session: Weak<SessionImpl>,
     gated: Arc<GatedStorage>,
@@ -3572,7 +3538,7 @@ pub fn contained(
 }
 
 /// A synchronous observer as Durable attaches it: `Observer` (`advance` gets a `WatchCall`) or `CommitObserver`.
-/// `advance` may return work it goes on with, as upstream's may return a promise.
+/// `advance` may return work it goes on with.
 pub trait SyncObserver<A>: Send + Sync {
     fn advance(&self, call: &A, context: &Context) -> ObserverAdvance;
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
@@ -3663,11 +3629,11 @@ impl<A: 'static> GuardedObserver<A> {
         };
         match observer.advance(call, context) {
             Ok(None) => {}
-            // Work the observer goes on with, as upstream's returned promise: a failure is its throw, after the fact,
+            // Work the observer goes on with: a failure is its throw, after the fact,
             // reported with this call's context once it happens. Nothing waits for it. It runs on the Session's core,
             // so it holds nothing that keeps the Session alive: the guard's slot weakly, the report (which holds the
             // Session weakly) and not the observer, which `release` hands back. A Session dropped while it is pending
-            // stops its core, which drops it, as upstream's unsettled promise is collected with the Session.
+            // stops its core, which drops it.
             Ok(Some(work)) => {
                 let attached = Arc::downgrade(&self.attached);
                 let context = context.clone();
@@ -3752,7 +3718,7 @@ pub fn close_ends(failure: Option<&AbortReason>) -> CloseEnds {
     }
 }
 
-/// What follows a document address (`#observeDocument`'s `O`): a watch, or a guarded observer.
+/// What follows a document address: a watch, or a guarded observer.
 pub trait DocumentFollower: Send + Sync {
     fn advance(&self, call: WatchCall<JsonObject>, context: &Context);
     fn end(&self, end: WatchEnd);
@@ -3958,9 +3924,9 @@ impl GuardedStorage {
         run: impl Future<Output = Result<T, AbortReason>>,
     ) -> Result<T, AbortReason> {
         let underway = self.begin()?;
-        // `const call = (async () => run())()` adopts the backend's promise, `result = await call` resumes a microtask
-        // after that settled (`adopted`), and the caller's own `await` of `#call()` one more, also when the backend
-        // settled at once (MemoryStorage). `returned` stands for the backend's async function.
+        // The call adopts the backend's promise, its `await` resumes a microtask after that settled (`adopted`), and
+        // the caller's own `await` one more, also when the backend settled at once (MemoryStorage). `returned` stands
+        // for the backend's async function.
         let result =
             crate::session::core_thread::adopted(crate::session::core_thread::returned(run)).await;
         drop(underway);
@@ -4004,9 +3970,9 @@ impl Storage for GuardedStorage {
         context: &Context,
     ) -> Result<CommitResult, AbortReason> {
         let _underway = self.begin()?;
-        // `const call = (async () => this.#storage.commit(...))()`: the arrow's promise adopts the backend's. A job calls
-        // its `then`, which waits for a backend that has not settled by then (`promise`), and the reaction resolves the
-        // arrow's promise a job after the backend settled. Then `return await call`, one more.
+        // The call's promise adopts the backend's: a job calls its `then`, which waits for a backend that has not
+        // settled by then (`promise`), and the reaction resolves the call's promise a job after the backend settled.
+        // Then the return awaits it, one more.
         let result =
             crate::session::core_thread::promise(self.storage.commit(batches, receive, context))
                 .await;
@@ -4500,7 +4466,7 @@ pub(crate) mod tests {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 
-    /// Upstream (TypeScript run at the pin): a callback that leaves `tx.doc(Late)` unawaited fails its commit on a
+    /// A callback that leaves `tx.doc(Late)` unawaited fails its commit on a
     /// `MemoryStorage` nothing gates, whose reads settle at once. The load's `await` of a Storage read always yields,
     /// so the acquisition is still pending when the callback returns: the commit rejects, and the acquisition then
     /// sees the settled transaction.
@@ -4560,7 +4526,7 @@ pub(crate) mod tests {
         drop(memory);
     }
 
-    /// Upstream (TypeScript run at the pin): a Tx operation started at the call runs to its end on its own. Both
+    /// A Tx operation started at the call runs to its end on its own. Both
     /// appends wait at conversation 2's unpublished creating commit; the first one started mints first and is written
     /// first, though the callback awaits the second one before it.
     #[tokio::test]
@@ -4952,9 +4918,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// Rust only: a document observer's `advance` may return work, as upstream's guard (`session.ts:720`) takes a
-    /// returned promise. Until the work fails the observer gets every change; its failure is reported without a
-    /// context (`(error) => this.report(error)`), and the observer is detached and ended `listener_error`.
+    /// A document observer's `advance` may return work. Until the work fails the observer gets every change; its
+    /// failure is reported without a context, and the observer is detached and ended `listener_error`.
     #[tokio::test]
     async fn a_document_observer_whose_work_fails_is_reported_then_and_gets_changes_until_then() {
         let (_memory, session) = session_with_root().await;
@@ -5284,7 +5249,7 @@ pub(crate) mod tests {
         let weak = Arc::downgrade(&session);
         drop(session);
         settle().await;
-        // The sweep timer references the Session, as upstream's timer closure does.
+        // The sweep timer references the Session.
         assert!(weak.upgrade().is_some());
         tokio::time::sleep(Duration::from_millis(100)).await;
         settle().await;

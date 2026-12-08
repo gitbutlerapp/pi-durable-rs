@@ -1,8 +1,5 @@
-//! Port of packages/ai/src/auth/context.ts at upstream 0b251093e.
-//!
-//! Upstream imports `node:fs` and `node:os` dynamically so browser bundles do not resolve them; Rust reads the
-//! process environment with `std::env` and checks files with `tokio::fs`. The home directory is `$HOME`, as Node's
-//! `os.homedir()` reads it on Unix.
+//! Reads the process environment with `std::env` and checks files with `tokio::fs`. The home directory is `$HOME`,
+//! as Node's `os.homedir()` reads it on Unix.
 
 use std::sync::Arc;
 
@@ -38,8 +35,8 @@ impl AuthContext for DefaultProviderAuthContext {
     }
 }
 
-/// Default auth context: env vars from `process.env` (undefined in browsers),
-/// file existence via node:fs (always false in browsers).
+/// Default auth context: env vars from the process environment, file existence
+/// from the file system.
 pub fn default_provider_auth_context() -> Arc<dyn AuthContext> {
     Arc::new(DefaultProviderAuthContext)
 }

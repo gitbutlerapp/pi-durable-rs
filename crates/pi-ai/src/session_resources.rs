@@ -1,8 +1,5 @@
-//! Port of packages/ai/src/session-resources.ts at upstream 0b251093e.
-//!
-//! Deviations: a cleanup is an `Arc`ed closure that returns an error instead of throwing; the set of cleanups
-//! compares them by pointer, as a JavaScript `Set` compares functions by identity. `AggregateError` is
-//! `SessionResourcesCleanupError`.
+//! A cleanup is an `Arc`ed closure that returns an error. The set of cleanups compares them by pointer, so
+//! registering the same cleanup twice keeps one.
 
 use std::error::Error;
 use std::sync::{Arc, LazyLock};
@@ -36,7 +33,7 @@ pub fn register_session_resource_cleanup(
     }
 }
 
-/// `AggregateError(errors, "Failed to cleanup session resources")`.
+/// The errors of the cleanups that failed.
 #[derive(Debug, thiserror::Error)]
 #[error("Failed to cleanup session resources")]
 pub struct SessionResourcesCleanupError {

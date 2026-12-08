@@ -1,5 +1,5 @@
-//! The document nodes of yaml 2.9.0: dist/nodes/{Node,Scalar,YAMLMap,YAMLSeq,Pair,Alias}.js and the node classes of
-//! the yaml-1.1 tags (`YAMLSet`, `YAMLOMap`), as data.
+//! The document nodes (`Scalar`, `YAMLMap`, `YAMLSeq`, `Pair`, `Alias`) and the node classes of the yaml-1.1 tags
+//! (`YAMLSet`, `YAMLOMap`), as data.
 //!
 //! JavaScript links nodes by reference and tells them apart by identity (`node === this`, the `anchors` Map of
 //! `toJS`). Here a document owns its nodes in an arena, [`Nodes`], and a [`NodeId`] is a node's identity.
@@ -45,7 +45,7 @@ pub struct Scalar {
     pub min_fraction_digits: usize,
 }
 
-/// `Pair`: `key` and `value` are `None` where upstream's are `null`.
+/// `Pair`: `key` and `value` are `None` where JavaScript has `null`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pair {
     pub key: Option<NodeId>,
@@ -98,7 +98,7 @@ pub struct Node {
     pub anchor: Option<String>,
     pub tag: Option<String>,
     pub range: [usize; 3],
-    /// `comment`, `commentBefore` and `spaceBefore`; an empty comment is upstream's missing one. Only the stringify
+    /// `comment`, `commentBefore` and `spaceBefore`; an empty comment is a missing one. Only the stringify
     /// of collection keys reads them.
     pub comment: String,
     pub comment_before: String,

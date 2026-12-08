@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/storage/sqlite/node.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `NodeSqliteStorageOptions` is the intersection `NodeSqliteDatabaseOptions & SqliteStorageOptions` as a struct of
-//!   both.
-
 use std::path::Path;
 
 use chord::sqlite::validate_sqlite_schema_prefix;
@@ -15,14 +9,14 @@ pub use chord::sqlite::node::{
 
 use super::storage::{SqliteStorage, SqliteStorageOptions};
 
-/// Node SQLite connection settings plus durable storage options.
+/// SQLite connection settings plus durable storage options.
 #[derive(Debug, Clone, Default)]
 pub struct NodeSqliteStorageOptions {
     pub database: NodeSqliteDatabaseOptions,
     pub storage: SqliteStorageOptions,
 }
 
-/// Open or create file-backed durable storage using Node's built-in SQLite, optionally under a table prefix.
+/// Open or create file-backed durable storage, optionally under a table prefix.
 pub async fn open_node_sqlite_storage(
     path: impl AsRef<Path>,
     options: NodeSqliteStorageOptions,

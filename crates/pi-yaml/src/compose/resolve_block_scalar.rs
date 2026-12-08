@@ -1,5 +1,3 @@
-//! Port of yaml 2.9.0 dist/compose/resolve-block-scalar.js.
-
 use super::composer::{ComposeContext, ErrorSource, OnError, len};
 use super::resolve_flow_scalar::ResolvedScalar;
 use crate::nodes::node::ScalarType;

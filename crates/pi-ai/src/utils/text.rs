@@ -1,9 +1,6 @@
-//! Port of packages/ai/src/utils/text.ts at upstream 0b251093e.
-//!
-//! Deviations: `contentText` takes any content that implements `ContentText` (a string, or a slice of any of the
-//! content block types), and its separator is an `Option` for upstream's default `"\n"`. `ownedSlice` works around
-//! V8 keeping sliced strings alive; a Rust slice copied into a `String` owns its bytes already, so it only slices, in
-//! UTF-16 code units.
+//! `content_text` takes any content that implements `ContentText` (a string, or a slice of any of the content block
+//! types), and its separator is an `Option`, `"\n"` when `None`. `owned_slice` slices in UTF-16 code units and copies
+//! the slice into a `String`.
 
 use crate::types::{
     AssistantContent, SystemMessage, SystemMessageContent, TextContent, TextOrImageContent,

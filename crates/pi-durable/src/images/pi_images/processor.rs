@@ -1,23 +1,17 @@
-//! Port of packages/durable/src/images/pi-images/processor.ts at upstream 0b251093e.
+//! The library is `pi-images.wasm` of `@earendil-works/pi-images` 0.1.1, embedded byte for byte
+//! (`crates/pi-durable/wasm/SOURCE.md`) and run under wasmtime. [`compile_images`], [`WasmImageModule::open`] and
+//! [`ImageJob`], at the end of this file, are the part of the library's JavaScript wrapper this file needs. A trap
+//! fails a job's call with a [`RuntimeError`] with V8's message.
 //!
-//! Deviations from upstream:
-//! - The library is `pi-images.wasm` of `@earendil-works/pi-images` 0.1.1, the file upstream loads, embedded byte for
-//!   byte (`crates/pi-durable/wasm/SOURCE.md`) and run under wasmtime. The module upstream compiles is an
-//!   [`ImageModule`] here, [`WasmImageModule`] for the compiled wasm, and `openImageJob` is [`ImageModule::open`].
-//!   `compileImages`, `openImageJob`, `ImageJob` and `FittedImage` come from the library's JavaScript wrapper
-//!   (`js/index.ts` of pi-images 0.1.1), which has no task: [`compile_images`], [`WasmImageModule::open`] and
-//!   [`ImageJob`] are the minimum this file needs, at the end of it. A job's calls return `Err` where upstream's
-//!   throw, a trap as a [`RuntimeError`] with V8's message.
-//! - Each job is a wasmtime `Store` with one instance. The module declares its memory's maximum, 8192 pages (512 MiB),
-//!   and wasmtime enforces it as V8 does: an allocation past it fails inside the module, which traps. A trap closes
-//!   the job, and closing it drops the store and its memory.
-//! - Images on one job run one at a time, as on JavaScript's one thread: an image holds the job's lock while it is
-//!   prepared. [`ImageThread`] says where: on the calling thread, as upstream does, or with `spawn_blocking`, which
-//!   is what the Node entry's worker thread becomes (`node.rs`).
-//! - Timers are tokio tasks, which never keep a runtime alive; `setTimeout(onDropped, 0)` is a spawned task.
+//! Each job is a wasmtime `Store` with one instance. The module declares its memory's maximum, 8192 pages (512 MiB),
+//! and wasmtime enforces it: an allocation past it fails inside the module, which traps. A trap closes the job, and
+//! closing it drops the store and its memory.
+//!
+//! Images on one job run one at a time: an image holds the job's lock while it is prepared. [`ImageThread`] says
+//! where: on the calling thread, or with `spawn_blocking` (`node.rs`).
 
-// The pi-images processor behind `createPiImages` and the Node entries: one library instance per burst of images, and
-// the policy every processor shares (`encode.ts`) on top of the library's job.
+// The pi-images processor behind `create_pi_images` and the Node entries: one library instance per burst of images,
+// and the policy every processor shares (`encode.rs`) on top of the library's job.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -55,7 +49,7 @@ pub enum ImageThread {
     Blocking,
 }
 
-/// `FittedImage` of pi-images 0.1.1 (`js/index.ts`, `dist/index.d.ts` in the package): a fitted image's upright size,
+/// `FittedImage` of pi-images 0.1.1: a fitted image's upright size,
 /// and the upright size of its source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FittedImage {
@@ -64,7 +58,7 @@ pub struct FittedImage {
     pub from: ImageSize,
 }
 
-/// `ImageJob` of pi-images 0.1.1 (`js/index.ts`): one instance of the library: decodes, keeps one fitted image,
+/// `ImageJob` of pi-images 0.1.1: one instance of the library: decodes, keeps one fitted image,
 /// encodes it. A call that traps closes the job and fails with a [`RuntimeError`]; every call on a closed job fails.
 pub trait ImageJob: ImageEncoder + Send {
     /// Decodes `bytes` (PNG, JPEG, GIF, WebP or BMP, read from the bytes) to check them, keeping nothing: their size as
@@ -84,7 +78,7 @@ pub trait ImageJob: ImageEncoder + Send {
     fn close(&mut self);
 }
 
-/// What jobs open from: upstream's compiled `pi-images.wasm`.
+/// What jobs open from: a compiled `pi-images.wasm`.
 #[async_trait]
 pub trait ImageModule: Send + Sync {
     /// `openImageJob(module)`: a new job, a fresh instance.
@@ -134,7 +128,7 @@ type Opening = Shared<BoxFuture<'static, Result<OpenJob, AbortReason>>>;
 /// What a processor holds between images.
 struct State {
     /// The burst's job, while images are prepared and as long as its lifetime says after the last one, with the
-    /// number that tells its opening from the next one's (upstream compares the promises).
+    /// number that tells its opening from the next one's.
     job: Option<(u64, Opening)>,
     /// The number of the next opening.
     openings: u64,
@@ -248,7 +242,7 @@ impl PiImages {
                 self.forget(id);
                 guard.close();
                 drop(guard);
-                // Told in a task of its own, as upstream does once the failure unwound.
+                // Told in a task of its own, once the failure unwound.
                 if let Some(on_dropped) = self.on_dropped.clone() {
                     tokio::spawn(async move { on_dropped() });
                 }
@@ -402,7 +396,7 @@ fn js_to_uint32(value: f64) -> u32 {
     value.trunc().rem_euclid(4_294_967_296.0) as u32
 }
 
-// ---- The library's wrapper (pi-images 0.1.1 `js/index.ts`) ----
+// ---- The library's wrapper (pi-images 0.1.1) ----
 
 /// `pi-images.wasm` of `@earendil-works/pi-images` 0.1.1, byte for byte (`crates/pi-durable/wasm/SOURCE.md`).
 pub const PI_IMAGES_WASM: &[u8] = include_bytes!("../../../wasm/pi-images.wasm");
@@ -427,7 +421,7 @@ pub fn compile_images(bytes: &[u8]) -> Result<WasmImageModule, AbortReason> {
 #[error("{0}")]
 pub struct CompileError(pub String);
 
-/// A compiled `pi-images.wasm`, upstream's `WebAssembly.Module`. Cheap to clone; clones share the compiled code.
+/// A compiled `pi-images.wasm`. Cheap to clone; clones share the compiled code.
 #[derive(Clone)]
 pub struct WasmImageModule {
     module: wasmtime::Module,
@@ -754,7 +748,7 @@ mod tests {
         bytes
     }
 
-    /// A 1x1 GIF on a `width` by `height` screen (`gif()` of the upstream fixtures).
+    /// A 1x1 GIF on a `width` by `height` screen.
     fn gif_screen(width: u16, height: u16) -> Vec<u8> {
         let mut bytes = vec![
             0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00,
@@ -800,7 +794,7 @@ mod tests {
         checked: Option<ImageSize>,
     }
 
-    /// The images past the ceiling, by format. Each was run once through upstream's `pi-images.wasm` in Node with
+    /// The images past the ceiling, by format. Each was run once through `pi-images.wasm` in Node with
     /// `openImageJob`: `fit` throws `RuntimeError: unreachable` for all of them, and so does `check` but for the GIF,
     /// whose check reads the frame without its screen and gives 16000x16000.
     fn past_the_ceiling() -> Vec<PastTheCeiling> {
@@ -927,7 +921,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn encodes_the_bytes_upstream_s_instance_encodes() {
+    async fn encodes_the_bytes_typescript_s_instance_encodes() {
         let mut png = Vec::new();
         gradient(300, 200)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
@@ -950,7 +944,7 @@ mod tests {
             .unwrap();
             digests.push(hex::encode(Sha256::digest(job.png().unwrap().unwrap())));
         }
-        // Upstream's `pi-images.wasm` in Node, given the same two files: `fit(bytes, 120, 120, 6)`, `png()`,
+        // `pi-images.wasm` in Node, given the same two files: `fit(bytes, 120, 120, 6)`, `png()`,
         // `jpeg(80)`, `shrink({ width: 40, height: 50 })`, `png()`.
         assert_eq!(
             digests,

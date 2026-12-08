@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/harness/prompt.ts at upstream 0b251093e, with the agent app's change 3,
-//! tool-state-changes (patches/ts/03-tool-state-changes.patch).
-//!
-//! Deviations from upstream:
-//! - `planSystemEntries()` returns untyped `pi.system` drafts, `{ ...draft, kind }` as a typed append makes them.
-
 use std::sync::Arc;
 
 use chord::context::Context;
@@ -337,7 +331,7 @@ mod tests {
         );
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].kind, "pi.system");
-        // The stored JSON text, so the key order counts: upstream's `systemEntry()` writes `toolsRemoved` before
+        // The stored JSON text, so the key order counts: the TypeScript pi-durable writes `toolsRemoved` before
         // `toolsAdded`.
         assert_eq!(
             model_text(&planned[0]),
@@ -377,7 +371,7 @@ mod tests {
             json!({ "a": null, "b": null })
         );
         assert_eq!(model(&planned[0])[0].get("toolsAdded"), None);
-        // Change 3 of the app's patch: the changed `edit` is declared again, the unchanged `read` is not, though the
+        // The changed `edit` is declared again, the unchanged `read` is not, though the
         // desired order puts `edit` first.
         assert_eq!(
             model_text(&planned[1]),
@@ -429,8 +423,8 @@ mod tests {
         unchanged
     }
 
-    /// From the agent app's test of change 3, `server/test/toolDeclarations.ts` in ~/code/agent (commit feb1b2604),
-    /// on the planner: each offer appends to the messages before it, and declares only the tools that changed.
+    /// From the agent app's test of tool declarations, on the planner: each offer appends to the messages before it,
+    /// and declares only the tools that changed.
     #[test]
     fn a_changed_or_new_tool_is_declared_alone_wherever_it_sits() {
         let mut messages = vec![system(json!({ "a": "A" }))];

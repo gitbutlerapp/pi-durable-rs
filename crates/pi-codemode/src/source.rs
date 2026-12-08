@@ -1,5 +1,3 @@
-//! Port of packages/codemode/src/source.ts at upstream 0b251093e.
-//!
 //! Codemode source format: JavaScript, optionally preceded by one options line.
 //!
 //! ```js
@@ -210,7 +208,7 @@ mod tests {
 
     #[test]
     fn reports_v8s_message_for_invalid_options_json() {
-        // `parseCodemodeSource` at the pin in Node 24.
+        // `parseCodemodeSource` in Node 24.
         let cases = [
             (
                 "// @options: {timeout_ms: 1}\ntext(1)",

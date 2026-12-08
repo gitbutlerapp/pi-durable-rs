@@ -1,12 +1,5 @@
-//! Port of packages/ai/src/cache-warming.ts at upstream 0b251093e.
-//!
 //! Prompt cache warming policy shared by pi's hosts: when a refresh is due, whether a request can be replayed, and
 //! whether a refresh pays for itself. Hosts own the scheduling; this module owns the numbers.
-//!
-//! Deviations:
-//! - `getCacheWarmingRequestOptions<T extends SimpleStreamOptions>` takes `SimpleStreamOptions`: Rust has no
-//!   structural subtypes of it.
-//! - `price()` takes the token counts as named arguments instead of a partial `Usage`.
 
 use pi_js::abort::AbortSignal;
 use serde::{Deserialize, Serialize};

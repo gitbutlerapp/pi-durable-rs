@@ -1,12 +1,3 @@
-//! Port of packages/durable/src/tools/bash.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `BashPrepare` takes the execution by value and returns it, changed or not, instead of changing the object it
-//!   receives; it may fail as upstream's may throw.
-//! - The tool inputs and the structured output are structs; the execute functions read the validated arguments into
-//!   them.
-//! - Thrown errors are [`ToolError`], or the environment's `ExecutionError`, in an [`AbortReason`].
-
 use std::sync::{Arc, LazyLock};
 
 use chord::context::Context;
@@ -214,8 +205,8 @@ async fn run_command(
             inherit_env: Some(execution.inherit_env),
             timeout,
             on_output: Some(Arc::new(move |text, _context, info| {
-                // Upstream's `api.output()` throws out of `onOutput`, and the environment fails `exec` with the
-                // message (`callback_error`).
+                // A failed `api.output()` fails `onOutput`, and the environment fails `exec` with the message
+                // (`callback_error`).
                 output_api
                     .output(OutputChunk::Text(text), info.skipped)
                     .map_err(|error| Arc::new(OutputFailed(error)) as ErrorCause)

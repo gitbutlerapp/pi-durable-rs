@@ -1,5 +1,3 @@
-//! Port of packages/ai/src/utils/error-body.ts at upstream 0b251093e.
-//!
 //! Shared normalization for provider HTTP error objects.
 //!
 //! Endpoints behind a proxy / gateway may return a non-2xx response whose body the provider SDK cannot fold into
@@ -7,24 +5,23 @@
 //! SDK-specific field names. Provider catch blocks that read only `error.message` therefore drop the body and surface
 //! opaque messages like `"403 status code (no body)"` or collapse to `"Unknown: UnknownError"`.
 //!
-//! `normalizeProviderError` probes the known SDK field shapes (Mistral, `openai`, `@google/genai`, AWS Bedrock) and
-//! returns a struct each provider composes into its display string. The `messageCarriesBody` flag captures the
+//! `normalize_provider_error` probes the known SDK field shapes (Mistral, `openai`, `@google/genai`, AWS Bedrock) and
+//! returns a struct each provider composes into its display string. The `message_carries_body` flag captures the
 //! Anthropic / `@google/genai` happy path where the SDK already folded the body into the message, so providers can
 //! preserve it without double-printing.
 //!
-//! Deviations:
-//! - A thrown value is [`Thrown`]: a Rust error, or a JSON value for a non-`Error` throw. The SDK fields upstream
-//!   probes on any error object are the fields of [`SdkError`], which Rust providers (direct HTTP, no SDK) build for an
-//!   HTTP failure; any other error has none of them.
-//! - A field that upstream reads as an arbitrary value is an [`SdkErrorValue`]: parsed JSON, a response stream (an
-//!   object with a `pipe` method), or a class instance. JavaScript's prototype check becomes the variant.
+//! - A thrown value is [`Thrown`]: a Rust error, or a JSON value for a non-`Error` throw. The SDK fields are the
+//!   fields of [`SdkError`], which Rust providers (direct HTTP, no SDK) build for an HTTP failure; any other error has
+//!   none of them.
+//! - A field that holds an arbitrary value is an [`SdkErrorValue`]: parsed JSON, a response stream (an object with a
+//!   `pipe` method), or a class instance.
 //! - The `cause` chain is `Error::source()`. A cause's `name` and `code` come from an [`SdkError`] cause; other causes
 //!   have the name `Error` and no code.
-//! - `String.prototype.trim` is [`pi_js::trim`]: JavaScript's whitespace differs from Rust's (it includes U+FEFF and
+//! - Trimming uses [`pi_js::trim`]: JavaScript's whitespace differs from Rust's (it includes U+FEFF and
 //!   leaves out U+0085).
-//! - Rust only: [`SdkError::connection_error`] builds the error the `openai` SDK throws when `fetch` fails before a
+//! - [`SdkError::connection_error`] builds the error the `openai` SDK throws when `fetch` fails before a
 //!   response, and [`SdkError::terminated`] the error undici throws when a response body breaks off, from reqwest's
-//!   error, so a Rust provider's network failure reads as upstream's. [`response_status_text`] is undici's
+//!   error, so a Rust provider's network failure reads as the TypeScript pi-ai's. [`response_status_text`] is undici's
 //!   `response.statusText`.
 
 use std::error::Error;
@@ -50,7 +47,7 @@ pub struct NormalizedProviderError {
     pub message_carries_body: bool,
 }
 
-/// A value an SDK error field holds where upstream reads `unknown`.
+/// A value an SDK error field holds that can be of any type.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SdkErrorValue {
     /// Parsed JSON: a string, a plain object (a parsed body), or any other JSON value.
@@ -74,7 +71,7 @@ pub struct SdkErrorResponse {
     pub body: Option<SdkErrorValue>,
 }
 
-/// Upstream's `SdkErrorShape`: an `Error` with the SDK fields `normalizeProviderError` probes, and the `name`, `code`
+/// An `Error` with the SDK fields `normalizeProviderError` probes, and the `name`, `code`
 /// and `cause` that `withCauseDetail` reads. Numeric fields that hold no number are `None`.
 #[derive(Clone, Default)]
 pub struct SdkError {
@@ -147,7 +144,7 @@ impl Error for SdkError {
     }
 }
 
-/// A thrown value: upstream's `unknown` in `normalizeProviderError(error: unknown)`.
+/// A thrown value, the input of [`normalize_provider_error`].
 #[derive(Clone, Copy)]
 pub enum Thrown<'a> {
     /// `error instanceof Error`.
@@ -360,16 +357,17 @@ pub fn truncate_error_text(text: &str, max_chars: usize) -> String {
     )
 }
 
-/// `JSON.stringify(value)`. A JSON value always serializes, so upstream's fallback to `String(value)` never applies.
+/// `JSON.stringify(value)`.
 pub fn safe_json_stringify(value: &Value) -> String {
     pi_js::stringify(value)
 }
 
 impl SdkError {
-    /// Rust only: the error the `openai` SDK throws when `fetch` fails before a response. The SDK's
+    /// The error the `openai` SDK throws when `fetch` fails before a response. The SDK's
     /// `APIConnectionError` (`"Connection error."`) wraps undici's `TypeError: fetch failed`, which wraps Node's
     /// system error, such as `connect ECONNREFUSED 127.0.0.1:8080` with the code `ECONNREFUSED`. Rust providers call
-    /// HTTP directly and build the same chain from reqwest's error, so [`with_cause_detail`] gives upstream's text.
+    /// HTTP directly and build the same chain from reqwest's error, so [`with_cause_detail`] gives the TypeScript
+    /// pi-ai's text.
     ///
     /// The system error comes from the operating system error in reqwest's source chain. A failed connect is
     /// `connect <code> <address>:<port>`, with the URL's host as the address (Node prints the resolved address, which is
@@ -382,7 +380,7 @@ impl SdkError {
         }
     }
 
-    /// Rust only: the error undici's `fetch` throws when the request fails before a response,
+    /// The error undici's `fetch` throws when the request fails before a response,
     /// `TypeError: fetch failed` with the system error as its cause, built from reqwest's error. A body that breaks
     /// off after the response arrived is [`SdkError::terminated`].
     pub fn fetch_failed(error: &reqwest::Error) -> Self {
@@ -419,7 +417,7 @@ impl SdkError {
 }
 
 impl SdkError {
-    /// Rust only: the error undici throws when the body of a response breaks off while it is read (`response.text()`,
+    /// The error undici throws when the body of a response breaks off while it is read (`response.text()`,
     /// `reader.read()`), `TypeError: terminated` with the socket error as its cause, built from reqwest's error.
     ///
     /// The peer closing the connection early (hyper's unexpected end of file) is undici's `SocketError`,
@@ -454,7 +452,7 @@ impl SdkError {
     }
 }
 
-/// Rust only: undici's `response.statusText`. hyper keeps an HTTP/1 reason phrase only when it differs from the
+/// Undici's `response.statusText`. hyper keeps an HTTP/1 reason phrase only when it differs from the
 /// status code's canonical one, so a response without one has the canonical reason. HTTP/2 has no reason phrase, and
 /// a response a custom `fetch` builds (`new Response(body, { status })`, which reqwest gives the URL
 /// `http://no.url.provided.local/`) has `""` unless it carries a [`hyper::ext::ReasonPhrase`].

@@ -5,7 +5,7 @@
 //! exceeded`, which the caller catches or which fails the call. A Rust recursion that runs out of stack aborts the
 //! whole process instead. So code that walks a value from a model, a tool or the wire does one of two things:
 //!
-//! - Where upstream throws, it refuses a value nested more than [`MAX_DEPTH`] levels deep with [`StackOverflow`],
+//! - Where JavaScript throws, it refuses a value nested more than [`MAX_DEPTH`] levels deep with [`StackOverflow`],
 //!   found without recursion by [`deeper_than`] or [`check_depth`], before it copies or writes the value.
 //! - Every recursive walk adds stack as it nests ([`grow`]), and a value that may nest deeply is dropped with
 //!   [`drop_deep`] or held in a [`DropDeep`], since `serde_json::Value`'s own drop recurses.
@@ -16,17 +16,17 @@
 //! - A type that holds a deep value compares it with [`eq_value`] and formats it with [`DebugJson`], since `Value`'s
 //!   own `PartialEq` and `Debug` recurse. [`DropDeep`] does all of this for a value it holds.
 //!
-//! Node 24 at the pin runs out of stack at 6,035 nested arrays in `JSON.stringify` and 3,192 in `structuredClone`
-//! (with an otherwise empty stack; less inside the Harness). pi-schema found its walks ran out at 1,171 levels, so the
-//! limit sits below every one of them: a value Rust accepts works upstream too. A value nested between this limit and
-//! upstream's, which depends on the stack in use, Rust refuses where upstream may not; one nested deeper than
-//! upstream's limit fails in both.
+//! Node 24 runs out of stack at 6,035 nested arrays in `JSON.stringify` and 3,192 in `structuredClone` (with an
+//! otherwise empty stack; less inside the Harness). pi-schema found its walks ran out at 1,171 levels, so the limit
+//! sits below every one of them: a value Rust accepts works in the TypeScript pi too. A value nested between this limit
+//! and Node's, which depends on the stack in use, Rust refuses where Node may not; one nested deeper than Node's limit
+//! fails in both.
 
 use std::fmt;
 
 use serde_json::Value;
 
-/// How many arrays and objects a value may nest inside one another before a walk that upstream does recursively fails
+/// How many arrays and objects a value may nest inside one another before a walk that JavaScript does recursively fails
 /// with [`StackOverflow`].
 pub const MAX_DEPTH: usize = 1_000;
 
@@ -37,8 +37,8 @@ const RED_ZONE: usize = 512 * 1024;
 /// The size of each stack segment a walk adds when the thread's stack runs low.
 const STACK_SEGMENT: usize = 4 * 1024 * 1024;
 
-/// Upstream's `RangeError: Maximum call stack size exceeded`: a value nested more than [`MAX_DEPTH`] levels deep where
-/// upstream walks it recursively.
+/// JavaScript's `RangeError: Maximum call stack size exceeded`: a value nested more than [`MAX_DEPTH`] levels deep
+/// where JavaScript walks it recursively.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StackOverflow;
 
@@ -76,9 +76,9 @@ const SHALLOW: usize = 64;
 pub const MAX_READ_STACK: usize = 512 * 1024 * 1024;
 
 /// How deep a value or text [`from_value`] and [`crate::from_str`] read: as many levels as [`MAX_READ_STACK`] holds,
-/// 130,944. `JSON.parse` reads any depth, but nearly every use of such a value upstream (`JSON.stringify`,
-/// `structuredClone`, `copyJson`, a recursive check) throws `RangeError` long before this depth (see the module
-/// docs), so a deeper one is refused with that error here.
+/// 130,944. `JSON.parse` reads any depth, but nearly every use of such a value in JavaScript (`JSON.stringify`,
+/// `structuredClone`, `copyJson`, a recursive check) throws `RangeError` long before this depth (see the module docs),
+/// so a deeper one is refused with that error here.
 pub const MAX_READ_DEPTH: usize = (MAX_READ_STACK - RED_ZONE) / STACK_PER_LEVEL;
 
 /// Runs `f`, a walk that recurses once per level of a value or text nested `depth` levels deep, on a stack with room
@@ -174,7 +174,7 @@ pub fn deeper_than(value: &Value, limit: usize) -> bool {
     false
 }
 
-/// `Err(StackOverflow)` for a value nested more than [`MAX_DEPTH`] levels deep: where upstream's `JSON.stringify`,
+/// `Err(StackOverflow)` for a value nested more than [`MAX_DEPTH`] levels deep: where JavaScript's `JSON.stringify`,
 /// `copyJson` or `structuredClone` of it throws.
 pub fn check_depth(value: &Value) -> Result<(), StackOverflow> {
     if deeper_than(value, MAX_DEPTH) {
@@ -409,8 +409,8 @@ impl DeepJson for serde_json::Map<String, Value> {
 /// or in a field. It also clones, compares and formats without recursion ([`clone_value`], [`eq_value`],
 /// [`DebugJson`]), so a type that holds one may derive those.
 ///
-/// It serializes as the value it holds, and fails with [`StackOverflow`] for one nested more than [`MAX_DEPTH`]
-/// levels deep, where upstream's `JSON.stringify` of it throws and serde's recursion would overflow the stack.
+/// It serializes as the value it holds, and fails with [`StackOverflow`] for one nested more than [`MAX_DEPTH`] levels
+/// deep, where JavaScript's `JSON.stringify` of it throws and serde's recursion would overflow the stack.
 #[derive(Default)]
 pub struct DropDeep<T: DeepJson = Value>(pub T);
 

@@ -1,11 +1,7 @@
-//! Port of packages/codemode/src/wasm.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - A `CodemodeWasmModule` is a `wasmtime::Module` compiled on one engine shared by every VM (`engine()`), in place of
-//!   a `WebAssembly.Module`. The engine has epoch interruption on, which stops a run that spins inside wasm, the job
-//!   Node's `worker.terminate()` does upstream.
-//! - The default module is `crates/pi-codemode/wasm/quickjs.wasm`, embedded in the binary, in place of the file in
-//!   the installed `quickjs-wasi` package. It is the same file (`wasm/SOURCE.md`).
+//! - A `CodemodeWasmModule` is a `wasmtime::Module` compiled on one engine shared by every VM (`engine()`). The engine
+//!   has epoch interruption on, which stops a run that spins inside wasm.
+//! - The default module is `crates/pi-codemode/wasm/quickjs.wasm`, embedded in the binary. It is the file of the
+//!   `quickjs-wasi` npm package (`wasm/SOURCE.md`).
 //! - Loading is synchronous: compiling takes about a second of CPU, and a caller on an async runtime runs it with
 //!   `spawn_blocking`.
 
@@ -18,15 +14,15 @@ use wasmtime::{Config, Engine, Module};
 /// `quickjs-wasi/quickjs.wasm` 3.6.2, byte for byte (`wasm/SOURCE.md`).
 pub const QUICKJS_WASM: &[u8] = include_bytes!("../wasm/quickjs.wasm");
 
-/// The key the embedded module is cached under, the specifier upstream resolves by default.
+/// The key the embedded module is cached under, the specifier the `quickjs-wasi` package resolves by default.
 const DEFAULT_SPECIFIER: &str = "quickjs-wasi/quickjs.wasm";
 
-/// Wasm frames run on the native stack of the thread that calls into the VM. Upstream runs them on a Node worker's
-/// stack, 4 MiB (`resourceLimits.stackSizeMb` defaults to 4), and so does wasmtime here. QuickJS guards its own stack
-/// in linear memory (`MAX_STACK_SIZE`, 512 KiB at most), and for ordinary recursion that guard trips first, so deep
-/// recursion is a catchable `RangeError`. Built-ins that recurse with small frames in linear memory but large native
-/// frames run out of the native stack first, as on Node: `JSON.stringify` of an array nested about 17,000 levels deep
-/// (about 20,500 on Node) traps, and the execution fails with `RangeError: Maximum call stack size exceeded`.
+/// Wasm frames run on the native stack of the thread that calls into the VM. The TypeScript pi runs them on a Node
+/// worker's stack, 4 MiB (`resourceLimits.stackSizeMb` defaults to 4), and so does wasmtime here. QuickJS guards its
+/// own stack in linear memory (`MAX_STACK_SIZE`, 512 KiB at most), and for ordinary recursion that guard trips first,
+/// so deep recursion is a catchable `RangeError`. Built-ins that recurse with small frames in linear memory but large
+/// native frames run out of the native stack first, as on Node: `JSON.stringify` of an array nested about 17,000 levels
+/// deep (about 20,500 on Node) traps, and the execution fails with `RangeError: Maximum call stack size exceeded`.
 /// `runtime::worker` gives every execution thread a stack larger than this.
 pub const MAX_WASM_STACK: usize = 4 * 1024 * 1024;
 

@@ -60,11 +60,11 @@ proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [[test]]
-name = "pi_durable_upstream"
-path = "tests/upstream/main.rs"
+name = "integration"
+path = "tests/integration/main.rs"
 
 [[test]]
-name = "pi_durable_compat"
+name = "compat"
 path = "tests/compat/main.rs"
 
 [[test]]
@@ -80,6 +80,6 @@ name = "latency"
 path = "tests/latency/main.rs"
 
 [[test]]
-name = "pi_durable_scenarios"
+name = "scenarios"
 path = "tests/scenarios/main.rs"
 harness = false

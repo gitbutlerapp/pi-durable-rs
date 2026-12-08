@@ -1,9 +1,7 @@
-//! Port of packages/schema/src/formats/index.ts at upstream 0b251093e.
-//!
 //! The format checks of JSON Schema 2020-12, for compile()'s `formats` option. Schemas compiled without it treat
 //! `format` as an annotation.
 //!
-//! Deviations: upstream's frozen `formats` record is the static map `FORMATS`; pass `Some(FORMATS.clone())` as
+//! The formats are the static map `FORMATS`; pass `Some(FORMATS.clone())` as
 //! `CompileOptions::formats`. `test_ignore_case` works around a difference of `regress` from JavaScript in regular
 //! expressions with the `i` flag and without `u`.
 //!

@@ -1,6 +1,4 @@
-//! Port of packages/ai/src/api/openai-prompt-cache.ts at upstream 0b251093e.
-//!
-//! `Array.from(key)` splits a string into code points, which are Rust `char`s.
+//! The key length limit counts code points, which are Rust `char`s.
 
 pub const OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH: usize = 64;
 

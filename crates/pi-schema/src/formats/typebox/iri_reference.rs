@@ -1,8 +1,6 @@
-//! Port of packages/schema/src/formats/typebox/iri_reference.ts at upstream 0b251093e.
-//!
 //! Adapted from TypeBox (MIT, Copyright (c) 2017-2026 Haydn Paterson); the notice is in `formats/mod.rs`.
 //!
-//! Deviations: `URL.canParse(value, base)` is `url::can_parse`.
+//! `URL.canParse(value, base)` is `url::can_parse`.
 
 use std::sync::LazyLock;
 

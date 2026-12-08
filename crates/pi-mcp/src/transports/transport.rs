@@ -1,15 +1,12 @@
-//! Port of packages/mcp/src/transports/transport.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `McpTransport` is an `async_trait` trait object. `close()` cannot fail, as no upstream transport rejects it.
-//!   `setProtocolVersion?` is a provided method that does nothing, and `sendsHeaders?` one that returns false.
+//! - `McpTransport` is an `async_trait` trait object. `close()` cannot fail. `setProtocolVersion?` is a provided method
+//!   that does nothing, and `sendsHeaders?` one that returns false.
 //! - Listeners receive what JavaScript passes as one shared object as a clone per listener. Each call of `on_*`
 //!   adds its own entry, where a JavaScript `Set` keeps a listener added twice once.
 //! - `McpTransportError` is the `Error` a transport reports or rejects with: the errors of `protocol/jsonrpc.rs`,
 //!   `JSON.parse`'s `SyntaxError`, Node's system errors (`McpSystemError`, with their `code`), `new Error(message)`,
-//!   and any other error. `toError` has no counterpart: every error is already one of these. The Streamable HTTP
-//!   transport adds `McpHttpError` and fetch's `TypeError` (`McpFetchError`). The client (client.rs) fails `connect`
-//!   with `McpInitializeRejectedError`, so the errors of a client call are this type too.
+//!   and any other error. The Streamable HTTP transport adds `McpHttpError` and fetch's `TypeError` (`McpFetchError`).
+//!   The client (client.rs) fails `connect` with `McpInitializeRejectedError`, so the errors of a client call are this
+//!   type too.
 //! - `set_timeout_duration` is the delay Node gives `setTimeout`, shared by the transports.
 
 use std::fmt;

@@ -1,10 +1,6 @@
-//! Port of packages/ai/src/providers/model-schema.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - The schemas are `LazyLock` statics built with pi-schema's builders; their JSON equals upstream's.
-//! - The static types are Rust types written out next to the schemas (TypeScript derives them with `Static`): the
-//!   closed string unions are enums, numbers are `f64`, and `ThinkingLevelMap`'s `string | null` values are
-//!   `Option<Option<String>>`.
+//! - The schemas are `LazyLock` statics built with pi-schema's builders; their JSON equals the TypeScript pi-ai's.
+//! - The static types are Rust types written out next to the schemas: the closed string unions are enums, numbers
+//!   are `f64`, and `ThinkingLevelMap`'s `string | null` values are `Option<Option<String>>`.
 
 use std::sync::LazyLock;
 

@@ -1,5 +1,3 @@
-//! Port of packages/chord/src/sqlite/migrations.ts at upstream 0b251093e.
-
 use super::database::{SqliteDatabase, SqliteDatabaseExt, SqliteError};
 use super::schema::validate_sqlite_schema_prefix;
 

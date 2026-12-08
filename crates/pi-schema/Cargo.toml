@@ -15,7 +15,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 regress = { workspace = true }
-chrono = { workspace = true }
 icu_normalizer = { workspace = true }
 idna = { workspace = true }
 url = { workspace = true }
@@ -29,5 +28,5 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [[test]]
-name = "pi_schema_upstream"
-path = "tests/upstream/main.rs"
+name = "integration"
+path = "tests/integration/main.rs"

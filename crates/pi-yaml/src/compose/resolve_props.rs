@@ -1,5 +1,3 @@
-//! Port of yaml 2.9.0 dist/compose/resolve-props.js.
-
 use super::composer::{ErrorSource, OnError, len};
 use crate::parse::cst::{Token, TokenType};
 

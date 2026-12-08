@@ -1,9 +1,7 @@
-//! Port of packages/codemode/src/identifier.ts at upstream 0b251093e.
-
 /// The identifier a script uses for a tool: characters that are not valid in a JavaScript
 /// identifier become `_`. `mcp__docs__search` stays as is, `my-tool` becomes `my_tool`.
 ///
-/// Like upstream's `for...of`, this walks code points, so a character outside the BMP becomes one `_`.
+/// As JavaScript's `for...of` does, this walks code points, so a character outside the BMP becomes one `_`.
 pub fn to_codemode_identifier(name: &str) -> String {
     let mut identifier = String::new();
     for char in name.chars() {

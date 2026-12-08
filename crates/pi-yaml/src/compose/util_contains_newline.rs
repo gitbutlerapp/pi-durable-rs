@@ -1,8 +1,6 @@
-//! Port of yaml 2.9.0 dist/compose/util-contains-newline.js.
-
 use crate::parse::cst::{Token, TokenType};
 
-/// `containsNewline(key)`; `None` for a missing key (upstream's `null`).
+/// `containsNewline(key)`; `None` for a missing key.
 pub fn contains_newline(key: Option<&Token>) -> Option<bool> {
     crate::with_stack(|| token_contains_newline(key))
 }

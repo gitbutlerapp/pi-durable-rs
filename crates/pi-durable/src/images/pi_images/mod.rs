@@ -1,9 +1,3 @@
-//! Port of packages/durable/src/images/pi-images/index.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream: `module` is an [`ImageModuleSource`] (an [`ImageModule`] or a future of one), usually
-//! a [`WasmImageModule`], `pi-images.wasm` compiled for wasmtime (`processor.rs`; `node::installed_images` is the
-//! embedded file). `on_dropped` is a shared callback.
-
 // `@earendil-works/pi-durable/images/pi-images`: an `ImageProcessor` on `@earendil-works/pi-images`, a small
 // image library that streams PNG rows and decodes JPEG at a reduced size into an area filter, so a 12-megapixel photo
 // fits into 2000x2000 with an 18 MiB peak; its memory goes with the instance, which is kept for a burst of images and

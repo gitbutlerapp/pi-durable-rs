@@ -1,29 +1,23 @@
-//! Port of packages/ai/src/models.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `Provider` is a struct of shared closures, like upstream's object literals and `ApiKeyAuth`; optional methods
-//!   are `Option`s. `Provider::default()` has no models and streams that end with an error, so callers can write
-//!   `Provider { id, stream, ..Provider::default() }` where upstream writes an object literal.
-//! - `Models` and `MutableModels` are traits; `createModels` returns an `Arc<dyn MutableModels>`. The overloads of
-//!   `getAuth(providerId | model)` take an [`AuthTarget`].
-//! - A provider's `getModels()` and `getAllModels()` return their throw as `Err`. `getModels()` and
-//!   `getAllModels()` of `Models` treat a provider that returns `Err` as having no models; `getAvailable()` and
-//!   `getAllAvailable()` reject with the error, as upstream's do.
-//! - Chat, image and classifier models are separate types, so `assertChatModel` and `assertImageModel` have nothing to
-//!   check: the type system rules out a model of the wrong type. `ProviderModel<TApi>` is `AnyModel`.
-//! - `AnyModel` holds only the types this version knows, so `hasKnownModelType` runs where models are read from
-//!   JSON instead of on `AnyModel`s: `ModelsStoreEntry` reads its `models` with [`deserialize_known_models`], and a
-//!   `fetchModels` that parses a remote catalog reads it with [`known_models`]. Both drop models of unknown types and
-//!   keep the rest, as `withKnownModelTypes` and the filter of fetched models do upstream.
-//! - `ModelsPublication.persist` is `Option<ModelsPersist>`: `None` leaves storage unchanged (upstream omits it),
-//!   `ModelsPersist::Delete` is upstream's `null`.
-//! - `ModelsApiStreamOptions<TApi>` and the other `Models*Options` are [`ModelsOptions`] over the provider options
-//!   type: the options plus `transformHeaders`. Stream options are `ProviderStreamOptions`, whose `extra` holds an
-//!   API's own options by name (`ApiStreamOptions<TApi>`).
-//! - Work that upstream leaves running when a caller stops waiting (a refresh phase, a publication, a credential
-//!   mutation) runs on a tokio task, so a raced wait that the signal ends does not drop it.
-//! - Rejections are `ProviderError`s (the same boxed error as `AuthError`): a `ModelsError`, an `AbortedError` with
-//!   the signal's reason, or what a provider or store returned.
+//! - `Provider` is a struct of shared closures; optional methods are `Option`s. `Provider::default()` has no models
+//!   and streams that end with an error, so callers can write `Provider { id, stream, ..Provider::default() }`.
+//! - `Models` and `MutableModels` are traits; `create_models` returns an `Arc<dyn MutableModels>`. `get_auth` takes an
+//!   [`AuthTarget`]: a provider id or a model.
+//! - A provider's `get_models` and `get_all_models` return their error as `Err`. `get_models` and `get_all_models` of
+//!   `Models` treat a provider that returns `Err` as having no models; `get_available` and `get_all_available` return
+//!   the error.
+//! - Chat, image and classifier models are separate types, so the type system rules out a model of the wrong type.
+//! - `AnyModel` holds only the types this version knows, so models are filtered where they are read from JSON:
+//!   `ModelsStoreEntry` reads its `models` with [`deserialize_known_models`], and a `fetch_models` that parses a remote
+//!   catalog reads it with [`known_models`]. Both drop models of unknown types and keep the rest.
+//! - `ModelsPublication.persist` is `Option<ModelsPersist>`: `None` leaves storage unchanged, and
+//!   `ModelsPersist::Delete` deletes the entry.
+//! - The `Models*` options are [`ModelsOptions`] over the provider options type: the options plus
+//!   `transform_headers`. Stream options are `ProviderStreamOptions`, whose `extra` holds an API's own options by
+//!   name.
+//! - Work that keeps running when a caller stops waiting (a refresh phase, a publication, a credential mutation) runs
+//!   on a tokio task, so a raced wait that the signal ends does not drop it.
+//! - Errors are `ProviderError`s (the same boxed error as `AuthError`): a `ModelsError`, an `AbortedError` with the
+//!   signal's reason, or what a provider or store returned.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
@@ -94,7 +88,7 @@ fn models_error(
 pub enum ModelsPersist {
     /// Write this entry.
     Write(ModelsStoreEntry),
-    /// Delete the entry: upstream's `persist: null`.
+    /// Delete the entry.
     Delete,
 }
 
@@ -851,8 +845,8 @@ impl ModelsInner {
 
     fn begin_provider_refresh(&self, provider_id: &str) -> (u64, AbortController) {
         let controller = AbortController::new();
-        // The new generation and its controller are set under one lock, as upstream sets them in one synchronous
-        // step: a concurrent refresh can't take a generation between them and leave the other's controller current.
+        // The new generation and its controller are set under one lock, so a concurrent refresh can't take a
+        // generation between them and leave the other's controller current.
         // The previous controller aborts after the lock is released, since its listeners may lock it.
         let (generation, previous) = {
             let mut state = self.refresh.lock();
@@ -964,7 +958,7 @@ impl ModelsInner {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "upstream's arguments plus the provider's refreshModels, which upstream reads off the provider"
+        reason = "the refresh arguments plus the provider's refresh_models"
     )]
     async fn run_provider_refresh_phase(
         self: &Arc<Self>,
@@ -1406,7 +1400,7 @@ impl ModelsInner {
         };
         let api_key = provider_options.request().api_key.clone().or(auth.api_key);
         let mut request_model = model.clone();
-        // Upstream replaces the base URL only when `auth.baseUrl` is truthy, so an empty one keeps the model's.
+        // An empty `auth.base_url` keeps the model's base URL.
         if let Some(base_url) = auth.base_url.filter(|base_url| !base_url.is_empty()) {
             request_model.set_base_url(base_url);
         }
@@ -1668,7 +1662,7 @@ impl Models for ModelsImpl {
                 signal: Some(signal.clone()),
             },
         );
-        // Upstream's mutation promise runs whether or not this call keeps waiting for it.
+        // The mutation runs whether or not this call keeps waiting for it.
         let mut mutation = tokio::spawn(mutation);
         let outcome: Result<(), AuthError> = async {
             let mut finished = None;
@@ -3058,7 +3052,6 @@ mod tests {
     #[tokio::test]
     async fn stored_and_fetched_models_of_unknown_types_are_dropped_instead_of_failing_the_refresh()
     {
-        // model-types.test.ts, "stored and fetched models of unknown types".
         let chat = |id: &str| serde_json::to_value(test_model("dynamic", id)).unwrap();
         let image = |id: &str| {
             serde_json::to_value(ImageModel {

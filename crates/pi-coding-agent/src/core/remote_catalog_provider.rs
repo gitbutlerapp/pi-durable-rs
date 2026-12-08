@@ -1,16 +1,9 @@
-//! Port of packages/coding-agent/src/core/remote-catalog-provider.ts at upstream 0b251093e.
-//!
-//! Deviations:
-//! - `getPiUserAgent` comes from packages/coding-agent/src/utils/pi-user-agent.ts, which sync/paths.toml leaves out of
-//!   the port; [`get_pi_user_agent`] below is that function. sync/paths.toml maps that function to this file, so the
-//!   sync follows upstream's changes to it.
-//! - A catalog entry is cast to `AnyModel` upstream without a check. Here an entry that is no valid model of its
-//!   type cannot be held in memory and is left out of the models the provider lists. `withRemoteCatalog` still saves
-//!   it, as upstream does.
+//! - [`get_pi_user_agent`] is `getPiUserAgent`.
+//! - An entry that is no valid model of its type cannot be held in memory and is left out of the models the provider
+//!   lists. `withRemoteCatalog` still saves it.
 //! - `Date.parse(lastModified)` reads the HTTP date (RFC 2822) and ISO 8601 forms; anything else is NaN, so 0.
-//! - Entries are built as upstream's object literals and spreads build them, as JSON objects
-//!   (`ModelsStoreEntry::from_json`), so models-store.json gets upstream's key order and the catalog's models as the
-//!   catalog sent them.
+//! - Entries are built as JSON objects (`ModelsStoreEntry::from_json`), so models-store.json gets the TypeScript pi's
+//!   key order and the catalog's models as the catalog sent them.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -41,8 +34,7 @@ pub const REMOTE_CATALOG_REFRESH_INTERVAL_MS: f64 = 4.0 * 60.0 * 60.0 * 1000.0;
 pub const REMOTE_CATALOG_MODEL_TYPES: [ModelType; 3] =
     [ModelType::Chat, ModelType::Image, ModelType::Classifier];
 
-/// `getPiUserAgent` of utils/pi-user-agent.ts: pi's `User-Agent` for its own network requests; the same detailed
-/// form pi-ai sends to providers.
+/// `getPiUserAgent`: pi's `User-Agent` for its own network requests; the same detailed form pi-ai sends to providers.
 pub fn get_pi_user_agent(version: &str) -> String {
     format_user_agent(Some(&ClientIdentity {
         user_agent: Some(UserAgentMode::Detailed),
@@ -94,8 +86,7 @@ fn chat_models(models: Vec<AnyModel>) -> Vec<Model> {
         .collect()
 }
 
-/// The catalog's entries as upstream keeps them: `{ ...model, provider }` for each object with an `id` and a supported
-/// type.
+/// The catalog's entries: `{ ...model, provider }` for each object with an `id` and a supported type.
 fn parse_catalog(provider_id: &str, value: Value) -> Result<Vec<Value>, ProviderError> {
     let entries: Vec<Value> = match value {
         Value::Array(entries) => entries,
@@ -162,9 +153,9 @@ async fn read_catalog(
     let etag = header("etag");
     let body = response.text().await?;
     let value = pi_js::json_parse(&body)?;
-    // Rust-only: the catalog is kept and stored as `Value`s, whose recursive drop, copy and JSON text overflow the
-    // stack for a model nested thousands of levels deep, where upstream's copies and `JSON.stringify` of it throw a
-    // RangeError. A catalog nested more than `pi_js::MAX_DEPTH` levels deep fails with that error.
+    // The catalog is kept and stored as `Value`s, whose recursive drop, copy and JSON text overflow the stack for a
+    // model nested thousands of levels deep. A catalog nested more than `pi_js::MAX_DEPTH` levels deep fails with a
+    // RangeError, as `JSON.stringify` of it would.
     if let Err(overflow) = pi_js::depth::check_depth(&value) {
         pi_js::drop_deep(value);
         return Err(overflow.into());
@@ -218,10 +209,8 @@ fn encode_uri_component(text: &str) -> String {
     encoded
 }
 
-/// Request one provider's catalog from pi.dev. The User-Agent carries this pi's version, and pi.dev
-/// serves the newest catalog published for a minimum version at or below it (see
-/// `scripts/model-catalog-minimum-version.mjs` and `selectModelCatalog()` in
-/// `scripts/model-catalog-protocol.ts`). So a client receives catalogs published after its release,
+/// Request one provider's catalog from pi.dev. The User-Agent carries this pi's version, and pi.dev serves the newest
+/// catalog published for a minimum version at or below it. So a client receives catalogs published after its release,
 /// and those catalogs must work with this client's code.
 async fn request_catalog(
     provider_id: &str,
@@ -784,7 +773,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn saves_the_catalog_as_sent_in_upstream_key_order() {
+    async fn saves_the_catalog_as_sent_in_typescript_key_order() {
         let mut extra = model("a", None);
         extra["provider"] = json!("elsewhere");
         extra["notModeled"] = json!({ "x": 1 });

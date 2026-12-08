@@ -1,12 +1,3 @@
-//! Port of packages/durable/src/testing/assertions.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `ExpectLike` is a trait with the matchers the adapter calls, each taking the actual value, instead of a function
-//!   that returns a matcher object. [`AssertExpect`] implements it for Rust's test harness: a failed matcher panics,
-//!   as `assert!` does.
-//! - Values are JSON (`testing/types.rs`). `toBe` compares primitives as `Object.is` does and containers by value,
-//!   since JSON values have no identity; `toEqual` and `toMatchObject` compare numbers by value, so `1` equals `1.0`.
-
 use std::sync::Arc;
 
 use async_trait::async_trait;

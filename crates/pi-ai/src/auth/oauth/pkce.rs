@@ -1,6 +1,4 @@
-//! Port of packages/ai/src/auth/oauth/pkce.ts at upstream 0b251093e.
-//!
-//! Web Crypto becomes `rand` for the random bytes and `sha2` for the digest.
+//! Uses `rand` for the random bytes and `sha2` for the digest.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;

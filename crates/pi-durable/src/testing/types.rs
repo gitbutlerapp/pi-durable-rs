@@ -1,14 +1,3 @@
-//! Port of packages/durable/src/testing/types.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Assertions compare JSON: `unknown` values are `serde_json::Value`, which callers make from records with
-//!   `serde_json::to_value`, so `undefined` is JSON `null`. `ok` takes the truth value the caller computed.
-//! - `rejects` takes the operation as a boxed future whose value the caller dropped.
-//! - Interfaces whose members are functions (`run`, providers, `use`) are boxed closures. A case's `run` and a
-//!   provider's `use` resolve to a `Result`, so a storage or environment error fails the case as a rejection does
-//!   upstream; assertions panic, as `assert!` does in Rust tests.
-//! - `EnvConformanceAssertions` is the same trait object as `StorageConformanceAssertions`.
-
 use std::sync::Arc;
 
 use async_trait::async_trait;

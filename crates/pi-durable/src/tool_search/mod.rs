@@ -1,5 +1,3 @@
-//! Port of packages/durable/src/tool-search/index.ts at upstream 0b251093e.
-
 pub mod tool_search;
 
 pub use tool_search::{

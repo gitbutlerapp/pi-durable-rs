@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/harness/transcript.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `newest` and `resume` are methods, and the class keeps its state behind a mutex so concurrent loads can share it.
-//! - "The previous `items` array" is the same `Arc`; a view's `docs` and `conversation` are compared by value.
-//! - A shared load runs when it is first polled, not in a later microtask.
-//! - The loader's query carries `ConversationId(0)`: upstream omits `conversationId`, and the loader ignores it.
-
 use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -118,10 +110,10 @@ struct Inner {
     state: Mutex<State>,
 }
 
-/// What a client has of one conversation: every entry it got from a view or fetched, and the gaps between (spec
-/// §9.3). A layer over any `ConversationView`, wherever it comes from: call `merge()` with every value of the view; it
-/// returns the view with the client's whole transcript as `items` instead of the window. Entries never change once
-/// committed, so the transcript only grows; a window that dropped its oldest entries keeps them here.
+/// What a client has of one conversation: every entry it got from a view or fetched, and the gaps between. A layer over
+/// any `ConversationView`, wherever it comes from: call `merge()` with every value of the view; it returns the view
+/// with the client's whole transcript as `items` instead of the window. Entries never change once committed, so the
+/// transcript only grows; a window that dropped its oldest entries keeps them here.
 ///
 /// A window whose `before` lies past the newest entry the client has does not continue it, after a stall, an
 /// overflow, or a reconnect: the entries in between become a gap. Nothing counts entries or computes ranges from entry
@@ -146,7 +138,7 @@ fn merge_first_error() -> AbortReason {
     })
 }
 
-/// An entry ID as the number upstream computes with.
+/// An entry ID as a number.
 fn number(id: EntryId) -> f64 {
     id.0 as f64
 }
@@ -248,7 +240,7 @@ impl ConversationTranscript {
     }
 
     /// Load the page before the oldest entry held. Without anything earlier, returns the current view. The call
-    /// joins or starts the load when it is made, as upstream's does, not when its future is first polled.
+    /// joins or starts the load when it is made, not when its future is first polled.
     pub fn load_earlier(
         &self,
         context: &Context,
@@ -437,7 +429,7 @@ impl State {
             rebuild = true;
         } else if hi != f64::NEG_INFINITY && hi < self.low {
             // Below the oldest known ID: what lies between is missing. The entries just added are at or below `hi`,
-            // so the first held entry after it is upstream's.
+            // so the gap ends at the first held entry after it.
             let up_to = self.first_after(hi).map_or(self.low + 1.0, number);
             self.gaps.insert(0, gap_of(hi, up_to));
             self.low = lo;

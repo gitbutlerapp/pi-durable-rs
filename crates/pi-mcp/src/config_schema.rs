@@ -1,5 +1,3 @@
-//! Port of packages/mcp/src/config-schema.ts at upstream 0b251093e.
-//!
 //! The shared `mcpServers` shape as a JSON Schema (pi-schema builders): the source of this package's
 //! configuration types (`Static`), and the parts an application composes into a published schema for
 //! its own config file, as pi does for `mcp.json`.
@@ -10,12 +8,10 @@
 //! want so editors flag mistyped keys; an application that adds fields of its own appends the
 //! property lists to its own objects.
 //!
-//! Deviations:
-//! - The property maps and schemas are `LazyLock` statics built with pi-schema's builders; their JSON equals
-//!   upstream's. A property map is a `Properties` list in upstream's key order.
-//! - The `Static` types are structs written out after the schemas. They also carry upstream's
-//!   `& Record<string, unknown>` from `config.ts`: the fields the schemas do not name, in `extra`, which the
-//!   validator keeps for the application. Closed string unions are enums.
+//! - The property maps and schemas are `LazyLock` statics built with pi-schema's builders; their JSON equals the
+//!   TypeScript pi's, key order included. A property map is a `Properties` list.
+//! - The `Static` types are structs written out after the schemas. They also carry the fields the schemas do not
+//!   name, in `extra`, which the validator keeps for the application. Closed string unions are enums.
 //! - Numbers are `f64` and serialize as JSON integers when they have no fraction, as JavaScript writes them.
 
 use std::sync::LazyLock;
@@ -323,7 +319,7 @@ mod tests {
     use super::MCP_STDIO_SERVER_SCHEMA;
 
     #[test]
-    fn builds_the_stdio_schema_in_upstream_order() {
+    fn builds_the_stdio_schema_in_typescript_order() {
         let schema = MCP_STDIO_SERVER_SCHEMA.as_value();
         let keys: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
         assert_eq!(

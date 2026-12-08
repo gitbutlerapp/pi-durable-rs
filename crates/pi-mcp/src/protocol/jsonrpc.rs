@@ -1,14 +1,10 @@
-//! Port of packages/mcp/src/protocol/jsonrpc.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - Messages are typed values built from wire JSON by the type guards (`is_json_rpc_request` and the others
 //!   take a `serde_json::Value`), and `parse_json_rpc_message` returns the typed message.
 //! - `params?: unknown` is `Option<Value>`: `None` is a missing field, `Some(Value::Null)` is `null`.
-//! - Error codes are `i64`: JSON-RPC requires integers. A response guard still accepts any number, as upstream
-//!   does, and a fractional code is truncated when the typed error is built.
-//! - The error classes are structs with `thiserror` messages; `name()` returns upstream's `error.name`.
-//! - `toError` is not ported: Rust errors are typed values, so there is no thrown `unknown` to convert.
-//!   `js_string` is `String(value)` for wire JSON, which upstream's callers of `String` need.
+//! - Error codes are `i64`: JSON-RPC requires integers. A response guard still accepts any number, and a fractional
+//!   code is truncated when the typed error is built.
+//! - The error classes are structs with `thiserror` messages; `name()` returns the JavaScript `error.name`.
+//! - `js_string` is `String(value)` for wire JSON.
 
 use pi_js::DropDeep;
 use serde::de::Deserializer;
@@ -277,7 +273,7 @@ pub fn is_object(value: &Value) -> Option<&Map<String, Value>> {
     value.as_object()
 }
 
-/// `String(value)` for a JSON value, where upstream formats wire input of any type.
+/// `String(value)` for a JSON value.
 pub fn js_string(value: &Value) -> String {
     match value {
         Value::Null => "null".to_string(),
@@ -345,7 +341,7 @@ pub fn is_json_rpc_response(message: &Value) -> bool {
         && error.get("message").is_some_and(Value::is_string)
 }
 
-/// `parseJsonRpcMessage`. Upstream returns the parsed value itself; this copies its parts with
+/// `parseJsonRpcMessage`. It copies the value's parts with
 /// `pi_js::depth::clone_value`, which adds stack as it nests, so a message nested as deep as `JSON.parse` reads is
 /// copied without overflowing the thread's stack.
 pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError> {

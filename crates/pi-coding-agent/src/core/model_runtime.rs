@@ -1,20 +1,15 @@
-//! Port of packages/coding-agent/src/core/model-runtime.ts at upstream 0b251093e.
-//!
-//! Deviations:
 //! - `ModelRuntime` is a handle to shared state (`Arc`), so the background refresh that `registerProvider` and its
 //!   siblings start (`void this.refresh(...)`) can hold it. That refresh runs on a tokio task when a tokio runtime
 //!   is running, and is skipped otherwise.
 //! - The mutable fields live behind one mutex that is never held across an await.
-//! - `radiusProvider` (providers/radius.ts) and `personalizeOpenRouterCatalog` (providers/openrouter.ts) are not
-//!   ported yet, and `builtinProviders()` has neither provider. A models.json provider with `oauth: "radius"`
-//!   therefore keeps the provider models.json and extensions define, and every builtin provider gets the pi.dev
-//!   catalog overlay of `withRemoteCatalog`.
-//! - `create()` returns an error where upstream throws: an auth or models path that is a malformed `file:` URL,
-//!   or no home directory to find the agent dir in.
+//! - pi-ai has no `radiusProvider` or `personalizeOpenRouterCatalog`, and `builtinProviders()` has neither provider. A
+//!   models.json provider with `oauth: "radius"` therefore keeps the provider models.json and extensions define, and
+//!   every builtin provider gets the pi.dev catalog overlay of `withRemoteCatalog`.
+//! - `create()` returns an error where the TypeScript pi throws: an auth or models path that is a malformed `file:`
+//!   URL, or no home directory to find the agent dir in.
 //! - `modelsPath: string | null` is `Option<Option<String>>`: `Some(None)` is `null`, no models.json.
 //! - `ModelRuntimeAuthOverrides` is pi-ai's `AuthResolutionOverrides`, which has the same fields.
-//! - The snapshot's auth map has an entry per checked provider, `None` for one without auth, as upstream's `Map`
-//!   holds `undefined`.
+//! - The snapshot's auth map has an entry per checked provider, `None` for one without auth.
 //! - Thrown errors are `AuthError`s (boxed errors); functions that throw `new Error(message)` return a
 //!   [`ModelRuntimeError`] with the message.
 
@@ -112,7 +107,7 @@ pub struct CreateModelRuntimeOptions {
     /// Credential storage. Defaults to the file at authPath.
     pub credentials: Option<Arc<dyn CredentialStore>>,
     pub auth_path: Option<String>,
-    /// `Some(None)` is upstream's `null`: no models.json.
+    /// `Some(None)` is `null`: no models.json.
     pub models_path: Option<Option<String>>,
     pub models_store: Option<Arc<dyn ModelsStore>>,
     pub models_store_path: Option<String>,
@@ -458,9 +453,9 @@ impl ModelRuntime {
                 if provider.id == "radius" {
                     return provider;
                 }
-                // OpenRouter narrows the catalog to the models, limits and prices of the user's key
-                // (`withPersonalizedCatalog` with `personalizeOpenRouterCatalog`), once providers/openrouter.ts
-                // is ported. `builtinProviders()` has no openrouter provider until then.
+                // The TypeScript pi narrows OpenRouter's catalog to the models, limits and prices of the user's key
+                // (`withPersonalizedCatalog` with `personalizeOpenRouterCatalog`). `builtinProviders()` has no
+                // openrouter provider here.
                 with_remote_catalog(
                     provider,
                     options.catalog_base_url.as_deref(),
@@ -517,8 +512,8 @@ impl ModelRuntime {
     fn configure_radius_providers(&self) {
         let mut state = self.inner.state.lock();
         state.builtins = self.inner.default_builtins.clone();
-        // A models.json provider with `oauth: "radius"` and a baseUrl gets `radiusProvider({ id, name, gateway })`
-        // as its builtin here, once providers/radius.ts is ported.
+        // In the TypeScript pi, a models.json provider with `oauth: "radius"` and a baseUrl gets
+        // `radiusProvider({ id, name, gateway })` as its builtin here. pi-ai has no radius provider.
     }
 
     fn provider_ids(state: &State) -> IndexSet<String> {

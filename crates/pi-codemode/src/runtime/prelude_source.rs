@@ -1,5 +1,3 @@
-//! Port of packages/codemode/src/runtime/prelude-source.ts at upstream 0b251093e.
-//!
 //! JavaScript evaluated inside the QuickJS VM before the script runs.
 //!
 //! The VM is its own wasm instance, so nothing here guards a realm boundary. The prelude keeps the host bridge in a
@@ -29,12 +27,12 @@
 //! shares them with the script, so a script that patched one (for example `Array.prototype.toJSON`) could otherwise
 //! corrupt what the prelude reports to the host.
 //!
-//! Deviation from upstream: `PRELUDE_SOURCE` is upstream's template literal as JavaScript evaluates it. Its escapes
-//! (`\\n`, `` \` ``) are the characters they stand for, and its interpolations (`${MAX_STORE_VALUE_CHARS}`,
+//! `PRELUDE_SOURCE` is the TypeScript pi's prelude template literal as JavaScript evaluates it. Its escapes (`\\n`, ``
+//! \` ``) are the characters they stand for, and its interpolations (`${MAX_STORE_VALUE_CHARS}`,
 //! `${MAX_STORE_TOTAL_CHARS}`, `${MAX_OUTPUT_CHARS}`, `${MAX_OUTPUT_ITEMS}`, `${JSON.stringify(IMAGE_HELPER_EXPECTS)}`)
-//! are their values, because a Rust constant cannot be formatted into a `&str` constant. The text is byte for byte
-//! the string upstream evaluates, so the prelude hash in the VM fingerprint is the same (`16ee7d04`); the tests below
-//! check the hash and the interpolated values.
+//! are their values, because a Rust constant cannot be formatted into a `&str` constant. The text is byte for byte the
+//! string the TypeScript pi evaluates, so the prelude hash in the VM fingerprint is the same (`16ee7d04`); the tests
+//! below check the hash and the interpolated values.
 
 pub const MAX_STORE_VALUE_CHARS: usize = 256 * 1024;
 pub const MAX_STORE_TOTAL_CHARS: usize = 1024 * 1024;
@@ -530,7 +528,7 @@ pub const PRELUDE_SOURCE: &str = r#"(function (bridge, toolsJson, globalsJson, s
 mod tests {
     use super::*;
 
-    /// `fnv1a` of runtime/vm.ts, over UTF-16 code units.
+    /// `fnv1a` over UTF-16 code units, as the VM fingerprint computes it.
     fn fnv1a(text: &str) -> String {
         let mut hash: u32 = 0x811c_9dc5;
         for unit in text.encode_utf16() {
@@ -541,8 +539,8 @@ mod tests {
     }
 
     #[test]
-    fn prelude_is_the_text_upstream_evaluates() {
-        // Computed with Node from prelude-source.ts at the pin.
+    fn prelude_is_the_text_typescript_evaluates() {
+        // Computed with Node from the TypeScript prelude.
         assert_eq!(fnv1a(PRELUDE_SOURCE), "16ee7d04");
         assert_eq!(PRELUDE_SOURCE.encode_utf16().count(), 17_325);
         assert!(

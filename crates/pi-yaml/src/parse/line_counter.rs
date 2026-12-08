@@ -1,5 +1,3 @@
-//! Port of yaml 2.9.0 dist/parse/line-counter.js.
-//!
 //! Offsets count chars of the source, as the parser's do.
 
 /// A one-indexed position that `LineCounter::line_pos` returns.

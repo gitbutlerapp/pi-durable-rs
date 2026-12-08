@@ -1,13 +1,10 @@
-//! Port of packages/chord/src/delta/revision-validator.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Values are [`Json`] trees. Cycles, accessors, symbol keys, class instances and sparse arrays cannot be built
-//!   from one, so the checks for them have nothing to check; what is left is upstream's `assertPrimitive`: a number
+//! - Values are [`Json`] trees. Cycles, accessors, symbol keys, class instances and sparse arrays cannot be built from
+//!   one, so the checks for them have nothing to check; what is left is TypeScript chord's `assertPrimitive`: a number
 //!   must be finite.
-//! - Upstream remembers validated containers in a `WeakSet`. Rust keeps a weak reference per container address, so a
-//!   freed container whose address is reused is not taken for validated.
-//!
-//! Not ported: `assertPlainObject`, `assertDenseArray`: a [`Json`] container is always a plain object or a dense array.
+//! - TypeScript chord remembers validated containers in a `WeakSet`. Rust keeps a weak reference per container address,
+//!   so a freed container whose address is reused is not taken for validated.
+//! - There is no `assertPlainObject` or `assertDenseArray`: a [`Json`] container is always a plain object or a dense
+//!   array.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};

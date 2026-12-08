@@ -1,14 +1,10 @@
-//! Port of packages/coding-agent/src/utils/paths.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - Paths are strings, as upstream's are. Names that are not valid UTF-8 are converted lossily.
-//! - Node's `path` module is ported below as far as this file and `shell.rs` use it: [`posix`] and [`win32`]
-//!   `resolve`, `normalize`, `join`, `relative` and `isAbsolute`. `node:path` itself follows the real platform, as
-//!   Node's binds at load; [`platform`] is `process.platform`, which tests replace with [`stub_platform`] as
-//!   upstream's tests do with `Object.defineProperty(process, "platform", ...)`. The stub holds for the calling
-//!   thread only, so tests that run in parallel do not see each other's. The stub exists only with the `test-hooks`
-//!   feature, which pi-coding-agent's own tests turn on.
-//! - `url.fileURLToPath` is ported as [`file_url_to_path`] for the file URLs `normalizePath` accepts. It throws in
+//! - Paths are strings. Names that are not valid UTF-8 are converted lossily.
+//! - Node's `path` module is below, as far as this file and `shell.rs` use it: [`posix`] and [`win32`] `resolve`,
+//!   `normalize`, `join`, `relative` and `isAbsolute`. `node:path` itself follows the real platform, as Node's binds at
+//!   load; [`platform`] is `process.platform`, which tests replace with [`stub_platform`]. The stub holds for the
+//!   calling thread only, so tests that run in parallel do not see each other's. The stub exists only with the
+//!   `test-hooks` feature, which pi-coding-agent's own tests turn on.
+//! - `url.fileURLToPath` is [`file_url_to_path`] for the file URLs `normalizePath` accepts. It throws in
 //!   Node, so [`normalize_path`] and [`resolve_path`] return a [`FileUrlToPathError`] with Node's message.
 //! - `getFileRevision` reads `dev`, `ino` and the nanosecond times on Unix. Elsewhere `dev` and `ino` are 0 and the
 //!   times are the modification time, which std reads.
@@ -310,7 +306,7 @@ pub fn mark_path_ignored_by_cloud_sync(path: &str) {
 
 #[cfg(feature = "test-hooks")]
 thread_local! {
-    /// A replacement for `process.platform` on this thread, as upstream's tests assign it.
+    /// A replacement for `process.platform` on this thread, for tests.
     static PLATFORM_STUB: Cell<Option<&'static str>> = const { Cell::new(None) };
 }
 
@@ -331,8 +327,7 @@ fn real_platform() -> &'static str {
     }
 }
 
-/// Replaces `process.platform` for the calling thread, as upstream's tests do with
-/// `Object.defineProperty(process, "platform", ...)`; `None` restores it. `node:path` and calls into the operating
+/// Replaces `process.platform` for the calling thread; `None` restores it. `node:path` and calls into the operating
 /// system keep the real platform's rules.
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
@@ -854,7 +849,7 @@ pub(crate) mod win32 {
 mod tests {
     use super::*;
 
-    /// Restores `process.platform` when a test ends, as upstream's `afterEach` does.
+    /// Restores `process.platform` when a test ends.
     struct SimulatedPlatform;
 
     fn simulate_platform(platform: &'static str) -> SimulatedPlatform {

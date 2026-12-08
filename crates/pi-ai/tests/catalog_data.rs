@@ -1,5 +1,4 @@
-//! Checks the model catalog data in `crates/pi-ai/data/`, copied from upstream pi's hydrated
-//! `packages/ai/src/providers/data/` (see `data/SOURCE.md`).
+//! Checks the model catalog data in `crates/pi-ai/data/` (see `data/SOURCE.md`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -9,7 +8,6 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 const MANIFEST_FILE: &str = ".manifest.json";
-/// `MODEL_DATA_SCHEMA_VERSION` in upstream's `packages/ai/scripts/model-data.ts` at the pin.
 const MODEL_DATA_SCHEMA_VERSION: u64 = 6;
 const MODEL_KINDS: [&str; 3] = ["chat", "image", "classifier"];
 
@@ -140,21 +138,4 @@ fn anthropic_and_openai_codex_have_chat_models() {
             .filter(|(model_api, key, _)| model_api == api && key.starts_with("chat:"));
         assert!(chat.count() > 0, "{file} has no {api} chat models");
     }
-}
-
-#[test]
-fn source_names_the_pi_ai_pin() {
-    let state =
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sync/state.toml"))
-            .expect("read sync/state.toml");
-    let pin = state
-        .lines()
-        .find_map(|line| line.strip_prefix("pi-ai = \""))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .expect("pi-ai pin in sync/state.toml");
-    let source = fs::read_to_string(data_dir().join("SOURCE.md")).expect("read SOURCE.md");
-    assert!(
-        source.contains(&format!("Upstream commit: {pin}")),
-        "SOURCE.md does not name pi-ai's pin {pin}"
-    );
 }

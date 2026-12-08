@@ -1,22 +1,5 @@
-//! Port of packages/coding-agent/src/config.ts at upstream 867444aa6.
-//!
-//! Not ported: `isBunBinary`, `isBunRuntime`, `isBundledNode`: there is no JavaScript runtime to detect.
-//! Not ported: `InstallMethod`, `SelfUpdateCommand`, `SelfUpdatePackageTarget`, `detectInstallMethod`,
-//! `getSelfUpdateCommand`, `getConfiguredSelfUpdateArgv`, `makeConfiguredSelfUpdateCommand`,
-//! `getSelfUpdateUnavailableInstruction`, `getUpdateInstruction` and their helpers: self-update of the npm package is
-//! out of scope (PLAN.md section 2, "Modules of pi-coding-agent").
-//! Not ported: `findNodePackageDir`, `getPackageDir`, `getThemesDir`, `getExportTemplateDir`, `getPackageJsonPath`,
-//! `getReadmePath`, `getDocsPath`, `getExamplesPath`, `getChangelogPath`, `getInteractiveAssetsDir`,
-//! `getBundledInteractiveAssetPath`: assets of the npm package, which the Rust port does not ship.
-//! Not ported: `setEmbeddedQuickJSWasmPath`, `getQuickJSWasmPath`, `resolveCodemodeWorkerSpecifier`,
-//! `getCodemodeWorkerSpecifier`: pi-codemode embeds its VM.
-//! Not ported: `InstallChange`, `detectInstallChange`: they watch the npm package's package.json.
-//! Not ported: `getShareViewerUrl`: sharing is out of scope.
-//!
-//! Deviations from upstream:
-//! - Upstream reads `name`, `version` and `piConfig` from the package.json of the running package. The Rust port
-//!   has no package.json: the constants are the values packages/coding-agent/package.json has at the pin
-//!   (`@earendil-works/pi-coding-agent`, `1.8.0`, `piConfig.configDir` `.pi`, no `piConfig.name`).
+//! - The TypeScript pi reads `name`, `version` and `piConfig` from its package.json. Here they are constants with the
+//!   same values (`@earendil-works/pi-coding-agent`, `1.8.0`, `piConfig.configDir` `.pi`, no `piConfig.name`).
 //! - `normalizePath` throws for an invalid file URL, so [`expand_tilde_path`], [`get_agent_dir`] and the paths under
 //!   it return its [`FileUrlToPathError`].
 //! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.

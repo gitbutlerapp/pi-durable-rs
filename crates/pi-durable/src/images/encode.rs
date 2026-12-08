@@ -1,11 +1,3 @@
-//! Port of packages/durable/src/images/encode.ts at upstream 0b251093e.
-//!
-//! Deviations from upstream:
-//! - `ImageSize` is `tools::image_processor::ImageSize` (`u32` sides), the same shape as encode.ts's own type.
-//! - `ImageEncoder` is a trait whose encodings return owned bytes; upstream's are views read before the next call. Its
-//!   calls return `Err` where upstream's throw (a processor's trap or bug), and `encode_to_fit` passes the error on.
-//! - Base64 lengths are compared with the limit as JavaScript numbers (`f64`).
-
 // The policy every image processor shares, so their behaviour cannot drift: when an image goes back as it is, the
 // size it is fitted to, and the encode loop (PNG, then JPEG at falling qualities, JPEG first for a JPEG source; then
 // 3/4 smaller each round, down to 1x1, until the base64 fits). The processors bring the mechanics: decoding, turning

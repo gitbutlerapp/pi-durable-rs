@@ -1,5 +1,3 @@
-//! Port of packages/codemode/src/runtime/execution.ts at upstream 0b251093e.
-//!
 //! Host side of an execution, shared by every place a VM can run.
 //!
 //! The host owns everything the script must not influence: the tool table, call records, output, the deadline, the
@@ -20,28 +18,24 @@
 //! The launcher, not this class, is responsible for actually stopping a running VM: a worker is terminated, an
 //! in-thread VM is interrupted and disposed, and a remote VM is told to stop at its next exchange.
 //!
-//! Deviations from upstream:
 //! - JavaScript's single event loop becomes a tokio runtime: an execution captures the runtime it is created on, and
 //!   handles the VM's events in order on one task of it, as Node handles a worker's messages on the host thread.
 //!   `execute` and `start` must be called inside a tokio runtime.
-//! - `VmEvents::message` takes a message in its JSON form, a `serde_json::Value`, as upstream takes any structured
-//!   clone. A message of a known type whose fields do not have the protocol's types fails the execution with
-//!   `Sandbox host failed: <why>`, where upstream coerces such fields or throws while handling them.
-//! - Methods that throw return `Err(CodemodeSandboxError)` with upstream's message, and `execute` reports
-//!   "Sandbox is closed" the same way instead of rejecting.
-//! - `Sandbox host failed` from an exception thrown by a run's own callback has no counterpart: Rust callbacks do not
-//!   throw.
+//! - `VmEvents::message` takes a message in its JSON form, a `serde_json::Value`. A message of a known type whose
+//!   fields do not have the protocol's types fails the execution with `Sandbox host failed: <why>`.
+//! - Methods that throw return `Err(CodemodeSandboxError)` with the TypeScript sandbox's message, and `execute`
+//!   reports "Sandbox is closed" the same way instead of rejecting.
 //! - A `CodemodeOutcome`'s value and properties are `serde_json` values, which always serialize unless they nest
 //!   deeper than `MAX_VALUE_DEPTH`, and its properties are a `Map`, which is always an object.
-//! - Values that cross the bridge nest at most `MAX_VALUE_DEPTH` (1,000) levels deep. Upstream has no fixed limit:
-//!   V8's `JSON.stringify` throws a `RangeError` once it runs out of stack, about 6,000 levels deep on Node's main
-//!   thread, and the worker crashes with one when QuickJS's `JSON.stringify` runs out of the worker's stack, about
-//!   20,000 levels deep. Cloning, dropping and serializing a `serde_json::Value` recurse once per level, here and in
-//!   every caller, and a debug build clones about 2,600 levels on a 2 MiB thread, so a fixed limit keeps every
-//!   thread of the host safe. Past the limit the host gives the outcome upstream gives when its engine runs out of
-//!   stack: bridge JSON from the VM fails the execution with `RangeError: Maximum call stack size exceeded`, as a
-//!   crashed worker does, and a value the host serializes for the VM (a tool's result, `deliver`, the store) fails
-//!   with `Maximum call stack size exceeded`, as V8's `JSON.stringify` does.
+//! - Values that cross the bridge nest at most `MAX_VALUE_DEPTH` (1,000) levels deep. The TypeScript sandbox has no
+//!   fixed limit: V8's `JSON.stringify` throws a `RangeError` once it runs out of stack, about 6,000 levels deep on
+//!   Node's main thread, and the worker crashes with one when QuickJS's `JSON.stringify` runs out of the worker's
+//!   stack, about 20,000 levels deep. Cloning, dropping and serializing a `serde_json::Value` recurse once per level,
+//!   here and in every caller, and a debug build clones about 2,600 levels on a 2 MiB thread, so a fixed limit keeps
+//!   every thread of the host safe. Past the limit the host gives the outcome the TypeScript sandbox gives when its
+//!   engine runs out of stack: bridge JSON from the VM fails the execution with `RangeError: Maximum call stack size
+//!   exceeded`, as a crashed worker does, and a value the host serializes for the VM (a tool's result, `deliver`, the
+//!   store) fails with `Maximum call stack size exceeded`, as V8's `JSON.stringify` does.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -89,7 +83,7 @@ fn is_identifier(text: &str) -> bool {
         && chars.all(|char| char.is_ascii_alphanumeric() || char == '_' || char == '$')
 }
 
-/// What a sandbox method throws upstream, with the same message.
+/// What a sandbox method throws, with the TypeScript sandbox's message.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct CodemodeSandboxError {
@@ -134,13 +128,13 @@ pub fn error_message(error: &dyn std::fmt::Display) -> String {
 }
 
 /// The deepest nesting of arrays and objects a value crossing the bridge may have: `[]` is 1 level, `[[]]` 2. See
-/// the module's deviations.
+/// the module docs.
 pub const MAX_VALUE_DEPTH: usize = pi_js::depth::MAX_DEPTH;
 
 /// The message of the `RangeError` V8 throws when it runs out of stack.
 const STACK_OVERFLOW: &str = "Maximum call stack size exceeded";
 
-/// A value nests deeper than `MAX_VALUE_DEPTH`: upstream's engine runs out of stack on it. pi-js's shared error.
+/// A value nests deeper than `MAX_VALUE_DEPTH`. pi-js's shared error.
 use pi_js::depth::StackOverflow;
 
 /// Whether `value` nests deeper than `max` levels, found without recursion.
@@ -752,7 +746,7 @@ impl Execution {
                     return Err(BridgeError(format!("duplicate call id {id}")).into());
                 }
                 drop(state);
-                // Before the call is recorded: upstream's worker crashes on such a value before it posts the call.
+                // Before the call is recorded: the TypeScript worker crashes on such a value before it posts the call.
                 if args.as_deref().is_some_and(json_exceeds_max_depth) {
                     return Err(StackOverflow.into());
                 }
@@ -916,7 +910,7 @@ impl Execution {
                     .map_err(|error| error.message)
             }
             .await;
-            // `JSON.stringify` of the result throws inside the call's `try` upstream: the call fails.
+            // `JSON.stringify` of the result throws inside the call's `try` in TypeScript: the call fails.
             let outcome = outcome.and_then(|value| {
                 value
                     .map(|value| {
@@ -1080,7 +1074,7 @@ impl CodemodeRun for Run {
 /// `require`, modules). Each `execute()` gets its own VM; the sandbox only holds the tool table and defaults.
 /// `close()` aborts in-flight executions.
 pub struct CodemodeSandboxBase {
-    /// In registration order, as upstream's `Map`.
+    /// In registration order.
     tools_by_name: Mutex<Vec<CodemodeTool>>,
     globals_by_name: Vec<CodemodeTool>,
     timeout_ms: f64,
@@ -1299,10 +1293,9 @@ impl CodemodeSandboxBase {
     }
 }
 
-/// An execution `CodemodeSandbox::execute()` waits on: upstream's `execution.promise.finally(() =>
-/// this.running.delete(execution))`. A caller that drops the future before the result (`select!`, a timeout) ends the
-/// execution as aborted, which stops its VM and removes its abort listener from the caller's signal. Upstream's promise
-/// cannot be dropped; without this the VM would run on until its timeout with nobody to read its result.
+/// An execution `CodemodeSandbox::execute()` waits on. A caller that drops the future before the result (`select!`, a
+/// timeout) ends the execution as aborted, which stops its VM and removes its abort listener from the caller's signal.
+/// Without this the VM would run on until its timeout with nobody to read its result.
 struct RunningExecution {
     running: Arc<Mutex<Vec<Arc<Execution>>>>,
     execution: Arc<Execution>,
@@ -1325,7 +1318,7 @@ mod tests {
     use crate::runtime::host::CodemodeSandbox;
     use crate::types::CodemodeExecuteOptions;
 
-    /// Results recorded from upstream's `CodemodeSandbox.execute()` on Node at the pin.
+    /// Results recorded from the TypeScript `CodemodeSandbox.execute()` on Node.
     #[tokio::test]
     async fn execute_reports_what_typescript_reports() {
         let sandbox = CodemodeSandbox::new(Default::default()).unwrap();
