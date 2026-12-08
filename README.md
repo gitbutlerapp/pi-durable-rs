@@ -24,6 +24,14 @@ packages it depends on. It reads and writes the same SQLite databases as the Typ
 
 The `test-hooks` features of the crates are unstable and only for the tests of this workspace.
 
+## Examples
+
+Each example in [`examples/`](examples) is its own crate, which isn't published.
+
+| Example | What it is |
+|---|---|
+| [`basic`](examples/basic) | A terminal chat with an Anthropic model on a Harness, with the answers streamed: `cargo run -p basic` |
+
 ## Development
 
 `nix develop` (or direnv) gives the toolchain. Then:

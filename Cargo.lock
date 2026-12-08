@@ -127,6 +127,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "basic"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "pi-durable-rs",
+ "pi-durable-rs-ai",
+ "pi-durable-rs-chord",
+ "pi-durable-rs-js",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
