@@ -3,12 +3,9 @@
 //! ```sh
 //! ANTHROPIC_API_KEY=sk-ant-... cargo run -p example-basic
 //! ```
-//!
-//! The answer streams by watching the conversation's `pi.live` document, which the Harness updates about every
-//! 100 ms while the model generates.
 
 use std::io::Write;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use futures::FutureExt;
 use pi_durable_rs::harness::types::{
@@ -24,10 +21,7 @@ use pi_durable_rs_ai::types::{AssistantContent, AssistantMessage, Message, UserM
 use pi_durable_rs_chord::context::BACKGROUND_CONTEXT;
 use pi_durable_rs_js::AbortReason;
 use tokio::io::{AsyncBufReadExt, BufReader};
-
-const MODEL: &str = "claude-sonnet-4-6";
-
-type Printed = Arc<Mutex<Option<String>>>;
+use tokio::sync::mpsc;
 
 #[tokio::main]
 async fn main() -> Result<(), AbortReason> {
@@ -61,7 +55,7 @@ async fn main() -> Result<(), AbortReason> {
             &context,
             Some(RootOptions {
                 agent: Some(AgentChange {
-                    model: Some(Some(ModelRef::new("anthropic", MODEL))),
+                    model: Some(Some(ModelRef::new("anthropic", "claude-sonnet-4-6"))),
                     ..AgentChange::default()
                 }),
                 init: None,
@@ -69,18 +63,14 @@ async fn main() -> Result<(), AbortReason> {
         )
         .await?;
 
-    let printed: Printed = Arc::default();
+    let (partials, mut partials_rx) = mpsc::unbounded_channel();
     let watch = chat.watch(&context, None).await?;
-    let listener_printed = printed.clone();
     watch
         .start(Arc::new(move |call, _context| {
-            match call {
-                WatchCall::Value { value, .. } => {
-                    if let Some(text) = partial_answer(&value) {
-                        print_new_text(&listener_printed, &text);
-                    }
-                }
-                WatchCall::Failed { .. } => {}
+            if let WatchCall::Value { value, .. } = call
+                && let Some(text) = partial_answer(&value)
+            {
+                let _ = partials.send(text);
             }
             async { Ok(()) }.boxed()
         }))
@@ -98,14 +88,21 @@ async fn main() -> Result<(), AbortReason> {
             continue;
         }
 
-        *printed.lock().unwrap() = Some(String::new());
         let submission = chat.submit(user_message(line), &context).await?;
-        let settled = submission.wait(&context).await?;
+        let wait = submission.wait(&context);
+        tokio::pin!(wait);
+        let mut printed = String::new();
+        let settled = loop {
+            tokio::select! {
+                settled = &mut wait => break settled?,
+                Some(text) = partials_rx.recv() => print_new_text(&mut printed, &text),
+            }
+        };
         if settled.answer.is_some() {
             // The last partial may lack the end of the answer.
             let messages = chat.context(&context, None).await?.messages;
             if let Some(Message::Assistant(answer)) = messages.last() {
-                print_new_text(&printed, &text_of(answer));
+                print_new_text(&mut printed, &text_of(answer));
             }
             println!("\n");
         } else {
@@ -113,7 +110,8 @@ async fn main() -> Result<(), AbortReason> {
             let detail = settled.detail.map(|detail| detail.to_string());
             eprintln!("\nNo answer ({reason}): {}\n", detail.unwrap_or_default());
         }
-        *printed.lock().unwrap() = None;
+        // Drop partials of this answer that arrived after it settled.
+        while partials_rx.try_recv().is_ok() {}
     }
 
     watch.stop().await;
@@ -154,11 +152,7 @@ fn text_of(message: &AssistantMessage) -> String {
 }
 
 // `text` doesn't continue what's printed when the model's API failed and the Harness retries from the start.
-fn print_new_text(printed: &Printed, text: &str) {
-    let mut printed = printed.lock().unwrap();
-    let Some(printed) = printed.as_mut() else {
-        return;
-    };
+fn print_new_text(printed: &mut String, text: &str) {
     if let Some(new) = text.strip_prefix(printed.as_str()) {
         print!("{new}");
         let _ = std::io::stdout().flush();
