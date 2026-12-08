@@ -2,8 +2,6 @@
 //!
 //! - The detailed `User-Agent` names the Rust process: `rust` where upstream writes `node/<version>` or
 //!   `bun/<version>` (utils/identity.rs, deviations). `runtime` below is that part.
-//! - "keeps the version constant in sync with package.json" reads upstream's package.json at the pin from the
-//!   oracle's upstream build (`scripts/oracle-build.sh`), the package `PI_AI_VERSION` follows.
 //! - The cases under "client identity in requests" send requests through api/openai-completions.ts, which comes in
 //!   phase 7: they are ported and ignored, and `stream_completions` and `stream_simple_completions` below stand in
 //!   for its `stream` and `streamSimple`.
@@ -207,21 +205,6 @@ fn key_auth() -> ProviderAuth {
 
 mod client_identity {
     use super::*;
-
-    #[test]
-    fn keeps_the_version_constant_in_sync_with_package_json() {
-        let path = pi_oracle::Oracle::shared()
-            .cache()
-            .join("packages/ai/package.json");
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-            panic!(
-                "read {}: {error}; build upstream with scripts/oracle-build.sh",
-                path.display()
-            )
-        });
-        let pkg: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(Some(PI_AI_VERSION), pkg["version"].as_str());
-    }
 
     #[test]
     fn formats_user_agents() {

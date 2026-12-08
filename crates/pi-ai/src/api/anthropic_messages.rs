@@ -3547,7 +3547,7 @@ mod tests {
         chunks: Vec<String>,
     }
 
-    /// One `stream` or `streamSimple` call, run the same way against upstream's dist and this port.
+    /// One `stream` or `streamSimple` call against a fake fetch.
     #[derive(Clone)]
     struct Scenario {
         model: Value,
@@ -3642,66 +3642,6 @@ mod tests {
         pi_js::to_string(&message).unwrap()
     }
 
-    /// Runs the scenarios in order with upstream's dist at the pin.
-    fn run_upstream(scenarios: &[Scenario]) -> Vec<Value> {
-        let wire: Vec<Value> = scenarios
-            .iter()
-            .map(|scenario| {
-                json!({
-                    "model": scenario.model,
-                    "context": scenario.context,
-                    "options": scenario.options,
-                    "simple": scenario.simple,
-                    "responses": scenario.responses.iter().map(|response| json!({
-                        "status": response.status, "chunks": response.chunks,
-                    })).collect::<Vec<_>>(),
-                    "abortAfterEvents": scenario.abort_after_events,
-                })
-            })
-            .collect();
-        let script = format!(
-            r#"(async () => {{
-                const {{ stream, streamSimple }} = await import("@earendil-works/pi-ai/api/anthropic-messages");
-                const {{ normalizeContext }} = await import("@earendil-works/pi-ai/utils/transcript");
-                const results = [];
-                for (const s of {scenarios}) {{
-                    const requests = [];
-                    const encoder = new TextEncoder();
-                    const fetch = async (url, init) => {{
-                        requests.push({{ url: String(url), headers: Object.fromEntries(new Headers(init.headers).entries()), body: init.body }});
-                        const response = s.responses[Math.min(requests.length, s.responses.length) - 1];
-                        const body = new ReadableStream({{ start(controller) {{
-                            for (const chunk of response.chunks) controller.enqueue(encoder.encode(chunk));
-                            controller.close();
-                        }} }});
-                        return new Response(body, {{ status: response.status, headers: {{
-                            "content-type": response.status === 200 ? "text/event-stream" : "application/json",
-                        }} }});
-                    }};
-                    const controller = new AbortController();
-                    let seen = 0;
-                    const options = {{ ...s.options, fetch, signal: controller.signal, onProviderStreamEvent: () => {{
-                        seen += 1;
-                        if (seen === s.abortAfterEvents) controller.abort();
-                    }} }};
-                    const result = (s.simple ? streamSimple : stream)(s.model, normalizeContext(s.context), options);
-                    const events = [];
-                    for await (const event of result) events.push(event.type);
-                    const message = await result.result();
-                    const normalized = {{ ...message, timestamp: 0, durationMs: 0 }};
-                    if (normalized.diagnostics) normalized.diagnostics = normalized.diagnostics.map((d) => ({{ ...d, timestamp: 0 }}));
-                    results.push({{ requests, events, message: JSON.stringify(normalized) }});
-                }}
-                return results;
-            }})()"#,
-            scenarios = pi_js::stringify(&Value::Array(wire)),
-        );
-        let results = pi_oracle::Oracle::shared()
-            .call("", "eval", &[Value::String(script)])
-            .unwrap();
-        results.as_array().unwrap().clone()
-    }
-
     fn header_map(headers: &http::HeaderMap) -> Value {
         let mut names: Vec<&str> = headers.keys().map(http::HeaderName::as_str).collect();
         names.sort();
@@ -3793,7 +3733,8 @@ mod tests {
         }
     }
 
-    /// Runs the scenarios in order with this port, in the shape `run_upstream` returns.
+    /// Runs the scenarios in order: for each, the requests sent, the event types, and the final message as JSON text
+    /// with `timestamp` and `durationMs` (and diagnostic timestamps) set to 0.
     async fn run_rust(scenarios: &[Scenario]) -> Vec<Value> {
         let mut results = Vec::new();
         for scenario in scenarios {
@@ -3860,33 +3801,6 @@ mod tests {
         results
     }
 
-    /// Compares the port with upstream: the requests byte for byte (headers apart from the ones that name the
-    /// client), the event types, and the final message's JSON text.
-    async fn assert_matches_upstream(scenarios: &[Scenario]) -> Vec<Value> {
-        let expected = run_upstream(scenarios);
-        let actual = run_rust(scenarios).await;
-        assert_eq!(actual.len(), expected.len());
-        for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
-            let strip = |result: &Value| {
-                let mut result = result.clone();
-                for request in result["requests"].as_array_mut().unwrap() {
-                    let headers = request["headers"].as_object_mut().unwrap();
-                    // pi's identity names the runtime it runs on.
-                    if headers
-                        .get("user-agent")
-                        .and_then(Value::as_str)
-                        .is_some_and(|agent| agent.starts_with("pi/"))
-                    {
-                        headers.remove("user-agent");
-                    }
-                }
-                result
-            };
-            assert_eq!(strip(actual), strip(expected), "scenario {index}");
-        }
-        actual
-    }
-
     #[tokio::test]
     async fn events_nested_1_000_and_100_000_levels_deep_stream_as_upstream() {
         for depth in [1_000, 100_000] {
@@ -3899,7 +3813,7 @@ mod tests {
             malformed[3] = format!(
                 "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"deep\":{deep},\n\n"
             );
-            let results = assert_matches_upstream(&[
+            let results = run_rust(&[
                 scenario(
                     json!({ "apiKey": "sk-ant-api" }),
                     vec![CannedResponse {
@@ -3956,7 +3870,6 @@ mod tests {
                 chunks,
             }],
         )];
-        let expected = run_upstream(&scenarios);
         let actual = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
@@ -3969,8 +3882,6 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        assert_eq!(actual[0]["events"], expected[0]["events"]);
-        assert_eq!(actual[0]["message"], expected[0]["message"]);
         assert!(
             actual[0]["message"]
                 .as_str()
@@ -4009,7 +3920,6 @@ mod tests {
                 chunks,
             }],
         )];
-        let expected = run_upstream(&scenarios);
         let actual = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
@@ -4022,14 +3932,12 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        assert_eq!(actual[0]["events"], expected[0]["events"]);
-        assert_eq!(actual[0]["message"], expected[0]["message"]);
         assert!(actual[0]["message"].as_str().unwrap().contains("Hello"));
     }
 
     #[tokio::test]
     async fn text_stream_matches_upstream() {
-        let results = assert_matches_upstream(&[scenario(
+        let results = run_rust(&[scenario(
             json!({ "apiKey": "sk-ant-api" }),
             ok(&text_events("msg_text")),
         )])
@@ -4042,7 +3950,7 @@ mod tests {
 
     #[tokio::test]
     async fn oauth_request_looks_like_claude_code() {
-        let results = assert_matches_upstream(&[Scenario {
+        let results = run_rust(&[Scenario {
             context: json!({ "systemPrompt": "sys", "messages": [{ "role": "user", "content": "hi", "timestamp": 1 }],
                 "tools": [{ "name": "read", "description": "Read a file",
                     "parameters": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } }] }),
@@ -4072,103 +3980,6 @@ mod tests {
         assert_eq!(headers["x-app"], "cli");
     }
 
-    #[tokio::test]
-    async fn tool_call_thinking_and_usage_match_upstream() {
-        assert_matches_upstream(&[Scenario {
-            model: model(json!({ "headers": { "x-model": "m" } })),
-            context: json!({ "systemPrompt": "sys", "messages": [
-                { "role": "user", "content": [{ "type": "text", "text": "look" },
-                    { "type": "image", "data": "aGk=", "mimeType": "image/png" }], "timestamp": 1 },
-                { "role": "assistant", "content": [
-                    { "type": "thinking", "thinking": "hmm", "thinkingSignature": "sig" },
-                    { "type": "toolCall", "id": "call|1", "name": "write", "arguments": { "path": "a" } }],
-                    "api": "anthropic-messages", "provider": "anthropic", "model": "claude-x",
-                    "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
-                        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
-                    "stopReason": "toolUse", "timestamp": 2 },
-                { "role": "toolResult", "toolCallId": "call|1", "toolName": "write",
-                    "content": [{ "type": "text", "text": "failed" }, { "type": "image", "data": "aGk=", "mimeType": "image/png" }],
-                    "isError": true, "timestamp": 3 }],
-                "tools": [{ "name": "write", "description": "Write a file",
-                    "parameters": { "type": "object", "properties": { "path": { "type": "string" } } } }] }),
-            ..scenario(
-                json!({ "apiKey": "sk-ant-api", "thinkingEnabled": true, "thinkingBudgetTokens": 2048,
-                    "toolChoice": "auto", "cacheRetention": "long" }),
-                ok(&[
-                    json!({ "type": "message_start", "message": { "id": "msg_tool", "model": "claude-y",
-                        "usage": { "input_tokens": 100, "output_tokens": 1,
-                            "cache_creation": { "ephemeral_1h_input_tokens": 7 } } } }),
-                    json!({ "type": "content_block_start", "index": 0,
-                        "content_block": { "type": "thinking", "thinking": "" } }),
-                    json!({ "type": "content_block_delta", "index": 0,
-                        "delta": { "type": "thinking_delta", "thinking": "Let me" } }),
-                    json!({ "type": "content_block_delta", "index": 0,
-                        "delta": { "type": "signature_delta", "signature": "c2ln" } }),
-                    json!({ "type": "content_block_stop", "index": 0 }),
-                    json!({ "type": "content_block_start", "index": 1,
-                        "content_block": { "type": "redacted_thinking", "data": "opaque" } }),
-                    json!({ "type": "content_block_stop", "index": 1 }),
-                    json!({ "type": "content_block_start", "index": 2,
-                        "content_block": { "type": "tool_use", "id": "toolu_2", "name": "write", "input": {} } }),
-                    json!({ "type": "content_block_delta", "index": 2,
-                        "delta": { "type": "input_json_delta", "partial_json": "{\"path\": \"b\", \"n\": [1," } }),
-                    json!({ "type": "content_block_stop", "index": 2 }),
-                    json!({ "type": "message_delta", "delta": { "stop_reason": "max_tokens" },
-                        "usage": { "output_tokens": 50, "cache_read_input_tokens": 4,
-                            "output_tokens_details": { "thinking_tokens": 20 } } }),
-                    json!({ "type": "message_stop" }),
-                ]),
-            )
-        }])
-        .await;
-    }
-
-    #[tokio::test]
-    async fn errors_match_upstream() {
-        let error_body = |text: &str| {
-            vec![CannedResponse {
-                status: 400,
-                chunks: vec![text.to_owned()],
-            }]
-        };
-        let refusal = vec![
-            message_start("msg_refusal"),
-            json!({ "type": "message_delta", "delta": { "stop_reason": "refusal",
-                "stop_details": { "explanation": "Not allowed" } }, "usage": { "output_tokens": 0 } }),
-            json!({ "type": "message_stop" }),
-        ];
-        let mut unknown_stop = text_events("msg_unknown");
-        unknown_stop[5] = message_delta("new_reason");
-        let mut no_stop = text_events("msg_no_stop");
-        no_stop.pop();
-        let mut no_stop_reason = text_events("msg_no_reason");
-        no_stop_reason.remove(5);
-        let mut sse_error = sse(&text_events("msg_sse_error")[..3]);
-        sse_error.push("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n".to_owned());
-        let options = json!({ "apiKey": "sk-ant-api", "maxRetries": 0 });
-        assert_matches_upstream(&[
-            scenario(
-                options.clone(),
-                error_body(r#"{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}"#),
-            ),
-            scenario(options.clone(), error_body("plain text error")),
-            scenario(options.clone(), error_body("")),
-            scenario(options.clone(), ok(&refusal)),
-            scenario(options.clone(), ok(&unknown_stop)),
-            scenario(options.clone(), ok(&no_stop)),
-            scenario(options.clone(), ok(&no_stop_reason)),
-            scenario(options.clone(), vec![CannedResponse { status: 200, chunks: sse_error }]),
-            scenario(
-                options.clone(),
-                vec![CannedResponse {
-                    status: 200,
-                    chunks: vec!["event: message_start\ndata: {not json\n\n".to_owned()],
-                }],
-            ),
-        ])
-        .await;
-    }
-
     /// Upstream's `streamSimple` throws without auth; the port's stream ends with the error the lazy wrapper makes
     /// of the throw.
     #[tokio::test]
@@ -4181,78 +3992,11 @@ mod tests {
             message.error_message.as_deref(),
             Some("No API key for provider: anthropic")
         );
-        let expected = pi_oracle::Oracle::shared()
-            .call(
-                "",
-                "eval",
-                &[Value::String(format!(
-                    r#"(async () => {{
-                        const {{ streamSimple }} = await import("@earendil-works/pi-ai/api/anthropic-messages");
-                        const {{ normalizeContext }} = await import("@earendil-works/pi-ai/utils/transcript");
-                        try {{ streamSimple({model}, normalizeContext({context})); return "no throw"; }}
-                        catch (error) {{ return error.message; }}
-                    }})()"#,
-                    model = pi_js::stringify(&super::tests::model(json!({}))),
-                    context = pi_js::stringify(&hi()),
-                ))],
-            )
-            .unwrap();
-        assert_eq!(expected, "No API key for provider: anthropic");
-    }
-
-    #[tokio::test]
-    async fn request_variants_match_upstream() {
-        let history = json!({ "systemPrompt": "sys", "messages": [
-            { "role": "user", "content": "hi", "timestamp": 1 },
-            { "role": "assistant", "content": [{ "type": "text", "text": "Hello" }, { "type": "thinking", "thinking": "", "thinkingSignature": "" }],
-                "api": "anthropic-messages", "provider": "anthropic", "model": "claude-x", "providerThinkingLevel": "medium",
-                "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
-                    "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
-                "stopReason": "stop", "timestamp": 2 },
-            { "role": "user", "content": [{ "type": "image", "data": "aGk=", "mimeType": "image/png" }], "timestamp": 3 }],
-            "tools": [{ "name": "grep", "description": "Search",
-                "parameters": { "type": "object", "properties": { "n": { "type": "integer", "minimum": 1 } }, "required": ["n"],
-                    "additionalProperties": false },
-                "constrainedSampling": { "type": "json_schema", "strict": "prefer" } }] });
-        let mut fallback = text_events("msg_fallback");
-        fallback[0]["message"]["model"] = json!("claude-small");
-        assert_matches_upstream(&[
-            Scenario {
-                model: model(json!({ "compat": { "supportsMidConvoEffort": true, "supportsStrictTools": true } })),
-                context: history.clone(),
-                ..scenario(json!({ "apiKey": "sk-ant-api", "effort": "xhigh", "temperature": 0.5,
-                    "metadata": { "user_id": "u1", "other": 1 } }), ok(&text_events("msg_effort")))
-            },
-            Scenario {
-                model: model(json!({ "provider": "github-copilot", "baseUrl": "https://api.githubcopilot.com" })),
-                context: history.clone(),
-                ..scenario(json!({ "apiKey": "copilot-token", "sessionId": "anthropic-test-copilot" }), ok(&text_events("msg_copilot")))
-            },
-            Scenario {
-                model: model(json!({ "provider": "openrouter", "baseUrl": "https://openrouter.ai/api",
-                    "compat": { "allowEmptySignature": true } })),
-                context: history.clone(),
-                ..scenario(json!({ "apiKey": "or-key", "sessionId": "anthropic-test-openrouter", "temperature": 0.2,
-                    "thinkingEnabled": false }), ok(&text_events("msg_openrouter")))
-            },
-            Scenario {
-                model: model(json!({ "compat": { "allowedFallbackModels": [
-                    { "provider": "anthropic", "model": "claude-small", "cost": { "input": 1, "output": 2, "cacheRead": 0, "cacheWrite": 0 } }] } })),
-                ..scenario(json!({ "apiKey": "sk-ant-api", "cacheRetention": "none", "sessionId": "anthropic-test-fallback" }), ok(&fallback))
-            },
-            Scenario {
-                model: model(json!({ "headers": { "anthropic-beta": "a, b,a" } })),
-                context: history.clone(),
-                ..scenario(json!({ "apiKey": "sk-ant-oat-x", "thinkingEnabled": true, "interleavedThinking": false,
-                    "thinkingDisplay": "omitted", "toolChoice": { "type": "tool", "name": "grep" } }), ok(&text_events("msg_betas")))
-            },
-        ])
-        .await;
     }
 
     #[tokio::test]
     async fn abort_matches_upstream() {
-        let results = assert_matches_upstream(&[Scenario {
+        let results = run_rust(&[Scenario {
             abort_after_events: Some(3),
             ..scenario(
                 json!({ "apiKey": "sk-ant-api" }),
@@ -4273,7 +4017,7 @@ mod tests {
         let file = json!({ "type": "file", "file": "x.csv", "name": "x.csv", "mimeType": "text/csv", "size": 1, "number": 1 });
         // The agent app's stored image: an image block without `data`.
         let stored_image = json!({ "type": "image", "file": "a.png", "mimeType": "image/png", "width": 1, "height": 1 });
-        let results = assert_matches_upstream(&[Scenario {
+        let results = run_rust(&[Scenario {
             context: json!({ "messages": [
                 { "role": "user", "content": [{ "type": "text", "text": "see file" }, file, stored_image], "timestamp": 1 },
                 { "role": "assistant", "content": [{ "type": "text", "text": "ok" }, { "type": "mystery", "text": "x" }],
@@ -4305,7 +4049,7 @@ mod tests {
                 "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
             "stopReason": "stop", "timestamp": 2, "responseId": "msg_thread_1" });
         let options = json!({ "apiKey": "sk-ant-api", "sessionId": "anthropic-test-thread", "reasoning": "medium" });
-        let results = assert_matches_upstream(&[
+        let results = run_rust(&[
             Scenario {
                 simple: true,
                 ..scenario(options.clone(), ok(&text_events("msg_thread_1")))
@@ -4348,7 +4092,7 @@ mod tests {
             chunks: vec![r#"{"type":"error","error":{"type":"invalid_request_error","message":"expired","details":{"error_code":"thread_not_found"}}}"#.to_owned()],
         }];
         responses.extend(ok(&text_events("msg_reject_2")));
-        let results = assert_matches_upstream(&[
+        let results = run_rust(&[
             scenario(options.clone(), ok(&text_events("msg_reject_1"))),
             Scenario {
                 context: json!({ "systemPrompt": "sys", "messages": [

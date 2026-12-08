@@ -1,7 +1,0 @@
-# Every patch of patches/ts/ in an order they apply in (patches/README.md, "Order"): scripts/patches.sh checks it.
-01-codemode-section.patch
-03-tool-state-changes.patch
-04-cache-retention.patch
-05-context-retention.patch
-06-hooks-each.patch
-02-compaction-continuation.patch

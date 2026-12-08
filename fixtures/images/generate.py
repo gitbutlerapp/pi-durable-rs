@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the image fixtures of crates/pi-durable/tests/diff/pi_images.rs into fixtures/images/.
+"""Writes the image fixtures of fixtures/images/README.md into fixtures/images/.
 
 Every pixel comes from `pattern` below, so the fixtures are synthetic: no photo, nothing personal. PNG, BMP and the
 EXIF segments are written here with the standard library. JPEG comes from libjpeg-turbo's `cjpeg`, WebP from libwebp's
 `cwebp`, GIF, the interlaced PNG and the large photo from ImageMagick's `magick`; README.md names the versions that
-made the checked-in files. The files are checked in, so the tests need none of these tools.
+made the checked-in files. The files are checked in, so nothing needs these tools to read them.
 
 Usage: . scripts/dev-env.sh && python3 fixtures/images/generate.py (flake.nix puts the three tools in the dev shell)
 """

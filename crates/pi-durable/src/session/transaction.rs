@@ -3828,7 +3828,7 @@ mod tests {
                     "Tx.task() cannot read tables after the first table write",
                     "{name}"
                 );
-                // Upstream (oracle run at the pin): every write resolves but the fork, whose entry is not visible.
+                // Upstream (TypeScript run at the pin): every write resolves but the fork, whose entry is not visible.
                 let started = started.await.map_err(|error| message(&error));
                 let expected = match name {
                     "fork_conversation" => {
@@ -3854,7 +3854,7 @@ mod tests {
                 .await
                 .unwrap();
             let first = first.await.unwrap();
-            // Upstream (oracle run at the pin) mints 2 and 3.
+            // Upstream (TypeScript run at the pin) mints 2 and 3.
             assert_eq!(
                 [first.id, second.id],
                 [ConversationId(2), ConversationId(3)]
@@ -3916,7 +3916,7 @@ mod tests {
             retired.await.unwrap();
             draft.await.unwrap();
             let (writes, ..) = store(&host, &transaction).await;
-            // Upstream (oracle run at the pin): the batch is exactly `[document.retire 2]`.
+            // Upstream (TypeScript run at the pin): the batch is exactly `[document.retire 2]`.
             assert_eq!(stored, DocumentId(2));
             assert_eq!(writes, vec![StorageWrite::DocumentRetire { id: stored }]);
         }
@@ -3971,7 +3971,7 @@ mod tests {
             let [StorageWrite::Task { value }] = &writes[..] else {
                 panic!("expected one task write, got {writes:?}");
             };
-            // Upstream (oracle run at the pin): one task write with the three memos.
+            // Upstream (TypeScript run at the pin): one task write with the three memos.
             let approved = serde_json::json!({ "version": 1, "value": { "approved": true } });
             assert_eq!(
                 serde_json::to_value(&value.memos).unwrap(),

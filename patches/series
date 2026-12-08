@@ -1,8 +1,0 @@
-# The TypeScript patches the oracle applies to the pin, in this order (patches/README.md). Each d1-patch-N added its
-# patch together with its Rust change; all six are in since d1-patch-2.
-01-codemode-section.patch
-03-tool-state-changes.patch
-04-cache-retention.patch
-05-context-retention.patch
-06-hooks-each.patch
-02-compaction-continuation.patch

@@ -1,6 +1,7 @@
 //! The JavaScript globals that read the clock or randomness: `Date.now()`, `performance.now()`, `Math.random()` and
 //! `crypto.getRandomValues()`. Ported code calls these wherever TypeScript calls the globals, so a test runner can fix
-//! all of them at once, as `oracle/run-scenario.mjs` replaces the globals before upstream code loads.
+//! all of them at once, as the TypeScript runner that recorded fixtures/scenarios/expected/ replaced the globals before
+//! upstream code loaded.
 //!
 //! By default they read the system clock, a monotonic clock from the first call, and the OS's randomness. With the
 //! `test-hooks` cargo feature, `set_globals` replaces them for the whole process until it is called again with `None`,
@@ -31,8 +32,8 @@ static GLOBALS: RwLock<Option<Arc<dyn Globals>>> = RwLock::new(None);
 static ORIGIN: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 /// `performance.timeOrigin`: the wall-clock time, in epoch milliseconds, of the default `performance.now()`'s zero.
-/// It reads the system clocks and never the replaced globals, as `vi.spyOn(Date, "now")` and `oracle/run-scenario.mjs`
-/// leave `performance.timeOrigin` alone.
+/// It reads the system clocks and never the replaced globals, as `vi.spyOn(Date, "now")` and the TypeScript scenario
+/// runner leave `performance.timeOrigin` alone.
 pub fn time_origin() -> f64 {
     static TIME_ORIGIN: LazyLock<f64> = LazyLock::new(|| {
         let wall = SystemTime::now()
@@ -123,7 +124,7 @@ pub fn get_random_values(bytes: &mut [u8]) {
     }
 }
 
-/// mulberry32, the generator `oracle/run-scenario.mjs` gives `Math.random()`: a 32-bit state, floats in `[0, 1)`.
+/// mulberry32, the generator the TypeScript scenario runner gave `Math.random()`: a 32-bit state, floats in `[0, 1)`.
 #[derive(Debug, Clone)]
 pub struct Mulberry32 {
     state: u32,

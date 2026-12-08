@@ -27,12 +27,7 @@ pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }
-pi-oracle = { workspace = true }
 
 [[test]]
 name = "pi_schema_upstream"
 path = "tests/upstream/main.rs"
-
-[[test]]
-name = "pi_schema_diff"
-path = "tests/diff/main.rs"

@@ -58,15 +58,10 @@ image = { workspace = true }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
-pi-oracle = { workspace = true }
 
 [[test]]
 name = "pi_durable_upstream"
 path = "tests/upstream/main.rs"
-
-[[test]]
-name = "pi_durable_diff"
-path = "tests/diff/main.rs"
 
 [[test]]
 name = "pi_durable_compat"

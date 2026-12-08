@@ -26,10 +26,9 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-// Public, as `load` and `Scenario`, for the differential tests that include this file (tests/diff/main.rs).
-pub mod stage_harness;
-pub mod stage_provider;
-pub mod stage_storage;
+mod stage_harness;
+mod stage_provider;
+mod stage_storage;
 
 /// The check kinds, in the order each scenario runs them.
 const CHECKS: [&str; 5] = ["fixture", "provider", "storage", "harness", "harness-mt"];
@@ -160,7 +159,7 @@ pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
     })
 }
 
-/// Sorts what has no order of its own, as `normalizeDump` in oracle/run-scenario.mjs does: tables by name, and schema
+/// Sorts what has no order of its own, as `normalizeDump` in the TypeScript runner does: tables by name, and schema
 /// rows and table rows by the bytes of their JSON text.
 pub fn normalize_dump(dump: &Value) -> Value {
     fn sorted(rows: &Value) -> Value {

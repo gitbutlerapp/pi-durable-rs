@@ -1,7 +1,8 @@
-//! The harness check: Rust runs the whole scenario as oracle/run-scenario.mjs does (fixtures/scenarios/README.md),
-//! with the same clock, timers and random generator, and its dump and events equal `dump.json` and `events.jsonl`.
+//! The harness check: Rust runs the whole scenario as the TypeScript runner that recorded it did
+//! (fixtures/scenarios/README.md), with the same clock, timers and random generator, and its dump and events equal
+//! `dump.json` and `events.jsonl`.
 //!
-//! The runner here follows `main()` of oracle/run-scenario.mjs step by step:
+//! The runner here follows `main()` of the TypeScript runner step by step:
 //! - The clock and randomness. `pi_js::globals` takes the place of `Date.now()`, `performance.now()`,
 //!   `Math.random()` and `crypto.getRandomValues()` for the run: one virtual clock that starts at `clock.start` and
 //!   moves only when a timer fires, and mulberry32 seeded with `seed`. The UUIDv7 generator starts fresh, as in a new
@@ -21,14 +22,9 @@
 //!   TypeScript's run, as upstream's ordering does not depend on the thread its caller runs on.
 //! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
-//! - A scenario with `database` starts from a copy of that file, as the runner does, and one with `crash.stop` ends at
-//!   the crash (`run_spec` returns the clock, the step and the opened gates then, as the runner's `stopped.json`).
+//! - A scenario with `database` starts from a copy of that file, as the runner does.
 //! - Gates (`Gates`) as the runner's: a tool's `gate` action and a faux response's `gate` wait until a `release` step
 //!   opens the gate, once the run is idle.
-//! - The step a crash happened in (`stopped.json`'s `step`) is the one TypeScript's runner is at then. The work a
-//!   `release` or `resume` step lets go on runs on the core while the runner goes on, so the runner records the step
-//!   it reaches next before it opens the gate or resumes (`current_step`), not after: TypeScript's runner reaches it
-//!   in the microtasks after, before that work stores anything.
 //!
 //! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
@@ -184,14 +180,8 @@ fn check_in(scenario: &Scenario, mode: Mode) -> Outcome {
 }
 
 /// Runs `spec` as the runner does on the SQLite file at `path`, fresh or a copy of another run's (the caller copies
-/// `database`), with the scenario's clock and random generator as the process's globals for the run.
-/// Only the differential tests (tests/diff/crash.rs) call it, so the scenarios target has no use for it.
-#[allow(dead_code)]
-pub(crate) fn run_spec(spec: &Value, path: &Path) -> Result<Recorded, Problem> {
-    run_spec_in(spec, path, Mode::CurrentThread)
-}
-
-/// `run_spec` with the runner on the runtime `mode` names.
+/// `database`), with the scenario's clock and random generator as the process's globals for the run, and the runner
+/// on the runtime `mode` names.
 pub(crate) fn run_spec_in(spec: &Value, path: &Path, mode: Mode) -> Result<Recorded, Problem> {
     let start = spec["clock"]["start"]
         .as_f64()
@@ -267,10 +257,6 @@ pub struct Recorded {
     pub events: Vec<Value>,
     /// `mcp.jsonl` of a scenario with `mcp` servers.
     pub mcp: Vec<Value>,
-    /// `stopped.json` of the runner after `crash.stop`: the clock, the index of the step that ran when the crash
-    /// happened and the gates opened by then. Only tests/diff/crash.rs reads them.
-    #[allow(dead_code)]
-    pub stopped: Value,
 }
 
 /// With `PI_SCENARIOS_OUT` set, Rust's run goes to `<dir>/<scenario>/` as `requests.jsonl`, `commits.jsonl`,
@@ -293,17 +279,6 @@ fn write_run(dir: &Path, recorded: &Recorded, path: &Path) {
         let text = format!("{}\n", pi_js::stringify_pretty(&normalize_dump(&dump), 1));
         let _ = std::fs::write(dir.join("dump.json"), text);
     }
-}
-
-/// The index of the step TypeScript's runner is at (`currentStep`) while work runs that it did not wait for, once it
-/// reached step `index` of `steps`. Every step but `respond` and `resume` waits for a turn of the event loop or a
-/// `settle()`, and a commit needs more than the microtasks between two steps, so that work stores nothing before the
-/// runner reached the next step that waits, or the last step once none follows.
-fn current_step(steps: &[Value], index: usize) -> usize {
-    let waits = |step: &Value| step.get("respond").is_none() && step.get("resume").is_none();
-    (index..steps.len())
-        .find(|&next| waits(&steps[next]))
-        .unwrap_or(steps.len() - 1)
 }
 
 fn failed(what: impl Into<String>) -> Problem {
@@ -498,10 +473,6 @@ struct RunState {
     commit_calls: AtomicU64,
     /// `incarnation` of the runner: 0, and 1 after the crash's reopen.
     incarnation: AtomicU64,
-    /// `currentStep` of the runner: the index of the first incarnation's step that runs now.
-    step: Mutex<Option<usize>>,
-    /// `crashStep` of the runner: `step` when the crash happened.
-    crash_step: Mutex<Option<usize>>,
     crashed: AtomicBool,
     /// Storage calls in flight.
     in_flight: AtomicUsize,
@@ -512,8 +483,6 @@ struct RunState {
     /// Code mode runs, each with whether its VM is running script code now.
     vms: Mutex<Vec<TrackedVm>>,
     gates: Arc<Gates>,
-    /// `crashReleased` of the runner: the gates opened when the crash happened.
-    crash_released: Mutex<Vec<String>>,
 }
 
 /// `Gates` of the runner: named gates, closed until a `release` step opens them, or open from the start when the
@@ -893,11 +862,6 @@ async fn run(
         commits: state.commits.lock().clone(),
         events: state.events.lock().clone(),
         mcp: state.mcp.lock().clone(),
-        stopped: json!({
-            "now": runner.time.now(),
-            "step": *state.crash_step.lock(),
-            "released": *state.crash_released.lock(),
-        }),
     })
 }
 
@@ -945,10 +909,6 @@ impl Runner {
             self.time.clear();
             // Its MCP connections end with it.
             self.close_mcp_clients().await;
-            // `crash.stop`: the run ends at the crash and leaves its file for another process to reopen.
-            if self.spec["crash"]["stop"] == json!(true) {
-                return Ok(());
-            }
             self.state.crashed.store(false, Ordering::SeqCst);
             // The crashed incarnation's core is not the reopened one's.
             self.state.core.lock().take();
@@ -1216,18 +1176,9 @@ impl Runner {
         let mut named: Vec<(String, Arc<dyn Submission>)> = Vec::new();
         let steps = steps.as_array().map(Vec::as_slice).unwrap_or_default();
         for index in 0..steps.len() {
-            self.enter_step(steps, index);
             self.run_step(state, steps, index, &mut named).await?;
         }
         Ok(())
-    }
-
-    /// Records that the first incarnation's runner reached step `index` of `steps`, as the step a crash from now on
-    /// happens in: TypeScript's `currentStep`, which `stopped.json` names (`current_step`).
-    fn enter_step(&self, steps: &[Value], index: usize) {
-        if self.state.incarnation.load(Ordering::SeqCst) == 0 && index < steps.len() {
-            *self.state.step.lock() = Some(current_step(steps, index));
-        }
     }
 
     async fn conversation(
@@ -1418,10 +1369,6 @@ impl Runner {
                     break;
                 }
             }
-            // TypeScript's runner goes on to the next step in the microtasks after the gate opens, before the work it
-            // held back stores anything, so a crash in that work happens in the next step. The core runs that work
-            // as soon as the gate opens, so the runner moves on first.
-            self.enter_step(steps, index + 1);
             let gates = self.state.gates.clone();
             let name = name.to_owned();
             self.caller(move || gates.release(&name)).await;
@@ -2587,8 +2534,6 @@ impl Storage for RecordingStorage {
         {
             self.own.dead.store(true, Ordering::SeqCst);
             self.run.crashed.store(true, Ordering::SeqCst);
-            *self.run.crash_step.lock() = *self.run.step.lock();
-            *self.run.crash_released.lock() = self.run.gates.released.lock().clone();
             self.run
                 .push(json!({ "type": "crash", "afterCommit": crash_at }));
             return Err(crash_error());

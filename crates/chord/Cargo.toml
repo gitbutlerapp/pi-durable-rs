@@ -32,12 +32,7 @@ chord = { path = ".", features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
-pi-oracle = { workspace = true }
 
 [[test]]
 name = "chord_upstream"
 path = "tests/upstream/main.rs"
-
-[[test]]
-name = "chord_diff"
-path = "tests/diff/main.rs"

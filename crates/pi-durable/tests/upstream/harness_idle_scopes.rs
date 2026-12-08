@@ -1700,7 +1700,8 @@ mod wake {
 /// waiting on the person"). The app's other test there runs its own server and `ask_user`; the second test here checks
 /// the same rule, and its 5ddc9b68e change for a deadline past the retention, on the scheduler alone: the context is
 /// dropped while the conversation waits on a signal, and read and kept again once the signal wakes it. The last two
-/// match the patched TypeScript run on the same steps (the oracle build of `patches/series`), byte counts included.
+/// match the patched TypeScript run on the same steps (a build of the pin with the app's patches), byte counts
+/// included.
 mod app_context_retention {
     use pi_ai::providers::faux::{
         FauxAssistantMessageOptions, FauxModelDefinition, FauxResponseStep,

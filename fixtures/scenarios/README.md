@@ -4,8 +4,8 @@ Whole conversations run on upstream TypeScript at the pin through the faux provi
 test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBOOK.md, "Score", says how they count.
 
 - `<name>.json`: the scenario, in the format below.
-- `expected/<name>/`: TypeScript's recorded run, written by `scripts/record-scenarios.sh` with
-  `oracle/run-scenario.mjs`. Never edit these to match Rust; change the scenario and record it again.
+- `expected/<name>/`: TypeScript's recorded run, written by a Node runner of upstream at the pin, which this repository
+  no longer has. Never edit these to match Rust.
 - `protected.txt`: checks that matched at a landing, one `<scenario>::<check>` per line. `scripts/score.py protect`
   adds to it; the target fails when one of them stops matching. The `harness-mt` check runs the `harness` check with
   the Rust runner on a multi-threaded tokio runtime, and is protected and required whenever its scenario's `harness`
@@ -154,14 +154,9 @@ batches are stored: the batch that reaches the count is stored, then that `commi
 that Harness throw. The runner opens a new Harness on the same file with a new faux provider queued with
 `crash.responses`, runs `crash.steps`, waits for idle and closes.
 
-Three more fields let another process, or the other implementation, continue a run. The differential tests
-(`crates/pi-durable/tests/diff/`) write such scenarios on the fly; none in this directory uses them. Rust's runner
-(`stage_harness.rs`) reads all three.
+Two more fields let a run continue another one. None of the scenarios in this directory uses them; Rust's runner
+(`stage_harness.rs`) reads both.
 
-- `"crash": {"afterCommit": N, "stop": true}`: the run ends at the crash, without a reopen. The output directory also
-  gets the SQLite file as `durable.sqlite` (with its `-wal` file, if it has one) and `stopped.json`,
-  `{"now": <the clock at the crash>, "step": <the index of the step that ran when the crash happened, or null>,
-  "released": <the gates opened by then, in the order they opened>}`.
 - `"database": path`: the run starts from a copy of that SQLite file instead of a fresh one, as a new process would
   reopen it. A relative path is relative to the scenario file.
 - `"summaryResponses": [response, ...]`: the first Harness's faux provider answers a compaction's summary requests

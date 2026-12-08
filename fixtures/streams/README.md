@@ -1,8 +1,8 @@
 # Provider stream fixtures
 
-Synthetic Anthropic Messages and OpenAI Codex Responses streams for the differential tests in
-`crates/pi-ai/tests/diff/streams.rs`, which run each one through upstream's provider (`oracle/adapters/ai-streams.mjs`)
-and the Rust one and compare the requests, the parsed provider events, every pushed event and the final message.
+Synthetic Anthropic Messages and OpenAI Codex Responses streams for the removed differential tests in
+`crates/pi-ai/tests/diff/streams.rs`, which ran each one through upstream's provider under Node and the Rust one and
+compared the requests, the parsed provider events, every pushed event and the final message. No test reads them now.
 
 - `anthropic/`, `codex/`: stream parsing. Most come from the canned events of upstream's
   `anthropic-sse-parsing.test.ts` and `openai-codex-stream.test.ts`; the rest add edge cases (unicode, SSE comments and

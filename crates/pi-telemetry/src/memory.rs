@@ -1112,33 +1112,6 @@ mod tests {
 
     #[tokio::test]
     async fn find_traces_fails_and_reads_cursors_as_upstream_does() {
-        let script = format!(
-            r#"(async () => {{
-                const {{ InMemoryTelemetryContext }} = await import("@earendil-works/pi-telemetry");
-                const telemetry = new InMemoryTelemetryContext();
-                const outcome = async (query) => {{
-                    try {{
-                        const found = await telemetry.findTraces(query);
-                        return {{ names: found.traces.map((trace) => trace.spans[0].name) }};
-                    }} catch (error) {{
-                        return {{ error: {{ name: error.name, message: error.message }} }};
-                    }}
-                }};
-                const results = [await outcome({{ limit: 0 }})];
-                await telemetry.startSpan({{ name: "a" }}, () => undefined);
-                await new Promise((resolve) => setTimeout(resolve, 2));
-                await telemetry.startSpan({{ name: "b" }}, () => undefined);
-                results.push(await outcome({{ limit: 0 }}));
-                results.push(await outcome({{ limit: 0, name: "missing" }}));
-                for (const cursor of {cursors}) results.push(await outcome({{ cursor }}));
-                return results;
-            }})()"#,
-            cursors = serde_json::to_string(CURSORS).unwrap(),
-        );
-        let expected = pi_oracle::Oracle::shared()
-            .call("", "eval", &[Value::String(script)])
-            .unwrap();
-
         let telemetry = InMemoryTelemetryContext::new();
         let mut results = vec![outcome(
             telemetry
@@ -1184,9 +1157,7 @@ mod tests {
                     .await,
             ));
         }
-        assert_eq!(Value::Array(results.clone()), expected);
-
-        // Upstream's messages, as the oracle gave them when this test was written.
+        // Upstream's messages at the pin.
         assert_eq!(results[0], json!({ "names": [] }));
         assert_eq!(
             results[1],

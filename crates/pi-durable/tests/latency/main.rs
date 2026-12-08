@@ -6,7 +6,7 @@
 //! Node. Neither gap waits for a wake: the generation wakes when its last child's terminal commit is published and
 //! ends in the commit that creates the next generation, as upstream's does. The time went to the host settings. The
 //! Harness reads them at each use, 94 times per tool round here and 89 in upstream at the pin (the same scenario on
-//! the oracle's build), mostly the Session's `documentRetentionMs` and the scheduler's `contextRetentionMs`. The Node
+//! a build of the pin), mostly the Session's `documentRetentionMs` and the scheduler's `contextRetentionMs`. The Node
 //! app passes a plain object whose `compaction.modelOverrides` is a `Proxy` that looks up one model's window when
 //! read, so each read costs nothing. The Rust app's settings function built the overrides from its whole catalog at
 //! each read, and the Harness copied that map at each read of plain settings. With an override per built-in catalog

@@ -43,7 +43,6 @@ pi-mcp = { path = ".", features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
-pi-oracle = { workspace = true }
 
 [[test]]
 name = "pi_mcp_upstream"

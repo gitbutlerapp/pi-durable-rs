@@ -2885,8 +2885,8 @@ pub(crate) mod tests {
             })
             .await
             .unwrap();
-            // Upstream (oracle run at the pin): "ReadAfterWrite: submit(tx, draft) cannot read tables after the first
-            // table write".
+            // Upstream (TypeScript run at the pin): "ReadAfterWrite: submit(tx, draft) cannot read tables after the
+            // first table write".
             let read_after_write = failure
                 .downcast_ref::<crate::errors::ReadAfterWrite>()
                 .unwrap_or_else(|| panic!("{failure:?}"));
@@ -2898,7 +2898,7 @@ pub(crate) mod tests {
         }
 
         /// Upstream's `admit()` asks for progress first: the scheduler's `wakeDue()` reads the clock once per sleeping
-        /// task, and only then does the admission read it, for the input's timestamp. Oracle run at the pin, this
+        /// task, and only then does the admission read it, for the input's timestamp. TypeScript run at the pin, this
         /// setup, for 0, 1 and 2 sleeping tasks: `resume()` reads the clock 0, 1 and 2 times, the call to `admit()`
         /// reads it 2, 3 and 4 times, and the input's timestamp is the 1st, 2nd and 3rd of those reads, after the
         /// reads of `wakeDue()`.
@@ -3004,8 +3004,8 @@ pub(crate) mod tests {
             }
         }
 
-        /// Upstream's `runtime.abortOwned()` is an async function that runs to its end unawaited: after its read of
-        /// the child it aborts it, so a phase that drops the call and waits for the child sees it aborted (oracle run
+        /// Upstream's `runtime.abortOwned()` is an async function that runs to its end unawaited: after its read of the
+        /// child it aborts it, so a phase that drops the call and waits for the child sees it aborted (TypeScript run
         /// at the pin: `{"status":"terminal","outcome":{"status":"aborted"}}`).
         #[tokio::test]
         async fn an_unawaited_abort_owned_runs_on_after_its_read() {
@@ -3143,7 +3143,7 @@ pub(crate) mod tests {
 
         /// Upstream's `runtime.agent()` resolves at the call: the registry snapshot and the `pi.agent` read are taken
         /// before it returns, so a phase that calls it and then commits a change to the agent gets the agent from
-        /// before the change, and keeps it for the phase (oracle run at the pin: `[null, null]`).
+        /// before the change, and keeps it for the phase (TypeScript run at the pin: `[null, null]`).
         #[tokio::test]
         async fn a_phase_agent_resolves_at_the_call() {
             let mut phases: IndexMap<

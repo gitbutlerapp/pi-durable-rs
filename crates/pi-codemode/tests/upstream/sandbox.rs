@@ -1658,7 +1658,7 @@ mod deep_values {
         format!("let x = []; for (let i = 1; i < {depth}; i++) x = [x]; {body}")
     }
 
-    /// Upstream, recorded with the oracle at the pin: each of these scripts fails with
+    /// Upstream, recorded at the pin: each of these scripts fails with
     /// `{ kind: "sandbox", message: "RangeError: Maximum call stack size exceeded" }` and no calls, because QuickJS's
     /// `JSON.stringify` runs out of the worker's native stack (about 20,500 levels on Node, 17,000 here). The script
     /// cannot catch it.

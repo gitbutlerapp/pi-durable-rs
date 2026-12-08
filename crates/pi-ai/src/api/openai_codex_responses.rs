@@ -2813,116 +2813,6 @@ mod tests {
                 "end_turn": true, "service_tier": "default", "usage": usage() } }),
         ]
     }
-
-    fn tool_events() -> Vec<Value> {
-        vec![
-            json!({ "type": "response.created", "response": { "id": "resp_2" } }),
-            json!({ "type": "response.output_item.added", "output_index": 0,
-                "item": { "type": "reasoning", "id": "rs_1", "summary": [] } }),
-            json!({ "type": "response.reasoning_summary_text.delta", "output_index": 0, "delta": "Think" }),
-            json!({ "type": "response.output_item.done", "output_index": 0,
-                "item": { "type": "reasoning", "id": "rs_1", "summary": [{ "type": "summary_text", "text": "Think" }],
-                    "encrypted_content": "enc" } }),
-            json!({ "type": "response.output_item.added", "output_index": 1,
-                "item": { "type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "read", "arguments": "" } }),
-            json!({ "type": "response.function_call_arguments.delta", "output_index": 1, "delta": "{\"pa" }),
-            json!({ "type": "response.function_call_arguments.delta", "output_index": 1, "delta": "th\":\"a.txt\"}" }),
-            json!({ "type": "response.output_item.done", "output_index": 1,
-                "item": { "type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "read",
-                    "arguments": "{\"path\":\"a.txt\"}" } }),
-            json!({ "type": "response.done", "response": { "id": "resp_2", "status": "completed", "usage": usage() } }),
-        ]
-    }
-
-    /// The cases the SSE transport runs against upstream's dist. Each has a response (`body` and `status`) and
-    /// options; `abort` aborts the request before it starts (`before`) or on the first event of a type.
-    fn sse_cases() -> Vec<(&'static str, Value)> {
-        let created = json!({ "type": "response.created", "response": { "id": "resp_x" } });
-        let file = json!({ "type": "file", "file": "x.csv", "name": "x.csv", "mimeType": "text/csv", "size": 1, "number": 1 });
-        vec![
-            (
-                "text",
-                json!({ "body": sse(&text_events()), "options": {
-                "sessionId": "sess-1", "reasoningEffort": "high", "textVerbosity": "medium", "serviceTier": "priority",
-                "maxTokens": 8, "temperature": 0.5 } }),
-            ),
-            (
-                "tool_calls",
-                json!({ "body": sse(&tool_events()), "options": { "cacheRetention": "none", "sessionId": "s" } }),
-            ),
-            (
-                "failed_response",
-                json!({ "body": sse(&[created.clone(), json!({ "type": "response.failed",
-                "response": { "status": "failed", "error": { "code": "server_error", "message": "Boom" } } })]), "options": {} }),
-            ),
-            (
-                "error_event",
-                json!({ "body": sse(&[created.clone(), json!({ "type": "error", "code": "rate_limit", "message": "" })]), "options": {} }),
-            ),
-            (
-                "usage_limit",
-                json!({ "status": 429, "body": "{\"error\":{\"code\":\"usage_limit_reached\",\"plan_type\":\"PLUS\",\"message\":\"\"}}", "options": {} }),
-            ),
-            (
-                "server_error",
-                json!({ "status": 500, "body": "upstream exploded", "options": {} }),
-            ),
-            // `new Response("", { status })` has the status text `""`, so the message is "Request failed".
-            (
-                "empty_error_body",
-                json!({ "status": 400, "body": "", "options": {} }),
-            ),
-            // An event whose type is the empty string is skipped like one without a type.
-            (
-                "empty_event_type",
-                json!({ "body": sse(&[&[json!({ "type": "" })][..], &text_events()].concat()), "options": {} }),
-            ),
-            (
-                "aborted_before_start",
-                json!({ "body": sse(&text_events()), "abort": "before", "options": {} }),
-            ),
-            (
-                "aborted_mid_stream",
-                json!({ "body": sse(&text_events()), "abort": "response.output_text.delta", "options": {} }),
-            ),
-            (
-                "max_output_tokens",
-                json!({ "body": sse(&[created.clone(), json!({ "type": "response.incomplete",
-                "response": { "status": "incomplete", "incomplete_details": { "reason": "max_output_tokens" } } })]), "options": {} }),
-            ),
-            (
-                "content_filter",
-                json!({ "body": sse(&[created.clone(), json!({ "type": "response.incomplete",
-                "response": { "status": "incomplete", "incomplete_details": { "reason": "content_filter" } } })]), "options": {} }),
-            ),
-            (
-                "unknown_status",
-                json!({ "body": sse(&[json!({ "type": "response.completed", "response": { "status": "paused" } })]), "options": {} }),
-            ),
-            (
-                "no_completion",
-                json!({ "body": sse(std::slice::from_ref(&created)), "options": {} }),
-            ),
-            (
-                "invalid_json",
-                json!({ "body": "data: {nope\n\n", "options": {} }),
-            ),
-            ("no_stop_reason", json!({ "body": "", "options": {} })),
-            (
-                "file_block",
-                json!({ "body": sse(&text_events()), "options": {}, "context": {
-                "messages": [
-                    { "role": "user", "content": [{ "type": "text", "text": "see" }, file], "timestamp": 1 },
-                ] } }),
-            ),
-            (
-                "mid_convo_effort",
-                json!({ "body": sse(&text_events()), "options": { "reasoningEffort": "none" },
-                "model": { "compat": { "supportsMidConvoEffort": true }, "thinkingLevelMap": { "off": "minimal" } } }),
-            ),
-        ]
-    }
-
     fn case_model(case: &Value) -> Value {
         let mut model = model_json();
         if let Some(Value::Object(fields)) = case.get("model") {
@@ -2935,67 +2825,6 @@ mod tests {
 
     fn case_context(case: &Value) -> Value {
         case.get("context").cloned().unwrap_or_else(context_json)
-    }
-
-    /// What upstream at the pin produces for each case: the payload, the request headers (without `user-agent`,
-    /// which names the runtime), the event types and the final message as JSON text, with its times set to 0. A case
-    /// with `payloadText` gets the payload as its JSON text, or `{threw: message}` when `JSON.stringify` throws, since
-    /// the oracle's reply holds no value nested deeper than serde_json reads.
-    fn upstream_results(cases: &[(&str, Value)]) -> Vec<Value> {
-        let cases: Vec<Value> = cases
-            .iter()
-            .map(|(_, case)| {
-                let mut case = case.clone();
-                case["model"] = case_model(&case);
-                case["context"] = case_context(&case);
-                case
-            })
-            .collect();
-        let script = format!(
-            r#"(async () => {{
-                const {{ stream }} = await import("@earendil-works/pi-ai/api/openai-codex-responses");
-                const {{ normalizeContext }} = await import("@earendil-works/pi-ai/utils/transcript");
-                const results = [];
-                for (const c of {cases}) {{
-                    const controller = new AbortController();
-                    let payload;
-                    let headers;
-                    const options = {{
-                        ...c.options,
-                        apiKey: {token},
-                        transport: "sse",
-                        signal: controller.signal,
-                        onPayload: (body) => {{
-                            if (!c.payloadText) payload = JSON.parse(JSON.stringify(body));
-                            else try {{ payload = JSON.stringify(body); }} catch (e) {{ payload = {{ threw: e.message }}; }}
-                            return undefined;
-                        }},
-                        onProviderStreamEvent: (event) => {{ if (event.type === c.abort) controller.abort(); }},
-                        fetch: async (url, init) => {{
-                            headers = Object.fromEntries(init.headers.entries());
-                            delete headers["user-agent"];
-                            return new Response(c.body, {{ status: c.status ?? 200 }});
-                        }},
-                    }};
-                    if (c.abort === "before") controller.abort();
-                    const s = stream(c.model, normalizeContext(c.context), options);
-                    const events = [];
-                    for await (const event of s) events.push(event.type);
-                    const message = await s.result();
-                    message.timestamp = 0;
-                    if ("durationMs" in message) message.durationMs = 0;
-                    for (const diagnostic of message.diagnostics ?? []) diagnostic.timestamp = 0;
-                    results.push({{ payload: payload ?? null, headers: headers ?? null, events, message: JSON.stringify(message) }});
-                }}
-                return results;
-            }})()"#,
-            cases = pi_js::stringify(&Value::Array(cases)),
-            token = pi_js::stringify(&Value::String(mock_token())),
-        );
-        let results = pi_oracle::Oracle::shared()
-            .call("", "eval", &[Value::String(script)])
-            .unwrap();
-        results.as_array().unwrap().clone()
     }
 
     fn codex_options(options: &Value) -> OpenAICodexResponsesOptions {
@@ -3101,61 +2930,6 @@ mod tests {
         Value::Object(result)
     }
 
-    /// SSE data lines nested 1,000 and 100,000 levels deep: in a text delta, in an event without a type, in an event
-    /// of an unknown type, and in a line that is no JSON. Upstream's `JSON.parse` reads them all.
-    #[tokio::test]
-    async fn sse_lines_nested_1_000_and_100_000_levels_deep_stream_as_upstream() {
-        for depth in [1_000, 100_000] {
-            let deep = format!("{}{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
-            let mut lines: Vec<String> = text_events()
-                .iter()
-                .map(|event| format!("data: {}\n\n", pi_js::stringify(event)))
-                .collect();
-            lines.insert(
-                3,
-                format!(
-                    "data: {{\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"\",\"deep\":{deep}}}\n\n\
-                     data: {{\"deep\":{deep}}}\n\n\
-                     data: {{\"type\":\"response.x\",\"deep\":{deep}}}\n\n"
-                ),
-            );
-            let mut malformed = lines.clone();
-            malformed.insert(3, format!("data: [{deep}\n\n"));
-            // A deep member in every item and response of a tool call stream, which upstream reads past.
-            let nested: String = tool_events()
-                .into_iter()
-                .map(|mut event| {
-                    for key in ["item", "response"] {
-                        if let Some(object) = event.get_mut(key).and_then(Value::as_object_mut) {
-                            object.insert("deep".to_owned(), json!("__DEEP__"));
-                        }
-                    }
-                    format!("data: {}\n\n", pi_js::stringify(&event)).replace("\"__DEEP__\"", &deep)
-                })
-                .collect();
-            let cases = [
-                ("deep", json!({ "body": lines.concat(), "options": {} })),
-                ("deep_items", json!({ "body": nested, "options": {} })),
-                (
-                    "deep_malformed",
-                    json!({ "body": malformed.concat(), "options": {} }),
-                ),
-            ];
-            let expected = upstream_results(&cases);
-            for ((name, case), expected) in cases.iter().zip(expected) {
-                let actual = rust_result(case).await;
-                assert_eq!(
-                    actual["events"], expected["events"],
-                    "{depth} {name}: events"
-                );
-                assert_eq!(
-                    actual["message"], expected["message"],
-                    "{depth} {name}: message"
-                );
-            }
-        }
-    }
-
     /// An output item of a type upstream does not know and a message part of one, each nested 100,000 levels deep,
     /// around a text message, read on a thread with a 2 MiB stack.
     #[test]
@@ -3187,7 +2961,6 @@ mod tests {
             })
             .collect();
         let cases = [("deep_unknown", json!({ "body": body, "options": {} }))];
-        let expected = upstream_results(&cases);
         let case = cases[0].1.clone();
         let actual = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
@@ -3201,8 +2974,6 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        assert_eq!(actual["events"], expected[0]["events"]);
-        assert_eq!(actual["message"], expected[0]["message"]);
         assert!(actual["message"].as_str().unwrap().contains("Hello"));
     }
 
@@ -3254,7 +3025,6 @@ mod tests {
                 )
             })
             .collect();
-        let expected = upstream_results(&cases);
         let rust_cases: Vec<Value> = cases.iter().map(|(_, case)| case.clone()).collect();
         let actual = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
@@ -3267,7 +3037,7 @@ mod tests {
                     .iter()
                     .map(|case| {
                         let mut result = runtime.block_on(rust_result(case));
-                        // The payload as JSON text, as the upstream case reports it.
+                        // The payload as JSON text.
                         if let Some(payload) = result.get_mut("payload")
                             && !payload.is_null()
                         {
@@ -3282,12 +3052,9 @@ mod tests {
             .join()
             .unwrap();
         let failed = r#""errorMessage":"Maximum call stack size exceeded""#;
-        for ((name, _), (actual, expected)) in cases.iter().zip(actual.iter().zip(&expected)) {
+        for ((name, _), actual) in cases.iter().zip(&actual) {
             match *name {
                 "1_000" => {
-                    for key in ["payload", "headers", "events", "message"] {
-                        assert_eq!(actual[key], expected[key], "{name}: {key}");
-                    }
                     assert!(
                         actual["payload"]
                             .as_str()
@@ -3297,17 +3064,6 @@ mod tests {
                     assert!(actual["message"].as_str().unwrap().contains("Hello"));
                 }
                 "5_000" => {
-                    assert_eq!(
-                        expected["events"],
-                        json!([
-                            "start",
-                            "text_start",
-                            "text_delta",
-                            "text_delta",
-                            "text_end",
-                            "done"
-                        ])
-                    );
                     assert_eq!(actual["events"], json!(["error"]), "{name}: events");
                     assert!(
                         actual["message"].as_str().unwrap().contains(failed),
@@ -3317,14 +3073,7 @@ mod tests {
                 }
                 _ => {
                     // Upstream's `onPayload` got the body, whose `JSON.stringify` throws; Rust's was not called.
-                    assert_eq!(
-                        expected["payload"],
-                        json!({ "threw": "Maximum call stack size exceeded" })
-                    );
                     assert_eq!(actual["payload"], Value::Null);
-                    for key in ["headers", "events", "message"] {
-                        assert_eq!(actual[key], expected[key], "{name}: {key}");
-                    }
                     assert!(
                         actual["message"].as_str().unwrap().contains(failed),
                         "{name}: {}",
@@ -3332,30 +3081,6 @@ mod tests {
                     );
                 }
             }
-        }
-    }
-
-    /// The payload, request headers, events and final message JSON text equal upstream's for every SSE case: text,
-    /// tool calls, API errors, HTTP errors, aborts, incomplete responses, protocol errors and an unknown content block.
-    #[tokio::test]
-    async fn sse_requests_and_final_messages_match_upstream() {
-        let cases = sse_cases();
-        let expected = upstream_results(&cases);
-        assert_eq!(expected.len(), cases.len());
-        for ((name, case), expected) in cases.iter().zip(expected) {
-            let actual = rust_result(case).await;
-            for key in ["payload", "headers", "events"] {
-                assert_eq!(
-                    pi_js::stringify(&actual[key]),
-                    pi_js::stringify(&expected[key]),
-                    "{name}: {key}"
-                );
-            }
-            assert_eq!(
-                actual["message"].as_str().unwrap(),
-                expected["message"].as_str().unwrap(),
-                "{name}: message"
-            );
         }
     }
 

@@ -1470,7 +1470,7 @@ mod streamingjsonparser_cost {
     }
 
     /// Runs of deltas, alternating between deltas whose partial arguments changed and deltas whose did not, starting
-    /// with a change. Recorded with upstream's `ToolCallArgumentsStream` at the pin, from the oracle build:
+    /// with a change. Recorded with upstream's `ToolCallArgumentsStream` from a build of the pin:
     ///
     /// ```js
     /// const args = new ToolCallArgumentsStream();

@@ -28,11 +28,12 @@
       devShells.aarch64-darwin.default = pkgs.mkShell {
         packages = [
           toolchain
-          # The oracle runs upstream's TypeScript at the pin, which needs Node 22.19 or later (node:sqlite).
+          # Tests that run real programs spawn `node`: crates/pi-durable/tests/upstream/env_node.rs and the MCP
+          # servers of crates/pi-mcp/tests/upstream/{pipe,stdio}.rs. scripts/loop.js runs on it too.
           pkgs.nodejs_24
           # tomllib and the scripts in scripts/.
           pkgs.python3
-          # scripts/golden-read.sh takes the read-only backup of the app database.
+          # crates/pi-durable/tests/compat/fixture_dbs.rs reads the fixture databases with `sqlite3`.
           pkgs.sqlite
           pkgs.git
           # fixtures/images/generate.py: ImageMagick 7.1.2-36 (`magick`), libjpeg-turbo 3.2.1 (`cjpeg`) and libwebp 1.6.0

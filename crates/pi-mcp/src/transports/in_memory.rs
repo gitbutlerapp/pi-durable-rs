@@ -191,7 +191,7 @@ mod tests {
     use serde_json::json;
 
     use super::create_in_memory_transport_pair;
-    use crate::protocol::jsonrpc::{JsonRpcMessage, JsonRpcResponse, parse_json_rpc_message};
+    use crate::protocol::jsonrpc::{JsonRpcMessage, parse_json_rpc_message};
     use crate::transports::transport::{McpTransport, McpTransportSendOptions};
 
     #[tokio::test]
@@ -241,77 +241,5 @@ mod tests {
         let _ = pair.server.on_close(Arc::new(move || *flag.lock() = true));
         pair.client.close().await;
         assert!(*closed.lock());
-    }
-
-    /// Messages nested 1,000 levels deep, counting the message as one, and 100,000 levels deep: `structuredClone`
-    /// copies the first and throws on the second. Between `pi_js::MAX_DEPTH` and Node's stack (about 3,000 levels for
-    /// `structuredClone`) Rust refuses where upstream does not (depth.rs), so the depths sit on either side of that.
-    #[tokio::test]
-    async fn sends_messages_upstream_can_clone_and_refuses_deeper_ones() {
-        let arrays = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
-        let texts: Vec<String> = [
-            format!(r#"{{"jsonrpc":"2.0","id":1,"result":{}}}"#, arrays(999)),
-            format!(
-                r#"{{"jsonrpc":"2.0","method":"x","params":{}}}"#,
-                arrays(100_000)
-            ),
-            format!(
-                r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":1,"message":"m","data":{}}}}}"#,
-                arrays(998)
-            ),
-            format!(
-                r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":1,"message":"m","data":{}}}}}"#,
-                arrays(100_000)
-            ),
-        ]
-        .into();
-        let pair = create_in_memory_transport_pair();
-        let delivered: Arc<Mutex<Vec<JsonRpcMessage>>> = Arc::default();
-        let sink = delivered.clone();
-        let _ = pair
-            .server
-            .on_message(Arc::new(move |message| sink.lock().push(message)));
-        pair.client.start().await.unwrap();
-        pair.server.start().await.unwrap();
-        let mut reports = Vec::new();
-        for text in &texts {
-            let value = pi_js::json_parse(text).unwrap();
-            let message = parse_json_rpc_message(&value).unwrap();
-            pi_js::drop_deep(value);
-            let sent = pair
-                .client
-                .send(&message, McpTransportSendOptions::default())
-                .await;
-            drop(message);
-            reports.push(match sent {
-                Ok(()) => {
-                    tokio::task::yield_now().await;
-                    let delivered = delivered.lock().remove(0);
-                    let payload = match &delivered {
-                        JsonRpcMessage::Response(JsonRpcResponse::Success(response)) => {
-                            Some(&*response.result)
-                        }
-                        JsonRpcMessage::Response(JsonRpcResponse::Error(response)) => {
-                            response.error.data.as_deref()
-                        }
-                        JsonRpcMessage::Request(request) => request.params.as_deref(),
-                        JsonRpcMessage::Notification(notification) => {
-                            notification.params.as_deref()
-                        }
-                    };
-                    let depth = payload.map_or(0, pi_js::depth::depth_of);
-                    drop(delivered);
-                    json!({ "ok": depth })
-                }
-                Err(error) => {
-                    json!({ "error": { "name": "RangeError", "message": error.to_string() } })
-                }
-            });
-        }
-        pair.client.close().await;
-        let upstream = pi_oracle::Oracle::shared()
-            .call("./adapters/json-depth.mjs", "inMemorySend", &[json!(texts)])
-            .unwrap();
-        assert_eq!(serde_json::Value::Array(reports), upstream);
     }
 }

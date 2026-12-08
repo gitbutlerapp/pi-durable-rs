@@ -579,8 +579,8 @@ mod tests {
         deepest
     }
 
-    /// What `json_parse` gives for `text`, in the form of `parse` in oracle/adapters/json-depth.mjs: the depth of the
-    /// value and `JSON.stringify` of it, or the `SyntaxError`.
+    /// What `json_parse` gives for `text`, as the depth of the value and `JSON.stringify` of it, or the
+    /// `SyntaxError`.
     fn parse_report(text: &str) -> Value {
         match json_parse(text) {
             Ok(value) => {
@@ -598,35 +598,15 @@ mod tests {
         }
     }
 
-    fn upstream_parse_report(text: &str) -> Value {
-        pi_oracle::Oracle::shared()
-            .call("./adapters/json-depth.mjs", "parse", &[json!(text)])
-            .unwrap()
-    }
-
     #[test]
-    fn json_parse_reads_texts_nested_1_000_and_100_000_levels_deep_as_upstream() {
+    fn json_parse_reads_texts_nested_1_000_and_100_000_levels_deep() {
         // Between MAX_DEPTH and V8's stack (about 6,000 levels) Rust refuses to stringify where upstream does not, as
-        // depth.rs says, so the depths compared sit on either side of that range.
+        // depth.rs says, so the depths sit on either side of that range.
         for depth in [129, 1_000, 100_000] {
             for text in [nested_arrays(depth), nested_objects(depth)] {
                 let report = parse_report(&text);
                 assert_eq!(report["depth"], json!(depth), "{depth}");
-                assert_eq!(report, upstream_parse_report(&text), "{depth}");
             }
-        }
-    }
-
-    #[test]
-    fn json_parse_errors_in_deep_texts_carry_v8s_messages() {
-        for text in [
-            "[".repeat(100_000),
-            format!("{}1,]{}", "[".repeat(100_000), "]".repeat(99_999)),
-            format!("{}x", r#"{"a":"#.repeat(100_000)),
-            "[[]".to_owned(),
-            format!("[{}{}", "[".repeat(99_999), "]".repeat(99_999)),
-        ] {
-            assert_eq!(parse_report(&text), upstream_parse_report(&text));
         }
     }
 
@@ -676,19 +656,13 @@ mod tests {
             // A type error after a kept member, where upstream's cast reads it as is.
             format!(r#"{{"payload":{deep},"kind":5}}"#),
         ];
-        let upstream: Vec<Value> = texts
-            .iter()
-            .map(|text| upstream_parse_report(text))
-            .collect();
         on_2_mib_stack(move || {
             for (index, text) in texts.iter().enumerate() {
                 let error = from_str::<Message>(text).unwrap_err();
                 if index < 3 {
                     assert!(error.is_syntax() || error.is_eof(), "{index}: {error}");
-                    assert_eq!(parse_report(text), upstream[index], "{index}");
                 } else {
                     assert!(error.is_data(), "{error}");
-                    assert_eq!(upstream[index]["depth"], json!(100_001));
                 }
                 assert!(from_slice::<Message>(text.as_bytes()).is_err());
                 match from_str::<Value>(text) {

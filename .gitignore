@@ -1,5 +1,4 @@
 /target
-/.cache
 __pycache__/
 # .port/ is scratch except what scripts/tasks.py commits (SUPERVISOR_FILES).
 /.port/*

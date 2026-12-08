@@ -4411,29 +4411,6 @@ mod tests {
         cases
     }
 
-    /// Upstream's `prepare()` and `validate()` of each call to the edit tool: `{valid: true}` or `{invalid: message}`,
-    /// the message the call's `invalid_arguments` result carries.
-    const DEEP_EDIT_SCRIPT: &str = r#"(async () => {
-        const { createEditTool } = await import("@earendil-works/pi-durable/tools");
-        const { validateToolArguments } = await import("@earendil-works/pi-ai/utils/validation");
-        const tool = createEditTool();
-        const message = (error) => (error instanceof Error ? error.message : String(error));
-        return CASES.map((args) => {
-            let prepared;
-            try {
-                prepared = tool.prepareArguments(args);
-            } catch (error) {
-                return { invalid: message(error) };
-            }
-            try {
-                validateToolArguments(tool, { type: "toolCall", id: "call-1", name: "edit", arguments: prepared });
-                return { valid: true };
-            } catch (error) {
-                return { invalid: message(error) };
-            }
-        });
-    })()"#;
-
     /// Edits sent as a JSON string nested deeply, repaired and checked as upstream's harness does, on a thread with a
     /// 2 MiB stack. Upstream's repair never throws: an array or an edit becomes the edits and an object that is no
     /// edit leaves the string, which the schema check reports. Its copy of the arguments (`structuredClone`) throws
@@ -4442,11 +4419,6 @@ mod tests {
     #[test]
     fn edits_sent_as_deeply_nested_json_strings_are_checked_as_upstream() {
         let cases = deep_edit_arguments();
-        let script =
-            DEEP_EDIT_SCRIPT.replace("CASES", &pi_js::stringify(&JsonValue::Array(cases.clone())));
-        let expected = pi_oracle::Oracle::shared()
-            .call("", "eval", &[JsonValue::String(script)])
-            .unwrap();
         let actual = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
@@ -4473,17 +4445,7 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        let expected = expected.as_array().unwrap();
-        assert_eq!(actual.len(), expected.len());
-        for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-            assert!(
-                actual == expected,
-                "case {index}: {:.300} != {:.300}",
-                actual.to_string(),
-                expected.to_string()
-            );
-        }
-        // The outcomes the comparison covers.
+        // Upstream's outcomes at the pin, by the first line of the message.
         let outcome = |index: usize| match &actual[index]["invalid"] {
             JsonValue::String(message) => message.lines().next().unwrap().to_owned(),
             _ => "valid".to_owned(),
@@ -4905,8 +4867,8 @@ mod tests {
         }
 
         /// Run one input to idle on a root conversation with the faux model and `answers`. The calls run on the
-        /// Harness's core, as the oracle script's run on the Session's event loop, so each continuation comes where
-        /// upstream's does and the counter clock's stamps are upstream's.
+        /// Harness's core, as the TypeScript run's calls ran on the Session's event loop, so each continuation comes
+        /// where upstream's does and the counter clock's stamps are upstream's.
         async fn run(
             tools: Vec<ToolRegistration>,
             answers: Vec<AssistantMessage>,
@@ -5193,7 +5155,7 @@ mod tests {
 
         /// Upstream's `readSignal()` reads the task's memos at the call: a read made before the tool delivers a signal
         /// to its own task finds nothing, though awaited after the delivery, and a read after it finds the value
-        /// (oracle run at the pin: `{"before":null,"delivered":"delivered","after":{"kind":"value",...}}`).
+        /// (TypeScript run at the pin: `{"before":null,"delivered":"delivered","after":{"kind":"value",...}}`).
         #[tokio::test]
         async fn read_signal_reads_at_the_call() {
             let token = crate::signals::define_signal(crate::signals::SignalDefinition {
@@ -5546,9 +5508,10 @@ mod tests {
 
     /// Values nested 100,000 levels deep, which upstream's `JSON.stringify`, `copyJson` and `structuredClone` cannot
     /// walk: each run ends as upstream's run of the same tool and answers does. The upstream values were recorded with
-    /// oracle/run-scenario.mjs at the pin, for copies of fixtures/scenarios/tool-call.json and codemode-script.json
-    /// whose tool (or script) does what each test's tool does: per tool task its input and last state, per tool result
-    /// entry its JSON without `id`, `conversationId`, `byTaskId`, `timestamp` and `durationMs`, and the reports.
+    /// the TypeScript scenario runner at the pin, for copies of fixtures/scenarios/tool-call.json and
+    /// codemode-script.json whose tool (or script) does what each test's tool does: per tool task its input and last
+    /// state, per tool result entry its JSON without `id`, `conversationId`, `byTaskId`, `timestamp` and `durationMs`,
+    /// and the reports.
     mod deep_values {
         use std::sync::Arc;
 

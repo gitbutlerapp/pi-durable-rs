@@ -496,11 +496,11 @@ async fn microtasks_of_a_commit(storage: Arc<dyn Storage>) -> (Option<usize>, us
 /// core_thread.rs, "SQLite runs at the call", and chord's sqlite/node.rs: a commit on SQLite made on the core is stored
 /// and published after the same number of microtasks every time, whatever the speed of the connection thread, and the
 /// same number as upstream's: published in the 44th microtask after the call and its caller resumed in the 49th, as
-/// `session.commit` of this change on `openNodeSqliteStorage(":memory:")` and `followCommits` count them in Node (the
-/// oracle's build of the pin). The connection thread sleeps up to 2 ms before each `BEGIN` and `COMMIT`. Before, a
-/// future polled after its answer came went on at once, so how far the core got depended on that thread:
-/// crash::nested_tools_park then sometimes reserved tasks 14 and 16 in one commit, where upstream reserves task 14
-/// first. And the caller resumed 2 microtasks after the publication, in the 46th.
+/// `session.commit` of this change on `openNodeSqliteStorage(":memory:")` and `followCommits` count them in Node (a
+/// build of the pin). The connection thread sleeps up to 2 ms before each `BEGIN` and `COMMIT`. Before, a future polled
+/// after its answer came went on at once, so how far the core got depended on that thread: crash::nested_tools_park
+/// then sometimes reserved tasks 14 and 16 in one commit, where upstream reserves task 14 first. And the caller resumed
+/// 2 microtasks after the publication, in the 46th.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_on_sqlite_is_published_after_upstream_s_microtasks_whatever_the_connection_thread_s_speed()
  {
@@ -523,7 +523,7 @@ async fn a_commit_on_sqlite_is_published_after_upstream_s_microtasks_whatever_th
 /// session.rs, `enqueue`: the caller of a commit resumes 5 microtasks after its publication, as upstream's `deliver`
 /// resolves it: `result.after.then(...)`, the adoption by `outcome`, `fence.then(() => outcome)`, its `then(...)` and
 /// the caller's `await`. On `MemoryStorage`, published in the 10th microtask after the call and resumed in the 15th, as
-/// in Node (the oracle's build of the pin). Before, the caller resumed in the 12th.
+/// in Node (a build of the pin). Before, the caller resumed in the 12th.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_resumes_its_caller_five_microtasks_after_its_publication() {
     for iteration in 0..10 {
@@ -609,7 +609,7 @@ fn sqlite_integer(row: &chord::sqlite::SqliteRow, column: &str) -> i64 {
 /// the microtasks upstream's `enqueue` and `release` settle them, each a fixed count after the `tail` it waited for,
 /// whatever the speed of the connection thread. Behind a transaction T1 that holds the connection wait a write B1, a
 /// read B2, a transaction T2 and a read B3; then T1's callback is let go. The counts are those of the same calls on
-/// upstream's `openNodeSqliteDatabase(":memory:")` in Node (the oracle's build of the pin), counted by a ticker started
+/// upstream's `openNodeSqliteDatabase(":memory:")` in Node (a build of the pin), counted by a ticker started
 /// with `queueMicrotask` just before T1's callback is let go and read by a waiter per call: T1's callback ends in lap
 /// 1, T1 settles in 6, B1 in 8, B2 in 13 (it reads the rows of T1 and B1), T2's callback starts in 14, T2 settles in 21
 /// and B3 in 26. Before, every operation behind a transaction waited only for that transaction's tail: T2's callback
@@ -736,7 +736,7 @@ async fn operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks(
 /// chord's sqlite/node.rs, `SerialOperationQueue`: an operation queued behind another settles in the job upstream's
 /// promise chain settles it, whenever its caller first polls it. One waiter makes a write B1 and a read B2 behind a
 /// transaction T1 that holds the connection, then awaits B1 and only then B2. The counts are those of the same calls on
-/// upstream's `openNodeSqliteDatabase` in Node (the oracle's build of the pin), counted as in
+/// upstream's `openNodeSqliteDatabase` in Node (a build of the pin), counted as in
 /// [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]: T1's callback ends in lap 1, T1 settles
 /// in 6, B1 in 8 and B2 in 13, as when each has a waiter of its own. Before, B2's chain ran only from its first poll,
 /// after B1 resumed, and B2 settled in lap 18.
@@ -824,7 +824,7 @@ async fn an_operation_awaited_after_the_one_before_it_settles_in_upstream_s_micr
 /// waiter woken with T1's callback makes a read C0 in lap 5, after T1 let the queue go but before B1 settled, then
 /// reads C1, C2 and C3, 10 microtasks apart, and at last awaits B1. Each entry is a name, the lap of the call, the lap
 /// its caller resumed in and the count of rows it read. The counts are those of the same calls on upstream's
-/// `openNodeSqliteDatabase` in Node (the oracle's build of the pin): C0 waits for B1's tail and resumes in lap 13; C1,
+/// `openNodeSqliteDatabase` in Node (a build of the pin): C0 waits for B1's tail and resumes in lap 13; C1,
 /// C2 and C3 run at their call and resume a lap later; B1 resumes a lap after its await. Before, B1's chain ran only
 /// once its future was polled: every read waited behind it, C0 resumed in lap 15 and C1, C2 and C3 15, 20 and 25 laps
 /// after their calls.
@@ -920,7 +920,7 @@ async fn an_operation_whose_future_is_held_unpolled_lets_later_calls_run_at_the_
 /// awaits it, as upstream's `tail.then(operation)` does, so a caller may await an operation queued after it first.
 /// Behind a transaction T1 that holds the connection, one waiter calls a transaction T2 (which writes 2) and a read
 /// O3, awaits O3 and only then T2. The counts are those of the same calls on upstream's `openNodeSqliteDatabase` in
-/// Node (the oracle's build of the pin), counted as in [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]:
+/// Node (a build of the pin), counted as in [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]:
 /// T1's callback ends in lap 1, T2's callback starts in 4, T1 settles in 6, O3 in 16 with T2's row, and T2's await,
 /// made in 16, resumes in 17. Before, T2 ran only when its future was polled: O3 waited behind it and never settled.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -999,8 +999,8 @@ async fn a_queued_transaction_runs_while_an_operation_after_it_is_awaited_first(
 /// chord's sqlite/node.rs, `SerialOperationQueue`: a transaction called while nothing is pending starts its callback in
 /// the call, as upstream's `runAsync` calls the operation, and runs whether or not anyone awaits it. A table holds two
 /// rows; a caller starts a ticker, calls a transaction T that writes a third row, then awaits a read G of the count
-/// and only then T. The counts are those of the same calls on upstream's `openNodeSqliteDatabase` in Node (the
-/// oracle's build of the pin), counted as in [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]:
+/// and only then T. The counts are those of the same calls on upstream's `openNodeSqliteDatabase` in Node (a build of
+/// the pin), counted as in [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]:
 /// T's callback starts in lap 0 and ends in 1, G settles in 8 and reads 3, and T's await, made in 8, resumes in 9.
 /// Before, T's callback ran only when its future was polled: G waited behind it and never settled.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1068,7 +1068,7 @@ async fn an_immediate_transaction_runs_while_an_operation_after_it_is_awaited_fi
 /// pi-durable's storage/sqlite/storage.rs: a read of `SqliteStorage` resumes its caller in the microtask upstream's
 /// resumes it, as each of its async functions awaits the next (`admitRead`'s `return await read()`, `readEntry`'s
 /// `await this.readConversation(...)`, `readEntries`' `return this.readEntriesAscending(...)`). The counts are those of
-/// the same reads of upstream's `openNodeSqliteStorage(":memory:")` in Node (the oracle's build of the pin): the caller
+/// the same reads of upstream's `openNodeSqliteStorage(":memory:")` in Node (a build of the pin): the caller
 /// calls the read, starts a ticker with `queueMicrotask`, awaits the read and reads the ticker. The storage holds a
 /// conversation with a note document and two entries, and a fork of it at the first entry. Before, `entry` took 1
 /// microtask, `entry` through a conversation 2 and through its fork 3, the head marker reads 2 and 4, the descending

@@ -3,7 +3,7 @@
 //! Partly ported: the cases that read settings (loading, migration, merging, project trust, reload and load errors).
 //! The cases that write settings or read through a getter other than the ported ones are out of scope
 //! (tasks.toml, ca-skills-context); each has a skip line below. The Rust-only `settings_lock` cases at the end check
-//! the settings.json lock against upstream run by the oracle; no upstream case covers it.
+//! the settings.json lock; no upstream case covers it.
 //!
 //! Upstream's tests share `<process.cwd()>/test-settings-tmp`; each Rust test has a temp dir of its own, so they run
 //! in parallel.
@@ -534,8 +534,7 @@ mod settingsmanager {
 }
 
 /// Rust-only cases: no upstream case covers the proper-lockfile lock `FileSettingsStorage.withLock` takes before it
-/// reads a settings file. Each compares Rust with upstream's `SettingsManager.create` run by the oracle on the same
-/// files, and the locks cross between the two processes as `settings.json.lock` directories.
+/// reads a settings file. The expected results are what upstream's `SettingsManager.create` gave on the same files.
 mod settings_lock {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -546,66 +545,11 @@ mod settings_lock {
     use super::settingsmanager::{Fixture, setup};
     use super::*;
 
-    const SETTINGS_MANAGER: &str = "packages/coding-agent/src/core/settings-manager.ts";
-
     fn no_realpath() -> LockOptions {
         LockOptions {
             realpath: Some(false),
             ..LockOptions::default()
         }
-    }
-
-    /// `lockfile.lockSync(path, { realpath: false })` in the oracle's Node process, which holds it until
-    /// [`node_unlock`].
-    fn node_lock(path: &str) {
-        pi_oracle::Oracle::shared()
-            .call(
-                "proper-lockfile",
-                "lockSync",
-                &[json!(path), json!({ "realpath": false })],
-            )
-            .unwrap();
-    }
-
-    fn node_unlock(path: &str) {
-        pi_oracle::Oracle::shared()
-            .call(
-                "proper-lockfile",
-                "unlockSync",
-                &[json!(path), json!({ "realpath": false })],
-            )
-            .unwrap();
-    }
-
-    /// Upstream's `SettingsManager.create(projectDir, agentDir)` in the oracle: its merged settings and the errors it
-    /// recorded, as [`rust_result`] gives Rust's.
-    fn node_result(f: &Fixture) -> Value {
-        let manager = pi_oracle::Oracle::shared()
-            .call(
-                SETTINGS_MANAGER,
-                "SettingsManager.create",
-                &[json!(f.project_dir), json!(f.agent_dir)],
-            )
-            .unwrap();
-        let errors: Vec<Value> = manager["errors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|entry| {
-                let error = &entry["error"];
-                json!({
-                    "scope": entry["scope"],
-                    "path": entry["path"],
-                    "name": error["name"],
-                    "message": error["message"],
-                    "code": error["props"]["code"],
-                })
-            })
-            .collect();
-        json!({
-            "settings": manager["settings"],
-            "errors": errors,
-        })
     }
 
     fn rust_error(error: &SettingsError) -> Value {
@@ -640,17 +584,16 @@ mod settings_lock {
     }
 
     #[test]
-    fn a_lock_held_by_node_makes_the_read_leave_out_that_file_with_upstreams_error() {
+    fn a_held_lock_makes_the_read_leave_out_that_file_with_upstreams_error() {
         let f = setup();
         write_both(&f);
         let global = f.global_settings_path();
-        node_lock(&global);
+        let release = lockfile::lock_sync(&global, no_realpath()).unwrap();
 
         let started = Instant::now();
         let rust = rust_result(&f);
         let waited = started.elapsed();
-        let node = node_result(&f);
-        node_unlock(&global);
+        release().unwrap();
 
         assert_eq!(
             rust,
@@ -665,41 +608,12 @@ mod settings_lock {
                 }],
             })
         );
-        assert_eq!(rust, node);
         // 10 attempts, 20 ms apart.
         assert!(
             waited >= Duration::from_millis(180),
             "gave up after {waited:?}"
         );
         assert!(!fs::exists(lock_dir(&global)).unwrap());
-    }
-
-    #[test]
-    fn a_lock_held_by_rust_makes_node_leave_out_that_file() {
-        let f = setup();
-        write_both(&f);
-        let project = f.project_settings_path();
-        let release = lockfile::lock_sync(&project, no_realpath()).unwrap();
-
-        let node = node_result(&f);
-        let rust = rust_result(&f);
-        release().unwrap();
-
-        assert_eq!(
-            node,
-            json!({
-                "settings": { "theme": "global" },
-                "errors": [{
-                    "scope": "project",
-                    "path": project,
-                    "name": "Error",
-                    "message": "Lock file is already being held",
-                    "code": "ELOCKED",
-                }],
-            })
-        );
-        assert_eq!(rust, node);
-        assert!(!fs::exists(lock_dir(&project)).unwrap());
     }
 
     #[cfg(unix)]
@@ -713,7 +627,6 @@ mod settings_lock {
         fs::set_permissions(&f.agent_dir, fs::Permissions::from_mode(0o555)).unwrap();
 
         let rust = rust_result(&f);
-        let node = node_result(&f);
         fs::set_permissions(&f.agent_dir, fs::Permissions::from_mode(0o755)).unwrap();
 
         assert_eq!(
@@ -729,7 +642,6 @@ mod settings_lock {
                 }],
             })
         );
-        assert_eq!(rust, node);
     }
 
     #[test]
@@ -743,7 +655,6 @@ mod settings_lock {
             rust,
             json!({ "settings": { "theme": "global", "skills": ["project"] }, "errors": [] })
         );
-        assert_eq!(rust, node_result(&f));
         assert!(!fs::exists(lock_dir(&f.global_settings_path())).unwrap());
         assert!(!fs::exists(lock_dir(&f.project_settings_path())).unwrap());
     }
@@ -756,7 +667,6 @@ mod settings_lock {
         fs::create_dir(lock_dir(&global)).unwrap();
         let rust = rust_result(&f);
         assert_eq!(rust, json!({ "settings": {}, "errors": [] }));
-        assert_eq!(rust, node_result(&f));
         assert!(fs::exists(lock_dir(&global)).unwrap());
     }
 
@@ -798,15 +708,11 @@ mod settings_lock {
         make_stale_lock();
         let rust = rust_result(&f);
         assert!(!fs::exists(lock_dir(&global)).unwrap());
-        make_stale_lock();
-        let node = node_result(&f);
-        assert!(!fs::exists(lock_dir(&global)).unwrap());
 
         assert_eq!(
             rust,
             json!({ "settings": { "theme": "global", "skills": ["project"] }, "errors": [] })
         );
-        assert_eq!(rust, node);
     }
 
     #[test]

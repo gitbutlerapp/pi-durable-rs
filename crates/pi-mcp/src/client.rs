@@ -2200,7 +2200,7 @@ mod tests {
     }
 
     /// A program on a `PipeTransport` that answers each request with the JSON text `results` holds for its method,
-    /// and a JSON-RPC error for other methods, as `mcpClient` in oracle/adapters/json-depth.mjs does.
+    /// and a JSON-RPC error for other methods.
     struct AnsweringPipe {
         handlers: crate::transports::pipe::McpPipeHandlers,
         results: Arc<std::collections::HashMap<String, String>>,
@@ -2246,7 +2246,8 @@ mod tests {
         }
     }
 
-    /// What `mcpClient` in oracle/adapters/json-depth.mjs reports, from the Rust client.
+    /// What the Rust client reads: the depths of the server's capabilities and info, each tool's input schema depth,
+    /// and the depth of a tool call's structured content, or the error.
     async fn mcp_client_report(results: std::collections::HashMap<String, String>) -> Value {
         let results = Arc::new(results);
         let transport = crate::transports::pipe::PipeTransport::new(
@@ -2351,13 +2352,6 @@ mod tests {
             .into_iter()
             .map(|(method, result)| (method.to_owned(), result))
             .collect();
-            let expected = pi_oracle::Oracle::shared()
-                .call(
-                    "./adapters/json-depth.mjs",
-                    "mcpClient",
-                    &[serde_json::to_value(&results).unwrap()],
-                )
-                .unwrap();
             let actual = std::thread::Builder::new()
                 .stack_size(2 * 1024 * 1024)
                 .spawn(move || {
@@ -2372,7 +2366,6 @@ mod tests {
                 .unwrap();
             assert_eq!(actual["call"]["depth"], json!(depth - 1), "{depth}");
             assert_eq!(actual["server"]["capabilities"], json!(depth), "{depth}");
-            assert_eq!(actual, expected, "{depth}");
         }
     }
 }

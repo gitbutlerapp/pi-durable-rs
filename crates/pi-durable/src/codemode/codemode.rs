@@ -2819,10 +2819,10 @@ mod tests {
         opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
     }
 
-    /// Upstream's records of a script's `tools.read(a)` for a string, a number, an array and `null`, written by
-    /// oracle/run-scenario.mjs at the pin for a copy of fixtures/scenarios/codemode-script.json with this test's script
-    /// and a `read` tool that answers "x": per nested call its task input, its `pi.tool.nested-call` document as created
-    /// and the change that adds its result, and the `pi.live` slot it gets, as JSON text.
+    /// Upstream's records of a script's `tools.read(a)` for a string, a number, an array and `null`, written by the
+    /// TypeScript scenario runner at the pin for a copy of fixtures/scenarios/codemode-script.json with this test's
+    /// script and a `read` tool that answers "x": per nested call its task input, its `pi.tool.nested-call` document as
+    /// created and the change that adds its result, and the `pi.live` slot it gets, as JSON text.
     const NON_OBJECT_CALLS_UPSTREAM: [[&str; 4]; 4] = [
         [
             r#"{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c1","call":{"type":"toolCall","id":"call-1/c1","name":"read","arguments":"a.txt"}}"#,

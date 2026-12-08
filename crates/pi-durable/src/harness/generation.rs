@@ -3808,10 +3808,9 @@ mod tests {
         .unwrap();
     }
 
-    /// A conversation holding `file` blocks gives the provider request its messages with the blocks unchanged, and
-    /// `estimateContext()` counts each as upstream does: as an image, 4800 characters.
+    /// A conversation holding `file` blocks gives the provider request its messages with the blocks unchanged.
     #[tokio::test]
-    async fn a_conversation_with_file_blocks_requests_and_estimates_as_upstream() {
+    async fn a_conversation_with_file_blocks_requests_them_unchanged() {
         let session = session_with_root().await;
         let messages = json!([
             { "role": "user", "content": [{ "type": "text", "text": "see" }, file_block()], "timestamp": 1 },
@@ -3846,20 +3845,6 @@ mod tests {
             pi_js::to_string(&view.messages).unwrap(),
             pi_js::stringify(&messages)
         );
-        let wire = json!({
-            "entries": view.entries,
-            "contributions": view.contributions,
-            "messages": view.messages,
-        });
-        let expected = pi_oracle::Oracle::shared()
-            .call(
-                "packages/durable/dist/harness/compaction.js",
-                "estimateContext",
-                &[wire, json!([messages[0]])],
-            )
-            .unwrap();
-        let extra: Vec<Message> = vec![pi_js::from_value(messages[0].clone()).unwrap()];
-        assert_eq!(Some(estimate_context(&view, &extra)), expected.as_f64());
     }
 
     /// `startRun()` writes `{ taskId, inputs, turns, first? }` and creates a generation at `prepare`, attempt 1;

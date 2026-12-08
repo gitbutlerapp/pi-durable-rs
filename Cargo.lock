@@ -269,7 +269,6 @@ dependencies = [
  "indexmap",
  "parking_lot 0.13.0",
  "pi-js",
- "pi-oracle",
  "pi-telemetry",
  "pretty_assertions",
  "proptest",
@@ -1839,7 +1838,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "pi-ai",
  "pi-js",
- "pi-oracle",
  "pi-schema",
  "pi-spawn",
  "pi-telemetry",
@@ -1870,7 +1868,6 @@ dependencies = [
  "hex",
  "libc",
  "pi-js",
- "pi-oracle",
  "pi-schema",
  "pretty_assertions",
  "proptest",
@@ -1900,7 +1897,6 @@ dependencies = [
  "pi-ai",
  "pi-coding-agent",
  "pi-js",
- "pi-oracle",
  "pi-schema",
  "pi-spawn",
  "pi-yaml",
@@ -1941,7 +1937,6 @@ dependencies = [
  "pi-durable",
  "pi-js",
  "pi-mcp",
- "pi-oracle",
  "pi-schema",
  "pi-spawn",
  "pi-telemetry",
@@ -1966,7 +1961,6 @@ name = "pi-js"
 version = "0.0.0"
 dependencies = [
  "pi-js",
- "pi-oracle",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -1997,7 +1991,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "pi-js",
  "pi-mcp",
- "pi-oracle",
  "pi-schema",
  "pi-spawn",
  "pretty_assertions",
@@ -2014,22 +2007,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-oracle"
-version = "0.0.0"
-dependencies = [
- "hex",
- "parking_lot 0.13.0",
- "pretty_assertions",
- "proptest",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
 name = "pi-schema"
 version = "0.0.0"
 dependencies = [
@@ -2039,7 +2016,6 @@ dependencies = [
  "indexmap",
  "percent-encoding",
  "pi-js",
- "pi-oracle",
  "pretty_assertions",
  "proptest",
  "regress",
@@ -2072,7 +2048,6 @@ dependencies = [
  "indexmap",
  "parking_lot 0.13.0",
  "pi-js",
- "pi-oracle",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -2091,7 +2066,6 @@ dependencies = [
  "base64 0.23.1",
  "indexmap",
  "pi-js",
- "pi-oracle",
  "proptest",
  "serde_json",
  "stacker",

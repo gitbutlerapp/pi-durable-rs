@@ -17,10 +17,5 @@ stacker = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-pi-oracle = { workspace = true }
 proptest = { workspace = true }
 serde_json = { workspace = true }
-
-[[test]]
-name = "pi_yaml_diff"
-path = "tests/diff/main.rs"

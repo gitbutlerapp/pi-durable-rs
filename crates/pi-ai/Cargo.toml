@@ -52,15 +52,10 @@ pi-js = { workspace = true, features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
-pi-oracle = { workspace = true }
 
 [[test]]
 name = "pi_ai_upstream"
 path = "tests/upstream/main.rs"
-
-[[test]]
-name = "pi_ai_diff"
-path = "tests/diff/main.rs"
 
 [[test]]
 name = "catalog_data"

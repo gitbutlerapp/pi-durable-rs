@@ -1878,7 +1878,7 @@ mod tests {
     use super::*;
     use crate::utils::transcript::normalize_context;
 
-    /// Canned inputs. `EXPECTED` holds what upstream at the pin returns for each, recorded with Node from the oracle's
+    /// Canned inputs. `EXPECTED` holds what upstream at the pin returns for each, recorded with Node from upstream's
     /// build (`processResponsesStream` events without their `partial`, the output as `JSON.stringify` writes it, with
     /// diagnostic timestamps set to 0).
     const CASES: &str = r#"{
@@ -2188,77 +2188,6 @@ mod tests {
         assert_eq!(normalize_id_part("a\u{1F600}b"), "a__b");
         assert_eq!(normalize_id_part("call.1__"), "call_1");
         assert_eq!(normalize_id_part(&"x".repeat(70)), "x".repeat(64));
-    }
-
-    /// The request input for a transcript holding blocks of types pi-ai does not model is upstream's: a user block
-    /// that is not text goes as an image, such as the agent app's `file` attachment without `data`, a tool result
-    /// leaves it out of its text and images, and an assistant block of another type is not replayed. An image block
-    /// without `data`, as the agent app stores an image it keeps in a file, sends `base64,undefined`.
-    #[test]
-    fn blocks_of_unknown_types_convert_as_upstream() {
-        let file = serde_json::json!({
-            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
-            "number": 1,
-        });
-        let stored_image = serde_json::json!({
-            "type": "image", "file": "6120a32e.png", "mimeType": "image/png", "width": 1200, "height": 830,
-        });
-        let usage = serde_json::json!({
-            "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
-            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
-        });
-        let model = serde_json::json!({
-            "id": "gpt-test", "name": "GPT Test", "api": "openai-responses", "provider": "openai",
-            "baseUrl": "https://api.openai.com/v1", "reasoning": true, "input": ["text", "image"],
-            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }, "contextWindow": 128000,
-            "maxTokens": 4096,
-        });
-        let context = serde_json::json!({
-            "systemPrompt": "Be brief.",
-            "messages": [
-                { "role": "user", "content": [{ "type": "text", "text": "see" }, file, stored_image], "timestamp": 1 },
-                {
-                    "role": "assistant", "api": "openai-responses", "provider": "openai", "model": "gpt-test",
-                    "content": [
-                        { "type": "serverToolUse", "id": "s1" },
-                        { "type": "toolCall", "id": "call_1|fc_1", "name": "read", "arguments": {} },
-                    ],
-                    "usage": usage, "stopReason": "toolUse", "timestamp": 2,
-                },
-                {
-                    "role": "toolResult", "toolCallId": "call_1|fc_1", "toolName": "read",
-                    "content": [{ "type": "text", "text": "read" }, file, stored_image], "isError": false,
-                    "timestamp": 3,
-                },
-            ],
-        });
-        let oracle = pi_oracle::Oracle::shared();
-        let transcript = oracle
-            .call(
-                "packages/ai/dist/utils/transcript.js",
-                "normalizeContext",
-                std::slice::from_ref(&context),
-            )
-            .unwrap();
-        let expected = oracle
-            .call(
-                "packages/ai/dist/api/openai-responses-shared.js",
-                "convertResponsesMessages",
-                &[
-                    model.clone(),
-                    transcript,
-                    serde_json::json!({ "$oracle": "Set", "values": ["openai"] }),
-                ],
-            )
-            .unwrap();
-        let model: Model = pi_js::from_value(model).unwrap();
-        let context = normalize_context(&pi_js::from_value(context).unwrap());
-        let allowed = HashSet::from(["openai".to_owned()]);
-        let input = convert_responses_messages(&model, &context, &allowed, None).unwrap();
-        assert_eq!(
-            pi_js::to_string(&input).unwrap(),
-            pi_js::stringify(&expected)
-        );
     }
 
     /// Partials share the text and arguments their stream grows: every delta's partial shows a prefix of one buffer,

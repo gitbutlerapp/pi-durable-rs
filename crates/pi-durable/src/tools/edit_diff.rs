@@ -1163,8 +1163,8 @@ mod tests {
 
     // `diffLines` of the `diff` package 8.0.4 for 3000 seeded random pairs of small texts with repeated lines and
     // mixed line endings, where several minimal alignments often exist. Recorded by saving this as a .mjs file in
-    // the oracle build's directory `.cache/upstream/<pin>/`, where "diff" resolves to node_modules/diff 8.0.4, and
-    // running it with node into tests/diff/data/diff_lines_8.0.4.json:
+    // a directory where "diff" resolves to node_modules/diff 8.0.4 and running it with node into
+    // testdata/diff_lines_8.0.4.json:
     //
     // import * as Diff from "diff";
     // let seed = 0x5eed;
@@ -1186,8 +1186,7 @@ mod tests {
     fn diff_lines_matches_the_diff_package_on_random_texts() {
         type Recorded = (String, String, Vec<(String, usize, String)>);
         let cases: Vec<Recorded> =
-            serde_json::from_str(include_str!("../../tests/diff/data/diff_lines_8.0.4.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("testdata/diff_lines_8.0.4.json")).unwrap();
         assert_eq!(cases.len(), 3000);
         let mut differing = Vec::new();
         for (index, (old_str, new_str, expected)) in cases.iter().enumerate() {

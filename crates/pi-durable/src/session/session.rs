@@ -4500,7 +4500,7 @@ pub(crate) mod tests {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 
-    /// Upstream (oracle run at the pin): a callback that leaves `tx.doc(Late)` unawaited fails its commit on a
+    /// Upstream (TypeScript run at the pin): a callback that leaves `tx.doc(Late)` unawaited fails its commit on a
     /// `MemoryStorage` nothing gates, whose reads settle at once. The load's `await` of a Storage read always yields,
     /// so the acquisition is still pending when the callback returns: the commit rejects, and the acquisition then
     /// sees the settled transaction.
@@ -4560,9 +4560,9 @@ pub(crate) mod tests {
         drop(memory);
     }
 
-    /// Upstream (oracle run at the pin): a Tx operation started at the call runs to its end on its own. Both appends
-    /// wait at conversation 2's unpublished creating commit; the first one started mints first and is written first,
-    /// though the callback awaits the second one before it.
+    /// Upstream (TypeScript run at the pin): a Tx operation started at the call runs to its end on its own. Both
+    /// appends wait at conversation 2's unpublished creating commit; the first one started mints first and is written
+    /// first, though the callback awaits the second one before it.
     #[tokio::test]
     async fn a_started_tx_operation_runs_on_after_a_held_commit_without_its_caller() {
         let failing = Arc::new(Failing::new());

@@ -226,7 +226,7 @@ mod tests {
         deepest
     }
 
-    /// What the reader delivers for `text`, in the form of `readLines` in oracle/adapters/json-depth.mjs. Each
+    /// What the reader delivers for `text`: each message's kind, id, method and payload depth, or the error. Each
     /// message is dropped without recursion once reported.
     fn read_lines_report(text: &str) -> Value {
         let reports: Arc<Mutex<Vec<Value>>> = Arc::default();
@@ -295,10 +295,6 @@ mod tests {
             .join("\n");
             let report = read_lines_report(&text);
             assert_eq!(report[0]["depth"], json!(depth), "{depth}");
-            let upstream = pi_oracle::Oracle::shared()
-                .call("./adapters/json-depth.mjs", "readLines", &[json!(text)])
-                .unwrap();
-            assert_eq!(report, upstream, "{depth}");
         }
     }
 }

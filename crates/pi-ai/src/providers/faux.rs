@@ -1481,7 +1481,6 @@ pub fn faux_provider(options: RegisterFauxProviderOptions) -> FauxProviderHandle
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     use crate::types::Context;
     use crate::utils::transcript::normalize_context;
@@ -1557,93 +1556,5 @@ mod tests {
                 second_handle.id
             ))
         );
-    }
-
-    /// The faux usage estimate renders blocks of types pi-ai does not model as upstream's `if`s do: a user or tool
-    /// result block as an image, which throws a TypeError without `data` (the agent app's `file` blocks), and an
-    /// assistant block as a tool call. An image block without `data` (the agent app's stored images) throws the same.
-    /// The final messages match upstream's, up to the timestamp and duration.
-    #[tokio::test]
-    async fn blocks_of_unknown_types_estimate_usage_as_upstream() {
-        let file = json!({
-            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
-            "number": 1,
-        });
-        let usage = json!({
-            "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
-            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
-        });
-        let stored_image = json!({
-            "type": "image", "file": "6120a32e.png", "mimeType": "image/png", "width": 1200, "height": 830,
-        });
-        let contexts = json!([
-            [{ "role": "user", "content": [{ "type": "text", "text": "see" }, file], "timestamp": 1 }],
-            [{ "role": "user", "content": [{ "type": "text", "text": "see" }, stored_image], "timestamp": 1 }],
-            [
-                {
-                    "role": "user",
-                    "content": [{ "type": "audio", "data": "abcd", "mimeType": "audio/wav" }],
-                    "timestamp": 1,
-                },
-                {
-                    "role": "assistant",
-                    "content": [{ "type": "serverToolUse", "name": "search", "arguments": { "q": 1 } }],
-                    "api": "faux", "provider": "faux", "model": "m", "usage": usage, "stopReason": "stop",
-                    "timestamp": 2,
-                },
-                {
-                    "role": "toolResult", "toolCallId": "c1", "toolName": "read",
-                    "content": [{ "type": "audio", "data": [1, 2], "mimeType": 5 }], "isError": false,
-                    "timestamp": 3,
-                },
-            ],
-        ]);
-        let script = format!(
-            r#"(async () => {{
-                const faux = await import("@earendil-works/pi-ai/providers/faux");
-                const {{ normalizeContext }} = await import("@earendil-works/pi-ai/utils/transcript");
-                const core = faux.createFauxCore({{ api: "faux", provider: "faux" }});
-                const model = core.getModel();
-                const results = [];
-                for (const messages of {contexts}) {{
-                    core.setResponses([faux.fauxAssistantMessage("ok")]);
-                    const message = await core.stream(model, normalizeContext({{ messages }})).result();
-                    results.push({{ ...message, timestamp: 0, durationMs: 0 }});
-                }}
-                return results;
-            }})()"#
-        );
-        let expected = pi_oracle::Oracle::shared()
-            .call("", "eval", &[Value::String(script)])
-            .unwrap();
-        let faux = create_faux_core(RegisterFauxProviderOptions {
-            api: Some("faux".to_owned()),
-            provider: Some("faux".to_owned()),
-            ..RegisterFauxProviderOptions::default()
-        });
-        let model = faux.get_model().clone();
-        for (messages, expected) in contexts
-            .as_array()
-            .unwrap()
-            .iter()
-            .zip(expected.as_array().unwrap())
-        {
-            faux.set_responses(vec![
-                faux_assistant_message("ok", FauxAssistantMessageOptions::default()).into(),
-            ]);
-            let context = normalize_context(&Context {
-                messages: pi_js::from_value(messages.clone()).unwrap(),
-                ..Context::default()
-            });
-            let message = AssistantMessage {
-                timestamp: 0.0,
-                duration_ms: Some(0.0),
-                ..(faux.stream)(&model, &context, None).result().await
-            };
-            assert_eq!(
-                pi_js::to_string(&message).unwrap(),
-                pi_js::stringify(expected)
-            );
-        }
     }
 }

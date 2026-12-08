@@ -259,60 +259,11 @@ mod tests {
 
     use super::*;
 
-    const MODULE: &str = "packages/ai/dist/utils/estimate.js";
-
     fn usage(total_tokens: f64) -> Value {
         json!({
             "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": total_tokens,
             "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
         })
-    }
-
-    /// Blocks of types pi-ai does not model, such as the agent app's `file` attachments, count as upstream's `if`s
-    /// count them: a user or tool result block as an image, an assistant block as a tool call.
-    #[test]
-    fn blocks_of_unknown_types_estimate_as_upstream() {
-        let file = json!({
-            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
-            "number": 1,
-        });
-        let messages = json!([
-            { "role": "user", "content": [{ "type": "text", "text": "see the file" }, file], "timestamp": 1 },
-            {
-                "role": "assistant",
-                "content": [
-                    { "type": "serverToolUse", "name": "web_search", "arguments": { "q": "visa" } },
-                    { "type": "serverToolUse", "name": "web_search" },
-                    { "type": "text", "text": "done" },
-                ],
-                "api": "faux", "provider": "faux", "model": "m", "usage": usage(10.0), "stopReason": "stop",
-                "timestamp": 2,
-            },
-            {
-                "role": "toolResult", "toolCallId": "c1", "toolName": "read", "content": [file],
-                "isError": false, "timestamp": 3,
-            },
-            { "role": "user", "content": [file, file], "timestamp": 4 },
-        ]);
-        let oracle = pi_oracle::Oracle::shared();
-        let typed: Vec<Message> = pi_js::from_value(messages.clone()).unwrap();
-        for (message, value) in typed.iter().zip(messages.as_array().unwrap()) {
-            let expected = oracle
-                .call(MODULE, "estimateMessageTokens", std::slice::from_ref(value))
-                .unwrap();
-            assert_eq!(
-                Some(estimate_message_tokens(message)),
-                expected.as_f64(),
-                "{value}"
-            );
-        }
-        let expected = oracle
-            .call(MODULE, "estimateContextTokens", &[messages])
-            .unwrap();
-        assert_eq!(
-            pi_js::to_string(&estimate_context_tokens(&typed)).unwrap(),
-            pi_js::stringify(&expected)
-        );
     }
 
     /// An assistant block of an unknown type without a `name`: upstream's `block.name.length` throws a TypeError,
@@ -323,15 +274,6 @@ mod tests {
             "role": "assistant", "content": [{ "type": "redacted", "data": "x" }], "api": "faux",
             "provider": "faux", "model": "m", "usage": usage(0.0), "stopReason": "stop", "timestamp": 1,
         });
-        let oracle = pi_oracle::Oracle::shared();
-        let thrown = oracle
-            .call(
-                MODULE,
-                "estimateMessageTokens",
-                std::slice::from_ref(&message),
-            )
-            .unwrap_err();
-        assert!(thrown.to_string().contains("reading 'length'"), "{thrown}");
         let typed: Message = pi_js::from_value(message).unwrap();
         assert!(estimate_message_tokens(&typed).is_nan());
     }

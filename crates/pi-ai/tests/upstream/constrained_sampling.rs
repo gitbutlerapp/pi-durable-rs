@@ -1,7 +1,7 @@
 //! Port of packages/ai/test/constrained-sampling.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - TypeBox schemas are the JSON `Type.*` builds at the pin (recorded with the oracle's `typebox`).
+//! - TypeBox schemas are the JSON `Type.*` builds at the pin (recorded with upstream's `typebox` at the pin).
 //! - `convertResponsesTools`, `convertResponsesMessages` and `processResponsesStream` take their options as JSON
 //!   objects with upstream's field names, through the wrappers below; `processResponsesStream` reads the events from a
 //!   stream of the canned JSON events.
