@@ -4,8 +4,6 @@ A minimal terminal chat on `pi-durable-rs`. You type a message, the model's answ
 then you type the next one. Each message goes to the model with the conversation so far. It has no tools and no
 commands. Ctrl-D ends the chat.
 
-![A chat of two questions about Galdhøpiggen](screenshot.png)
-
 ## What it shows
 
 [`src/main.rs`](src/main.rs) is one file of about 200 lines. It shows how to:
