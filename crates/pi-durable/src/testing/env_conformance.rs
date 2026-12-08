@@ -7,8 +7,8 @@ use chord::json::JsonValue;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
+use pi_js::AbortReason;
 use pi_js::abort::AbortController;
-use pi_js::{AbortReason, TextDecoder, TextDecoderOptions};
 use serde::Serialize;
 use serde_json::json;
 use tokio::time::Instant;
@@ -295,8 +295,9 @@ fn text(content: &str) -> FileContent<'_> {
     FileContent::Text(content)
 }
 
+/// The text of `bytes` without a leading byte-order mark.
 fn decode(bytes: &[u8]) -> String {
-    TextDecoder::new(TextDecoderOptions::default()).decode(bytes, false)
+    String::from_utf8_lossy(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes)).into_owned()
 }
 
 /// Creates runner-independent cases for an `ExecutionEnv`. `withEnv` must call and await its callback exactly once per
@@ -432,10 +433,12 @@ pub fn create_env_conformance(options: EnvConformanceOptions) -> Vec<EnvConforma
                             let start = start_line.min(end);
                             let selected = lines[start..end].join("\n");
                             let range = |from: u64, to: u64| {
-                                TextDecoder::new(TextDecoderOptions {
-                                    ignore_bom: from > 0,
-                                })
-                                .decode(&bytes[from as usize..to as usize], false)
+                                let range = &bytes[from as usize..to as usize];
+                                if from == 0 {
+                                    decode(range)
+                                } else {
+                                    String::from_utf8_lossy(range).into_owned()
+                                }
                             };
                             s.strict_equal(scan.newlines, lines.len() - 1);
                             s.strict_equal(range(scan.start, scan.end), &selected);

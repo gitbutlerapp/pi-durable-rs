@@ -2,7 +2,6 @@
 //! cost proportional to each chunk, and `Progress` paces commits of a changing value by their size.
 //!
 //! - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
-//! - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, which decodes UTF-8 as Node does.
 //! - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
 //! - `Progress` runs its write as a task: through the spawner it was given ([`Progress::with_spawn`]), such as a
 //!   Session's core, as a promise's reaction runs on the event loop, else on the tokio runtime of the thread that
@@ -21,7 +20,7 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 use parking_lot::{Mutex, MutexGuard};
-use pi_js::{AbortReason, TextDecoder, TextDecoderOptions};
+use pi_js::{AbortReason, Utf8Decoder};
 
 use crate::watch::Spawn;
 
@@ -303,7 +302,7 @@ pub struct OutputBuffer {
     /// Decoder of byte chunks. A string chunk or a skip ends an incomplete character of earlier bytes (it becomes
     /// U+FFFD); the next byte chunk then starts a new character. Only a byte-order mark at the very start of the
     /// output is dropped, never a U+FEFF later in it.
-    decoder: TextDecoder,
+    decoder: Utf8Decoder,
     started: bool,
     /// Stored chunks: for head the start of the stream, for tail a suffix that still contains the next window.
     chunks: Vec<Chunk>,
@@ -324,7 +323,7 @@ impl OutputBuffer {
     pub fn new(limits: OutputLimits) -> Self {
         Self {
             limits,
-            decoder: TextDecoder::new(TextDecoderOptions { ignore_bom: true }),
+            decoder: Utf8Decoder::keeping_bom(),
             started: false,
             chunks: Vec::new(),
             stored_bytes: 0,
@@ -351,13 +350,13 @@ impl OutputBuffer {
         let is_text = matches!(chunk, OutputChunk::Text(_));
         // Bytes of an incomplete character from an earlier byte chunk come first.
         let pending = if is_text || skipped.is_some() {
-            self.decoder.decode(&[], false)
+            self.decoder.finish()
         } else {
             String::new()
         };
         let mut text = match chunk {
             OutputChunk::Text(text) => text.to_owned(),
-            OutputChunk::Bytes(bytes) => self.decoder.decode(bytes, true),
+            OutputChunk::Bytes(bytes) => self.decoder.decode(bytes),
         };
         let first = !self.started && pending.is_empty() && skipped.is_none();
         if !pending.is_empty() || !text.is_empty() || skipped.is_some() {
@@ -393,7 +392,7 @@ impl OutputBuffer {
 
     /// Flush an incomplete trailing character as a replacement character; call when the stream ends.
     pub fn end(&mut self) {
-        let text = self.decoder.decode(&[], false);
+        let text = self.decoder.finish();
         self.accept(text);
     }
 

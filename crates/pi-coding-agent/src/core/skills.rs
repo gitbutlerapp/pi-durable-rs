@@ -13,7 +13,7 @@ use std::path::Path;
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use indexmap::IndexMap;
-use pi_yaml::Property;
+use saphyr::YamlOwned;
 use serde::{Deserialize, Serialize};
 
 use super::auth_storage::ErrnoException;
@@ -228,10 +228,10 @@ fn validate_name(name: &str) -> Vec<String> {
 }
 
 /// Validate description per Agent Skills spec.
-fn validate_description(description: Property<'_>) -> Vec<String> {
+fn validate_description(description: Option<&str>) -> Vec<String> {
     let mut errors = Vec::new();
 
-    match description.as_str() {
+    match description {
         Some(description) if !pi_js::trim(description).is_empty() => {
             let length = pi_js::utf16_len(description);
             if length > MAX_DESCRIPTION_LENGTH {
@@ -512,10 +512,9 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
         }
     };
 
-    let description = frontmatter.get("description");
-    let has_description = description
-        .as_str()
-        .is_some_and(|description| !pi_js::trim(description).is_empty());
+    let description = frontmatter.get("description").and_then(YamlOwned::as_str);
+    let has_description =
+        description.is_some_and(|description| !pi_js::trim(description).is_empty());
     if !is_declared_skill && !has_description {
         return LoadSkillFromFileResult {
             skill: None,
@@ -533,7 +532,7 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
     }
 
     // Use name from frontmatter, or fall back to parent directory name
-    let frontmatter_name = frontmatter.get("name").as_str();
+    let frontmatter_name = frontmatter.get("name").and_then(YamlOwned::as_str);
     let name = frontmatter_name
         .filter(|name| !name.is_empty())
         .map_or(parent_dir_name, str::to_owned);
@@ -545,7 +544,7 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
     }
 
     // Still load the skill even with warnings, unless description is missing or empty.
-    let Some(description) = description.as_str().filter(|_| has_description) else {
+    let Some(description) = description.filter(|_| has_description) else {
         return LoadSkillFromFileResult {
             skill: None,
             diagnostics,
@@ -559,7 +558,10 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
             file_path: file_path.to_owned(),
             base_dir: skill_dir.clone(),
             source_info: create_skill_source_info(file_path, &skill_dir, source),
-            disable_model_invocation: frontmatter.get("disable-model-invocation").is_true(),
+            disable_model_invocation: frontmatter
+                .get("disable-model-invocation")
+                .and_then(YamlOwned::as_bool)
+                == Some(true),
         }),
         diagnostics,
     }

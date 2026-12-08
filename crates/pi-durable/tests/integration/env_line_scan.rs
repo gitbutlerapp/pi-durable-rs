@@ -2,7 +2,6 @@
 //! sequences by the same "maximal subpart" rule as the WHATWG decoder, with a leading U+FEFF dropped unless `ignoreBOM`
 //! is set.
 
-use pi_durable::env::StreamDecoder;
 use pi_durable::env::line_scan::LineScanner;
 
 /// The mulberry32 generator, in 32-bit arithmetic.
@@ -48,7 +47,7 @@ fn random_file(next: &mut impl FnMut() -> f64) -> Vec<u8> {
     bytes
 }
 
-/// `new TextDecoder("utf-8", { ignoreBOM }).decode(bytes)`.
+/// The text of `bytes`, keeping a leading byte-order mark as U+FEFF when `ignore_bom`.
 fn text_decode(bytes: &[u8], ignore_bom: bool) -> String {
     let text = String::from_utf8_lossy(bytes).into_owned();
     match text.strip_prefix('\u{feff}') {
@@ -68,19 +67,17 @@ fn utf8(text: &str) -> u64 {
     text.len() as u64
 }
 
-mod streamdecoder {
+mod utf8decoder {
+    use pi_js::Utf8Decoder;
+
     use super::*;
 
-    // Node's streaming TextDecoder with BOM handling dropped this U+FEFF, which follows an invalid sequence.
     #[test]
     fn keeps_a_u_feff_that_does_not_start_the_stream() {
         let bytes = [0xe2, 0x82, 0xef, 0xbb, 0xbf, 0x61];
-        let mut decoder = StreamDecoder::new();
-        let mut text: String = bytes
-            .iter()
-            .map(|byte| decoder.decode(Some(&[*byte])))
-            .collect();
-        text += &decoder.decode(None);
+        let mut decoder = Utf8Decoder::new();
+        let mut text: String = bytes.iter().map(|byte| decoder.decode(&[*byte])).collect();
+        text += &decoder.finish();
         assert_eq!(text, text_decode(&bytes, false));
         assert_eq!(text, "\u{fffd}\u{feff}a");
     }
@@ -90,15 +87,15 @@ mod streamdecoder {
         for seed in 1..=5000 {
             let mut next = random(seed);
             let bytes = random_file(&mut next);
-            let mut decoder = StreamDecoder::new();
+            let mut decoder = Utf8Decoder::new();
             let mut text = String::new();
             let mut offset = 0;
             while offset < bytes.len() {
                 let size = 1 + pick(&mut next, 7);
-                text += &decoder.decode(Some(subarray(&bytes, offset, offset + size)));
+                text += &decoder.decode(subarray(&bytes, offset, offset + size));
                 offset += size;
             }
-            text += &decoder.decode(None);
+            text += &decoder.finish();
             assert_eq!(text, text_decode(&bytes, false), "seed {seed}");
         }
     }

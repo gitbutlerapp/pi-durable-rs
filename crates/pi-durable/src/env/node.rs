@@ -28,12 +28,12 @@ use async_trait::async_trait;
 use chord::context::Context;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
+use pi_js::Utf8Decoder;
 use pi_js::abort::AbortSignal;
 use pi_spawn::Stdio;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufWriter};
 use tokio::time::Instant;
 
-use super::decode::{StreamDecoder, TextDecoder};
 use super::line_scan::LineScanner;
 use super::node_watch::NodeFileWatcher;
 use super::{
@@ -733,7 +733,7 @@ struct NodeTextLineReader {
     hooks: Hooks,
     file: Option<Arc<std::fs::File>>,
     path: String,
-    decoder: StreamDecoder,
+    decoder: Utf8Decoder,
     chunk: Vec<u8>,
     byte_offset: u64,
     buffered: String,
@@ -747,7 +747,7 @@ impl NodeTextLineReader {
             hooks,
             file: Some(Arc::new(file)),
             path,
-            decoder: StreamDecoder::new(),
+            decoder: Utf8Decoder::new(),
             chunk: vec![0; 64 * 1024],
             byte_offset: 0,
             buffered: String::new(),
@@ -796,9 +796,9 @@ impl TextLineReader for NodeTextLineReader {
             self.byte_offset += bytes_read as u64;
             self.ended = bytes_read == 0;
             let text = if self.ended {
-                self.decoder.decode(None)
+                self.decoder.finish()
             } else {
-                self.decoder.decode(Some(&self.chunk[..bytes_read]))
+                self.decoder.decode(&self.chunk[..bytes_read])
             };
             // Only the new text is scanned, so a line longer than one read is not rescanned per read.
             if let Some(found) = text.find('\n') {
@@ -1145,8 +1145,8 @@ struct Execution<'a> {
     spill_started: bool,
     spill_stream: Option<BufWriter<tokio::fs::File>>,
     // One decoder per stream, so a character split across chunks of one stream survives interleaving.
-    stdout_decoder: StreamDecoder,
-    stderr_decoder: StreamDecoder,
+    stdout_decoder: Utf8Decoder,
+    stderr_decoder: Utf8Decoder,
     // Output seen before the spill starts: counted against the thresholds and kept for the spill's prefix.
     seen_bytes: f64,
     seen_newlines: f64,
@@ -1281,8 +1281,8 @@ impl Execution<'_> {
 
     async fn feed(&mut self, source: ShellOutputStream, chunk: &[u8]) {
         let text = match source {
-            ShellOutputStream::Stdout => self.stdout_decoder.decode(Some(chunk)),
-            ShellOutputStream::Stderr => self.stderr_decoder.decode(Some(chunk)),
+            ShellOutputStream::Stdout => self.stdout_decoder.decode(chunk),
+            ShellOutputStream::Stderr => self.stderr_decoder.decode(chunk),
         };
         self.emit(&text, source);
         let Some(spill) = self.options.spill else {
@@ -1381,8 +1381,8 @@ impl FileSystem for NodeExecutionEnv {
                 Some(&resolved),
             ));
         }
-        // `readFile(path, "utf8")` keeps a leading byte-order mark as U+FEFF.
-        Ok(TextDecoder::new(pi_js::TextDecoderOptions { ignore_bom: true }).decode(&bytes, false))
+        // A leading byte-order mark stays as U+FEFF.
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     async fn open_text_line_reader(
@@ -2054,8 +2054,8 @@ impl Shell for NodeExecutionEnv {
             spill_path: None,
             spill_started: false,
             spill_stream: None,
-            stdout_decoder: StreamDecoder::new(),
-            stderr_decoder: StreamDecoder::new(),
+            stdout_decoder: Utf8Decoder::new(),
+            stderr_decoder: Utf8Decoder::new(),
             seen_bytes: 0.0,
             seen_newlines: 0.0,
         };
@@ -2137,9 +2137,9 @@ impl Shell for NodeExecutionEnv {
         };
 
         execution.finish_spill().await;
-        let tail = execution.stdout_decoder.decode(None);
+        let tail = execution.stdout_decoder.finish();
         execution.emit(&tail, ShellOutputStream::Stdout);
-        let tail = execution.stderr_decoder.decode(None);
+        let tail = execution.stderr_decoder.finish();
         execution.emit(&tail, ShellOutputStream::Stderr);
         if let Some(callback_error) = execution.callback_error {
             return Err(callback_error);

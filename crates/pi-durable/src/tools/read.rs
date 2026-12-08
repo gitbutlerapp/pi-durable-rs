@@ -7,13 +7,11 @@ use chord::output::character_end;
 use futures::FutureExt;
 use pi_ai::providers::model_schema::ModelInputModality;
 use pi_ai::types::{ImageContent, TextContent, TextOrImageContent};
-use pi_js::{AbortReason, number_to_string};
+use pi_js::{AbortReason, Utf8Decoder, number_to_string};
 use pi_schema::builders::{lit, num, obj, opt, str, union};
 use serde::{Deserialize, Serialize};
 
-use crate::env::{
-    BinaryReader, FileInfo, LineScan, ScanLinesOptions, range_decoder, starts_with_bom,
-};
+use crate::env::{BinaryReader, FileInfo, LineScan, ScanLinesOptions, starts_with_bom};
 use crate::harness::define::define_tool;
 use crate::harness::types::{
     ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
@@ -184,7 +182,7 @@ async fn read_head(
     skip_bom: bool,
     context: &Context,
 ) -> Result<String, AbortReason> {
-    let mut decoder = range_decoder();
+    let mut decoder = Utf8Decoder::keeping_bom();
     let mut text = String::new();
     let mut newlines = 0;
     let mut position = if skip_bom && start == 0 { 3 } else { start };
@@ -201,14 +199,14 @@ async fn read_head(
             break;
         }
         position += bytes.len() as u64;
-        let decoded = decoder.decode(&bytes, true);
+        let decoded = decoder.decode(&bytes);
         text.push_str(&decoded);
         newlines += decoded.matches('\n').count();
         if newlines >= DEFAULT_MAX_LINES || utf8_byte_length(&text) > DEFAULT_MAX_BYTES + 1 {
             return Ok(text);
         }
     }
-    text.push_str(&decoder.decode(&[], false));
+    text.push_str(&decoder.finish());
     Ok(text)
 }
 
@@ -477,12 +475,12 @@ fn image_error(message: String) -> ToolExecutionResult {
     }
 }
 
-/// `new TextDecoder().decode(bytes)` of valid UTF-8: a leading byte-order mark is dropped.
+/// The decoded text of valid UTF-8, which drops a leading byte-order mark.
 fn decode_dropping_bom(text: &str) -> String {
     text.strip_prefix('\u{feff}').unwrap_or(text).to_owned()
 }
 
-/// The read result for the opened file. It equals decoding the whole file with `TextDecoder`, splitting it on `\n`,
+/// The read result for the opened file. It equals decoding the whole file as UTF-8, splitting it on `\n`,
 /// and bounding the selected lines with `truncate_head`, while reading only one scan's worth of the file plus the head.
 async fn read_text(
     reader: &dyn BinaryReader,

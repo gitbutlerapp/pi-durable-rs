@@ -15,6 +15,7 @@ workspace = true
 test-hooks = []
 
 [dependencies]
+encoding_rs = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

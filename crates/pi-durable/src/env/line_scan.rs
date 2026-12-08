@@ -1,5 +1,5 @@
 use super::LineScan;
-use super::decode::{TextDecoder, range_decoder, starts_with_bom};
+use pi_js::Utf8Decoder;
 
 const NEWLINE: u8 = 0x0a;
 
@@ -26,6 +26,11 @@ fn is_safe_integer(value: f64) -> bool {
     value.is_finite() && value.trunc() == value && value.abs() <= MAX_SAFE_INTEGER
 }
 
+/// Whether decoding the whole input drops its first three bytes as a byte-order mark.
+pub fn starts_with_bom(first_bytes: &[u8]) -> bool {
+    first_bytes.starts_with(&[0xef, 0xbb, 0xbf])
+}
+
 /// UTF-8 byte length of decoded text.
 fn decoded_bytes(text: &str) -> u64 {
     text.len() as u64
@@ -33,7 +38,7 @@ fn decoded_bytes(text: &str) -> u64 {
 
 /// Computes a `LineScan` from a file's bytes fed in order, so an environment can scan any size in bounded memory. Decoded
 /// sizes use the same streaming WHATWG decoder as decoding the whole file at once.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct LineScanner {
     start_line: u64,
     /// `None`: to the end.
@@ -47,8 +52,8 @@ pub struct LineScanner {
     last_line_start: Option<u64>,
     selected_bytes: u64,
     first_line_bytes: u64,
-    selection: Option<TextDecoder>,
-    first_line: Option<TextDecoder>,
+    selection: Option<Utf8Decoder>,
+    first_line: Option<Utf8Decoder>,
     /// The first bytes, held until it is known whether they are a byte-order mark.
     head: Option<Vec<u8>>,
     bom: bool,
@@ -191,21 +196,21 @@ impl LineScanner {
         if self.is_last_line(self.start_line) {
             self.last_line_start = Some(start);
         }
-        self.selection = Some(range_decoder());
-        self.first_line = Some(range_decoder());
+        self.selection = Some(Utf8Decoder::keeping_bom());
+        self.first_line = Some(Utf8Decoder::keeping_bom());
     }
 
     fn end_first_line(&mut self, position: u64) {
         self.first_line_end = Some(position);
         if let Some(mut first_line) = self.first_line.take() {
-            self.first_line_bytes += decoded_bytes(&first_line.decode(&[], false));
+            self.first_line_bytes += decoded_bytes(&first_line.finish());
         }
     }
 
     fn end_selection(&mut self, position: u64) {
         self.end = Some(position);
         if let Some(mut selection) = self.selection.take() {
-            self.selected_bytes += decoded_bytes(&selection.decode(&[], false));
+            self.selected_bytes += decoded_bytes(&selection.finish());
         }
     }
 
@@ -221,10 +226,10 @@ impl LineScanner {
         }
         let bytes = &chunk[from..to];
         if let Some(selection) = &mut self.selection {
-            self.selected_bytes += decoded_bytes(&selection.decode(bytes, true));
+            self.selected_bytes += decoded_bytes(&selection.decode(bytes));
         }
         if let Some(first_line) = &mut self.first_line {
-            self.first_line_bytes += decoded_bytes(&first_line.decode(bytes, true));
+            self.first_line_bytes += decoded_bytes(&first_line.decode(bytes));
         }
     }
 }

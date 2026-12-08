@@ -1,15 +1,30 @@
 mod parsefrontmatter {
     use pi_coding_agent::utils::frontmatter::parse_frontmatter;
-    use serde_json::json;
+    use saphyr::YamlOwned;
 
     #[test]
     fn parses_keys_strips_quotes_and_returns_body() {
         let input =
             "---\nname: \"skill-name\"\ndescription: 'A desc'\nfoo-bar: value\n---\n\nBody text";
         let parsed = parse_frontmatter(input).unwrap();
-        assert_eq!(parsed.frontmatter.get("name"), "skill-name");
-        assert_eq!(parsed.frontmatter.get("description"), "A desc");
-        assert_eq!(parsed.frontmatter.get("foo-bar"), "value");
+        assert_eq!(
+            parsed.frontmatter.get("name").and_then(YamlOwned::as_str),
+            Some("skill-name")
+        );
+        assert_eq!(
+            parsed
+                .frontmatter
+                .get("description")
+                .and_then(YamlOwned::as_str),
+            Some("A desc")
+        );
+        assert_eq!(
+            parsed
+                .frontmatter
+                .get("foo-bar")
+                .and_then(YamlOwned::as_str),
+            Some("value")
+        );
         assert_eq!(parsed.body, "Body text");
     }
 
@@ -23,11 +38,7 @@ mod parsefrontmatter {
     #[test]
     fn throws_on_invalid_yaml_frontmatter() {
         let input = "---\nfoo: [bar\n---\nBody";
-        let error = parse_frontmatter(input).unwrap_err();
-        assert!(
-            error.to_string().contains("at line 1, column 10"),
-            "{error}"
-        );
+        assert!(parse_frontmatter(input).is_err());
     }
 
     #[test]
@@ -35,8 +46,11 @@ mod parsefrontmatter {
         let input = "---\ndescription: |\n  Line one\n  Line two\n---\n\nBody";
         let parsed = parse_frontmatter(input).unwrap();
         assert_eq!(
-            parsed.frontmatter.get("description"),
-            "Line one\nLine two\n"
+            parsed
+                .frontmatter
+                .get("description")
+                .and_then(YamlOwned::as_str),
+            Some("Line one\nLine two\n")
         );
         assert_eq!(parsed.body, "Body");
     }
@@ -57,10 +71,11 @@ mod parsefrontmatter {
     }
 
     #[test]
-    fn returns_empty_object_for_empty_or_comment_only_frontmatter() {
+    fn returns_no_fields_for_comment_only_frontmatter() {
         let input = "---\n# just a comment\n---\nBody";
         let parsed = parse_frontmatter(input).unwrap();
-        assert!(parsed.frontmatter == json!({}), "{:?}", parsed.frontmatter);
+        assert!(parsed.frontmatter.document().is_null());
+        assert_eq!(parsed.frontmatter.get("name"), None);
     }
 }
 

@@ -18,13 +18,13 @@ pi-codemode = { path = "crates/pi-codemode" }
 pi-ai = { path = "crates/pi-ai" }
 pi-coding-agent = { path = "crates/pi-coding-agent" }
 pi-mcp = { path = "crates/pi-mcp" }
-pi-yaml = { path = "crates/pi-yaml" }
 pi-spawn = { path = "crates/pi-spawn" }
 
 async-trait = "0.1"
 base64 = "0.23"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
+encoding_rs = "0.8"
 futures = "0.3"
 hex = "0.4"
 http = "1"
@@ -49,6 +49,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "j
 rusqlite = { version = "0.43", features = ["bundled", "hooks"] }
 rustix = { version = "1", features = ["fs", "process"] }
 ryu-js = "1"
+saphyr = { version = "0.4", default-features = false }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value", "unbounded_depth"] }
 serde_stacker = "0.1"

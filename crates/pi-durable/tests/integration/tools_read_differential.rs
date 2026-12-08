@@ -4,7 +4,6 @@ use chord::context::BACKGROUND_CONTEXT;
 use chord::output::character_end;
 use pi_ai::types::{ImageContent, TextContent, TextOrImageContent};
 use pi_durable::env::ExecutionEnv;
-use pi_durable::env::decode::TextDecoder;
 use pi_durable::env::node::{NodeExecutionEnv, NodeExecutionEnvOptions};
 use pi_durable::harness::types::{
     ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult, ToolReturn,
@@ -20,9 +19,9 @@ use serde_json::json;
 
 use crate::tools::fake_api;
 
-/// `new TextDecoder().decode(bytes)`: the WHATWG decoder, dropping a leading byte-order mark.
+/// The text of `bytes`, without a leading byte-order mark.
 fn decode(bytes: &[u8]) -> String {
-    TextDecoder::default().decode(bytes, false)
+    String::from_utf8_lossy(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes)).into_owned()
 }
 
 /// `Array.prototype.slice`'s relative index: NaN is 0, fractions truncate, negatives count from the end.

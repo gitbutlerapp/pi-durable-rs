@@ -1,16 +1,9 @@
-//! `parse` from the `yaml` package (2.9.0) is [`pi_yaml::parse`], which gives the same value and throws the same
-//! error text.
+//! Frontmatter: a YAML document between a leading `---` line and the next `---` line.
 //!
-//! - `parseFrontmatter<T>` casts the parsed YAML to `T` without checking it, and callers read fields of whatever
-//!   value it is. Here the frontmatter is a [`Frontmatter`]: the value `YAML.parse` returned, or `{}` where that is
-//!   null (`parsed ?? {}`), with its heap. Callers read fields with [`Frontmatter::get`], which reads them as
-//!   JavaScript does: an own property of an object, and `Symbol.prototype.description` of a symbol, so a
-//!   frontmatter of only `!!merge <<` (the symbol `Symbol(<<)`) has the description "<<". The value is never
-//!   converted as a whole: every alias of an anchor is one object (pi-yaml value.rs), and reading a field costs
-//!   one lookup whatever the document holds.
-//! - Object keys keep JavaScript's order: integer-like keys first, ascending, then the rest in insertion order.
+//! YAML uses the 1.2 core schema: `yes` is a string, `true`, `True` and `TRUE` are booleans, `~` and `null` are null,
+//! and a mapping with a duplicate key is an error.
 
-use pi_yaml::{Object, Parsed, Property, Value};
+use saphyr::{LoadableYamlNode, ScalarOwned, ScanError, YamlOwned};
 
 use super::text::strip_bom;
 
@@ -20,49 +13,42 @@ pub struct ParsedFrontmatter {
     pub body: String,
 }
 
-/// The frontmatter: `parse(yamlString) ?? {}`.
+/// The parsed YAML document, null when there is none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frontmatter {
-    parsed: Parsed,
+    document: YamlOwned,
 }
 
 impl Frontmatter {
-    /// `{}`.
-    fn empty() -> Self {
-        let mut heap = pi_yaml::Heap::default();
-        let object = heap.alloc(Object::Plain(Default::default()));
-        Frontmatter {
-            parsed: Parsed {
-                heap,
-                value: Value::Object(object),
-            },
-        }
+    /// The value of `key` when the document is a mapping that has it.
+    pub fn get(&self, key: &str) -> Option<&YamlOwned> {
+        self.document.as_mapping_get(key)
     }
 
-    /// `frontmatter[key]`: an own property of an object, the description of a symbol, undefined for everything
-    /// else (see [`Parsed::get`]).
-    pub fn get(&self, key: &str) -> Property<'_> {
-        self.parsed.get(key)
-    }
-
-    /// The value and the heap it refers to.
-    pub fn parsed(&self) -> &Parsed {
-        &self.parsed
+    pub fn document(&self) -> &YamlOwned {
+        &self.document
     }
 }
 
-/// `expect(frontmatter).toEqual(expected)`.
-impl PartialEq<serde_json::Value> for Frontmatter {
-    fn eq(&self, expected: &serde_json::Value) -> bool {
-        self.parsed.equals_json(expected)
-    }
-}
-
-/// `YAMLParseError` from the `yaml` package: the message ends with the line, column and source excerpt.
+/// The message names the line and column where parsing failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct YamlParseError {
     pub message: String,
+}
+
+impl From<ScanError> for YamlParseError {
+    fn from(error: ScanError) -> YamlParseError {
+        let marker = error.marker();
+        YamlParseError {
+            message: format!(
+                "{} at line {}, column {}",
+                error.info(),
+                marker.line(),
+                marker.col() + 1
+            ),
+        }
+    }
 }
 
 fn normalize_newlines(value: &str) -> String {
@@ -109,19 +95,12 @@ fn extract_frontmatter(content: &str) -> ExtractedFrontmatter {
 
 pub fn parse_frontmatter(content: &str) -> Result<ParsedFrontmatter, YamlParseError> {
     let ExtractedFrontmatter { yaml_string, body } = extract_frontmatter(content);
-    let Some(yaml_string) = yaml_string.filter(|yaml_string| !yaml_string.is_empty()) else {
-        return Ok(ParsedFrontmatter {
-            frontmatter: Frontmatter::empty(),
-            body,
-        });
+    let document = match yaml_string {
+        Some(yaml_string) => parse(&yaml_string)?,
+        None => YamlOwned::Value(ScalarOwned::Null),
     };
-    let parsed = parse(&yaml_string)?;
     Ok(ParsedFrontmatter {
-        frontmatter: if parsed.value == Value::Null {
-            Frontmatter::empty()
-        } else {
-            Frontmatter { parsed }
-        },
+        frontmatter: Frontmatter { document },
         body,
     })
 }
@@ -130,17 +109,22 @@ pub fn strip_frontmatter(content: &str) -> Result<String, YamlParseError> {
     Ok(parse_frontmatter(content)?.body)
 }
 
-/// `parse(yamlString)` from the `yaml` package.
-fn parse(src: &str) -> Result<Parsed, YamlParseError> {
-    pi_yaml::parse(src).map_err(|error| YamlParseError {
-        message: error.message,
-    })
+/// The one document in `src`, null when it has none.
+fn parse(src: &str) -> Result<YamlOwned, YamlParseError> {
+    let mut documents = YamlOwned::load_from_str(src)?.into_iter();
+    let document = documents
+        .next()
+        .unwrap_or(YamlOwned::Value(ScalarOwned::Null));
+    if documents.next().is_some() {
+        return Err(YamlParseError {
+            message: "the frontmatter holds more than one YAML document".to_owned(),
+        });
+    }
+    Ok(document)
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn frontmatter(yaml: &str) -> Frontmatter {
@@ -149,71 +133,128 @@ mod tests {
             .frontmatter
     }
 
+    fn scalar(value: ScalarOwned) -> Option<YamlOwned> {
+        Some(YamlOwned::Value(value))
+    }
+
     #[test]
-    fn resolves_scalars_as_the_core_schema() {
+    fn resolves_scalars_with_the_core_schema() {
         let fm = frontmatter(
-            "foo: 0x1F\nbar: yes\nbaz: ~\nq: 1e3\nd: 2001-12-14\nn: .inf\no: 0o17\nk: 012\ns: '1'\nt: !!str 2\nf: 1.5",
+            "foo: 0x1F\nbar: yes\nbaz: ~\nq: 1e3\nd: 2001-12-14\nn: .inf\no: 0o17\nk: 012\ns: '1'\nt: !!str 2\nf: 1.5\nu: True\nv: TRUE\nw: no\nx: null",
         );
-        assert!(
-            frontmatter(
-                "foo: 0x1F\nbar: yes\nbaz: ~\nq: 1e3\no: 0o17\nk: 012\ns: '1'\nt: !!str 2\nf: 1.5"
-            ) == json!({"foo":31,"bar":"yes","baz":null,"q":1000,"o":15,"k":12,"s":"1","t":"2","f":1.5})
+        assert_eq!(fm.get("foo").cloned(), scalar(ScalarOwned::Integer(31)));
+        assert_eq!(fm.get("bar").and_then(YamlOwned::as_str), Some("yes"));
+        assert_eq!(fm.get("baz").cloned(), scalar(ScalarOwned::Null));
+        assert_eq!(
+            fm.get("q").and_then(YamlOwned::as_floating_point),
+            Some(1000.0)
         );
-        assert_eq!(fm.get("bar"), "yes");
-        assert_eq!(fm.get("d"), "2001-12-14");
-        assert_eq!(fm.get("t"), "2");
-        assert_eq!(fm.get("foo"), Property::Value(&Value::Number(31.0)));
-        assert_eq!(fm.get("n"), Property::Value(&Value::Number(f64::INFINITY)));
-        assert_eq!(fm.get("missing"), Property::Undefined);
-        assert!(frontmatter("123: x\ntrue: y\nnull: z") == json!({"123":"x","true":"y","":"z"}));
-        assert!(frontmatter("a: &x 1\nb: *x") == json!({"a":1,"b":1}));
-        assert!(frontmatter("~") == json!({}));
+        assert_eq!(fm.get("d").and_then(YamlOwned::as_str), Some("2001-12-14"));
+        assert_eq!(
+            fm.get("n").and_then(YamlOwned::as_floating_point),
+            Some(f64::INFINITY)
+        );
+        assert_eq!(fm.get("o").cloned(), scalar(ScalarOwned::Integer(15)));
+        assert_eq!(fm.get("k").cloned(), scalar(ScalarOwned::Integer(12)));
+        assert_eq!(fm.get("s").and_then(YamlOwned::as_str), Some("1"));
+        assert_eq!(fm.get("t").and_then(YamlOwned::as_str), Some("2"));
+        assert_eq!(
+            fm.get("f").and_then(YamlOwned::as_floating_point),
+            Some(1.5)
+        );
+        assert_eq!(fm.get("u").and_then(YamlOwned::as_bool), Some(true));
+        assert_eq!(fm.get("v").and_then(YamlOwned::as_bool), Some(true));
+        assert_eq!(fm.get("w").and_then(YamlOwned::as_str), Some("no"));
+        assert_eq!(fm.get("x").cloned(), scalar(ScalarOwned::Null));
+        assert_eq!(fm.get("missing"), None);
+    }
+
+    #[test]
+    fn aliases_resolve_to_their_anchor() {
+        let fm = frontmatter("a: &x 1\nb: *x");
+        assert_eq!(fm.get("b").cloned(), scalar(ScalarOwned::Integer(1)));
+    }
+
+    #[test]
+    fn a_null_document_has_no_fields() {
+        let fm = frontmatter("~");
+        assert_eq!(fm.get("description"), None);
+    }
+
+    #[test]
+    fn a_document_that_is_not_a_mapping_has_no_fields() {
+        assert_eq!(frontmatter("just text").get("description"), None);
+        assert_eq!(frontmatter("[a, b]").get("description"), None);
+        assert_eq!(frontmatter("12").get("description"), None);
     }
 
     #[test]
     fn values_that_are_not_strings_do_not_read_as_strings() {
         let fm = frontmatter(
-            "d: !!timestamp 2001-12-14\nb: !!binary aGk=\ns: !!set {a}\no: !!omap [a: 1]\nm: !!merge <<\nn: .nan\ne: true",
+            "d: !!timestamp 2001-12-14\nb: !!binary aGk=\ns: !!set {a}\no: !!omap [a: 1]\nn: .nan\ne: true",
         );
-        for key in ["d", "b", "s", "o", "m", "n"] {
-            assert_eq!(fm.get(key).as_str(), None, "{key}");
-            assert!(!fm.get(key).is_true(), "{key}");
-        }
-        assert!(fm.get("e").is_true());
-    }
-
-    /// `parsed ?? {}` keeps a symbol, and `Symbol.prototype.description` is "<<".
-    #[test]
-    fn a_top_level_symbol_has_the_description_of_the_symbol() {
-        let fm = frontmatter("!!merge <<");
-        assert_eq!(fm.get("description"), "<<");
-        assert_eq!(fm.get("name"), Property::Undefined);
-        assert_eq!(fm.get("disable-model-invocation"), Property::Undefined);
-        // Other values at the top have no such fields.
-        for yaml in [
-            "just text",
-            "[a, b]",
-            "12",
-            "!!set {a}",
-            "!!timestamp 2001-12-14",
-        ] {
-            assert_eq!(
-                frontmatter(yaml).get("description"),
-                Property::Undefined,
-                "{yaml}"
-            );
-        }
+        assert_eq!(fm.get("d").and_then(YamlOwned::as_str), None);
+        assert_eq!(fm.get("b").and_then(YamlOwned::as_str), None);
+        assert_eq!(fm.get("s").and_then(YamlOwned::as_str), None);
+        assert_eq!(fm.get("o").and_then(YamlOwned::as_str), None);
+        assert_eq!(fm.get("n").and_then(YamlOwned::as_str), None);
+        assert_eq!(fm.get("n").and_then(YamlOwned::as_bool), None);
+        assert_eq!(fm.get("e").and_then(YamlOwned::as_bool), Some(true));
     }
 
     #[test]
-    fn errors_have_yaml_s_format() {
+    fn reads_fields_next_to_a_nested_mapping() {
+        let fm = frontmatter(
+            "name: my-skill\nmetadata:\n  author: someone\n  tags: [a, b]\n  nested:\n    deep: true\ndescription: Does things",
+        );
+        assert_eq!(fm.get("name").and_then(YamlOwned::as_str), Some("my-skill"));
+        assert_eq!(
+            fm.get("description").and_then(YamlOwned::as_str),
+            Some("Does things")
+        );
+        let metadata = fm.get("metadata").unwrap();
+        assert_eq!(
+            metadata
+                .as_mapping_get("author")
+                .and_then(YamlOwned::as_str),
+            Some("someone")
+        );
+        assert_eq!(
+            metadata
+                .as_mapping_get("nested")
+                .and_then(|nested| nested.as_mapping_get("deep"))
+                .and_then(YamlOwned::as_bool),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn duplicate_keys_are_an_error() {
         assert_eq!(
             parse("name: a\nname: b").unwrap_err().message,
-            "Map keys must be unique at line 2, column 1:\n\nname: a\nname: b\n^\n"
+            "duplicated key in mapping at line 2, column 1"
         );
-        assert_eq!(
-            parse("description: Use this: when X").unwrap_err().message,
-            "Nested mappings are not allowed in compact mappings at line 1, column 14:\n\ndescription: Use this: when X\n             ^\n"
-        );
+    }
+
+    #[test]
+    fn a_colon_in_an_unquoted_value_is_an_error() {
+        assert!(parse("description: Use this: when X").is_err());
+    }
+
+    #[test]
+    fn more_than_one_document_is_an_error() {
+        assert!(parse("a: 1\n...\nb: 2").is_err());
+    }
+
+    #[test]
+    fn alias_expansion_has_a_limit() {
+        let mut yaml = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
+        for level in 1..8 {
+            let previous = level - 1;
+            yaml.push_str(&format!(
+                "a{level}: &a{level} [*a{previous}, *a{previous}, *a{previous}, *a{previous}, *a{previous}, *a{previous}, *a{previous}, *a{previous}, *a{previous}, *a{previous}]\n"
+            ));
+        }
+        assert!(parse(&yaml).is_err());
     }
 }

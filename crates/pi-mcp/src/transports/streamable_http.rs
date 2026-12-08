@@ -22,7 +22,7 @@ use futures::StreamExt;
 use futures::stream::BoxStream;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
-use pi_js::{AbortController, AbortSignal, TextDecoder};
+use pi_js::{AbortController, AbortSignal, Utf8Decoder};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 use serde_json::Value;
@@ -263,7 +263,7 @@ pub async fn consume_sse_stream(
     mut stream: ByteStream,
     mut options: ConsumeSseOptions<'_>,
 ) -> Result<(), McpTransportError> {
-    let mut decoder = TextDecoder::default();
+    let mut decoder = Utf8Decoder::new();
     let max_event_bytes = options.max_event_bytes.unwrap_or(DEFAULT_MAX_MESSAGE_BYTES);
     let mut parser = SseParser {
         options: &mut options,
@@ -277,10 +277,10 @@ pub async fn consume_sse_stream(
         skip_leading_lf: false,
     };
     while let Some(chunk) = stream.next().await {
-        let text = decoder.decode(&chunk?, true);
+        let text = decoder.decode(&chunk?);
         parser.consume_chunk(&text)?;
     }
-    let tail = decoder.decode(&[], false);
+    let tail = decoder.finish();
     parser.finish(&tail)
 }
 
@@ -587,23 +587,23 @@ async fn read_body_text(
     max_bytes: usize,
 ) -> Result<BodyText, McpTransportError> {
     let mut body = response.body();
-    let mut decoder = TextDecoder::default();
+    let mut decoder = Utf8Decoder::new();
     let mut text = String::new();
     let mut remaining = max_bytes;
     while let Some(chunk) = body.next().await {
         let chunk = chunk?;
         if chunk.len() > remaining {
             drop(body);
-            text.push_str(&decoder.decode(&chunk[..remaining], true));
+            text.push_str(&decoder.decode(&chunk[..remaining]));
             return Ok(BodyText {
                 text,
                 truncated: true,
             });
         }
         remaining -= chunk.len();
-        text.push_str(&decoder.decode(&chunk, true));
+        text.push_str(&decoder.decode(&chunk));
     }
-    text.push_str(&decoder.decode(&[], false));
+    text.push_str(&decoder.finish());
     Ok(BodyText {
         text,
         truncated: false,

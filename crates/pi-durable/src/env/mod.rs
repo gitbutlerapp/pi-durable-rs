@@ -1,4 +1,3 @@
-pub mod decode;
 pub mod line_scan;
 pub mod node;
 pub mod node_watch;
@@ -213,8 +212,8 @@ pub trait BinaryReader: Send + Sync {
     async fn read(&self, offset: f64, length: f64, context: &Context)
     -> Result<Vec<u8>, FileError>;
     /// One pass over the file that locates lines `[startLine, endLine)` (`endLine` absent: to the end), 0-based, where
-    /// line `k` starts after the `k`-th newline byte. Decoded sizes are those of the text `new TextDecoder().decode(file)`
-    /// would produce for that range, so a byte-order mark at the start of the file is not counted.
+    /// line `k` starts after the `k`-th newline byte. Decoded sizes are those of the text that decoding the whole file as
+    /// UTF-8 gives for that range, so a byte-order mark at the start of the file is not counted.
     async fn scan_lines(
         &self,
         options: ScanLinesOptions,
@@ -731,8 +730,7 @@ pub trait ExecutionEnv: FileSystem + Shell {
     async fn cleanup(&self, context: &Context);
 }
 
-pub use decode::{StreamDecoder, range_decoder, starts_with_bom};
-pub use line_scan::LineScanner;
+pub use line_scan::{LineScanner, starts_with_bom};
 
 #[cfg(test)]
 mod tests {

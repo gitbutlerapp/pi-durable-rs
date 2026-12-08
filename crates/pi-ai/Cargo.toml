@@ -22,6 +22,7 @@ pi-spawn = { workspace = true }
 pi-telemetry = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+encoding_rs = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 futures = { workspace = true }

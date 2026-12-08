@@ -2,7 +2,7 @@
 //!
 //! The other crates call it wherever the TypeScript pi uses `JSON.stringify`, `JSON.parse`, `Number(string)`,
 //! `Number.prototype.toString`, `Number.prototype.toFixed`, `String.prototype.trim` (and `trimStart`, `trimEnd`, the
-//! regular expression `\s`), or `.length`, `.slice` and `.substring` on strings, `TextDecoder` for UTF-8, and
+//! regular expression `\s`), or `.length`, `.slice` and `.substring` on strings, and
 //! `AbortController` and `AbortSignal` wherever it uses those globals, and `Date.now()`, `performance.now()`,
 //! `Math.random()` and `crypto.getRandomValues()` (`globals`), so a test runner can fix the clock and randomness.
 //! [`SharedText`] is the append-only shared string that pi-ai's streamed partials and chord's JSON strings hold, where
@@ -16,8 +16,8 @@ mod json_parse;
 mod number;
 mod shared_text;
 mod string;
-mod text_decoder;
 mod utf16;
+mod utf8_decoder;
 
 pub use abort::{
     AbortController, AbortOnDrop, AbortReason, AbortSignal, DomException, RemoveListenerOnDrop,
@@ -33,7 +33,7 @@ pub use shared_text::{SharedText, WeakText};
 pub use string::{
     REGEX_NOT_WHITESPACE, REGEX_WHITESPACE, is_js_whitespace, trim, trim_end, trim_start,
 };
-pub use text_decoder::{TextDecoder, TextDecoderOptions};
+pub use utf8_decoder::Utf8Decoder;
 pub use utf16::{
     byte_to_utf16_offset, utf16_len, utf16_slice, utf16_substring, utf16_to_byte_offset,
 };

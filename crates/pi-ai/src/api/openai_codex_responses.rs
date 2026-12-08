@@ -930,7 +930,7 @@ async fn read_response_text(
     tokio::select! {
         bytes = response.bytes() => {
             let bytes = bytes.map_err(|error| Box::new(SdkError::terminated(&error)) as ProviderError)?;
-            Ok(pi_js::TextDecoder::default().decode(&bytes, false))
+            Ok(encoding_rs::UTF_8.decode_with_bom_removal(&bytes).0.into_owned())
         }
         () = aborted => Err(Box::new(CodexError::aborted())),
     }
@@ -2164,7 +2164,10 @@ fn extract_websocket_close_error(code: Option<u16>, reason: &str, was_clean: boo
 fn decode_websocket_data(data: SocketData) -> String {
     match data {
         SocketData::Text(text) => text,
-        SocketData::Binary(bytes) => pi_js::TextDecoder::default().decode(&bytes, false),
+        SocketData::Binary(bytes) => encoding_rs::UTF_8
+            .decode_with_bom_removal(&bytes)
+            .0
+            .into_owned(),
     }
 }
 

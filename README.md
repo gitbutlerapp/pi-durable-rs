@@ -15,7 +15,6 @@ packages it depends on. It reads and writes the same SQLite databases as the Typ
 | `chord` | Documents and deltas over SQLite, with contexts and watches |
 | `pi-schema` | JSON Schema validation (drafts 2020-12 and 7) and schema builders |
 | `pi-js` | JavaScript value semantics: JSON parsing and printing, numbers and strings as JavaScript has them |
-| `pi-yaml` | YAML parsing with the results of the `yaml` npm package |
 | `pi-telemetry` | Telemetry contexts, spans and metrics, with in-memory and no-op adapters |
 | `pi-spawn` | Child process spawning that passes a child only the descriptors it is given |
 

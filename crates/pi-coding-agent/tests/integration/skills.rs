@@ -178,12 +178,11 @@ mod skills {
             let result = load(&join(&fixtures_dir(), "invalid-yaml"));
 
             assert_eq!(result.skills.len(), 0);
-            assert!(
-                result
-                    .diagnostics
-                    .iter()
-                    .any(|d| d.message.contains("at line"))
-            );
+            assert!(result.diagnostics.iter().any(|d| {
+                d.path
+                    .as_deref()
+                    .is_some_and(|path| path.ends_with("SKILL.md"))
+            }));
         }
 
         #[test]

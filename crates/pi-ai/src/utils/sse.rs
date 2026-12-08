@@ -1,7 +1,6 @@
-//! `TextDecoder` is `pi_js::TextDecoder`, which decodes UTF-8 as Node does. Lines are scanned in bytes: CR, LF and `:`
-//! are ASCII, so byte offsets find the same lines as UTF-16 offsets.
+//! Lines are scanned in bytes: CR, LF and `:` are ASCII, so byte offsets find the same lines as UTF-16 offsets.
 
-use pi_js::TextDecoder;
+use pi_js::Utf8Decoder;
 use serde::{Deserialize, Serialize};
 
 /// One server-sent event: its `event` field, its `data` lines joined by "\n", and its raw lines for diagnostics.
@@ -15,9 +14,9 @@ pub struct ServerSentEvent {
 /// Decodes server-sent events from a UTF-8 byte stream. Lines end with LF, CRLF or CR, and a blank line ends an
 /// event. Only new text is scanned, and an incomplete line is read once when it ends, so a large event arriving in
 /// many chunks costs time linear in its size.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct SseDecoder {
-    decoder: TextDecoder,
+    decoder: Utf8Decoder,
     /// The incomplete last line.
     pending_line: String,
     /// The last text ended with CR, so a leading LF of the next text completes that CRLF.
@@ -34,13 +33,13 @@ impl SseDecoder {
 
     /// Takes the next bytes and returns the events they complete.
     pub fn push(&mut self, bytes: &[u8]) -> Vec<ServerSentEvent> {
-        let text = self.decoder.decode(bytes, true);
+        let text = self.decoder.decode(bytes);
         self.decode_text(&text)
     }
 
     /// Ends the stream and returns the remaining events, including a last one the stream ended without a blank line.
     pub fn end(&mut self) -> Vec<ServerSentEvent> {
-        let text = self.decoder.decode(&[], false);
+        let text = self.decoder.finish();
         let mut events = self.decode_text(&text);
         if !self.pending_line.is_empty() {
             let line = std::mem::take(&mut self.pending_line);
