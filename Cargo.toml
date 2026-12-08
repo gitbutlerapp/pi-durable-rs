@@ -6,7 +6,8 @@ members = ["crates/*", "examples/*"]
 # wasmtime needs 1.97, parking_lot 1.95 and psm 1.88.
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+# Our own version, with the pi release the code follows as build metadata.
+version = "0.1.0+pi.1.8.0"
 license = "MIT"
 repository = "https://github.com/davidpdrsn/pi-durable-rust"
 
@@ -84,3 +85,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 1
+
+# The commit of pi (https://github.com/earendil-works/pi) the crates follow, and the newest pi release at or
+# before it.
+[workspace.metadata.pi]
+commit = "867444aa64f64a5dd69efe74a620530fa5fd37ea"
+release = "1.8.0"
