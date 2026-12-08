@@ -5,7 +5,7 @@ close-on-exec only after it is made, so a child that std or tokio starts on anot
 This crate starts children on macOS with `posix_spawn` and `POSIX_SPAWN_CLOEXEC_DEFAULT`. On other systems it uses
 std's and tokio's `Command`. Its `Command` follows tokio's.
 
-It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rust), a Rust implementation of
+It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rs), a Rust implementation of
 [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) and the pi packages it uses.
 
 ## Example

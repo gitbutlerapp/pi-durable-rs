@@ -1,5 +1,5 @@
 {
-  description = "Development shell for pi-durable-rust";
+  description = "Development shell for pi-durable-rs";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";

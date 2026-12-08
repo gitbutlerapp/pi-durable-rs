@@ -1,6 +1,6 @@
 Third-party notices
 
-The crates of pi-durable-rust embed or adapt code and data from the projects
+The crates of pi-durable-rs embed or adapt code and data from the projects
 below. Each is under the MIT license. Each entry names the project, what the
 crates take from it, and its copyright notice, followed by the license text.
 

@@ -9,7 +9,7 @@ edition = "2024"
 # Our own version, with the pi release the code follows as build metadata.
 version = "0.1.0+pi.1.8.0"
 license = "MIT"
-repository = "https://github.com/davidpdrsn/pi-durable-rust"
+repository = "https://github.com/davidpdrsn/pi-durable-rs"
 
 # A crate's normal dependencies use `{ workspace = true }` without adding features, so every build of a dependency
 # is the same. Dev-dependencies may add test-only features, such as tokio's `test-util` and the crates' own

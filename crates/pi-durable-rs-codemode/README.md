@@ -4,7 +4,7 @@ Code mode: runs JavaScript that a model writes in a QuickJS sandbox. The sandbox
 (`wasm/quickjs.wasm`, from the npm package quickjs-wasi), which wasmtime runs with limits on memory, stack and time. A
 script calls the host's tools as async functions.
 
-It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rust), a Rust implementation of
+It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rs), a Rust implementation of
 [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) and the pi packages it uses.
 
 ## License

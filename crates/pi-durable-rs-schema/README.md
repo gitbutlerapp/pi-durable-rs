@@ -3,7 +3,7 @@
 JSON Schema validation (drafts 2020-12 and 7) without eval, and builders for schemas typed with the values they
 accept. A schema compiles once into closures.
 
-It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rust), a Rust implementation of
+It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rs), a Rust implementation of
 [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) and the pi packages it uses.
 
 ## Example

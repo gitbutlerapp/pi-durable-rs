@@ -4,7 +4,7 @@ Durable agent sessions for the pi coding agent: the harness that runs an agent's
 scheduler, storage in SQLite or in memory, and the execution environments that tools run in. It reads and writes the
 same SQLite databases as the TypeScript pi-durable.
 
-It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rust), a Rust implementation of
+It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rs), a Rust implementation of
 [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) and the pi packages it uses.
 
 ## Features
