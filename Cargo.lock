@@ -266,27 +266,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chord"
-version = "0.0.0"
-dependencies = [
- "async-trait",
- "chord",
- "futures",
- "indexmap",
- "parking_lot 0.13.0",
- "pi-js",
- "pi-telemetry",
- "pretty_assertions",
- "proptest",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1836,8 +1815,54 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-ai"
-version = "0.0.0"
+name = "pi-durable-rs"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "futures",
+ "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "icu_normalizer",
+ "icu_segmenter",
+ "image",
+ "indexmap",
+ "libc",
+ "notify",
+ "parking_lot 0.13.0",
+ "pi-durable-rs",
+ "pi-durable-rs-ai",
+ "pi-durable-rs-chord",
+ "pi-durable-rs-codemode",
+ "pi-durable-rs-coding-agent",
+ "pi-durable-rs-js",
+ "pi-durable-rs-mcp",
+ "pi-durable-rs-schema",
+ "pi-durable-rs-spawn",
+ "pi-durable-rs-telemetry",
+ "pretty_assertions",
+ "proptest",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_stacker",
+ "sha2 0.11.3",
+ "similar",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+ "wasmtime",
+]
+
+[[package]]
+name = "pi-durable-rs-ai"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1852,11 +1877,11 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "parking_lot 0.13.0",
- "pi-ai",
- "pi-js",
- "pi-schema",
- "pi-spawn",
- "pi-telemetry",
+ "pi-durable-rs-ai",
+ "pi-durable-rs-js",
+ "pi-durable-rs-schema",
+ "pi-durable-rs-spawn",
+ "pi-durable-rs-telemetry",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -1876,14 +1901,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-codemode"
-version = "0.0.0"
+name = "pi-durable-rs-chord"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures",
+ "indexmap",
+ "parking_lot 0.13.0",
+ "pi-durable-rs-chord",
+ "pi-durable-rs-js",
+ "pi-durable-rs-telemetry",
+ "pretty_assertions",
+ "proptest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "pi-durable-rs-codemode"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
  "hex",
  "libc",
- "pi-js",
+ "pi-durable-rs-js",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -1898,8 +1945,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-coding-agent"
-version = "0.0.0"
+name = "pi-durable-rs-coding-agent"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1909,11 +1956,11 @@ dependencies = [
  "indexmap",
  "libc",
  "parking_lot 0.13.0",
- "pi-ai",
- "pi-coding-agent",
- "pi-js",
- "pi-schema",
- "pi-spawn",
+ "pi-durable-rs-ai",
+ "pi-durable-rs-coding-agent",
+ "pi-durable-rs-js",
+ "pi-durable-rs-schema",
+ "pi-durable-rs-spawn",
  "pretty_assertions",
  "proptest",
  "regex",
@@ -1927,57 +1974,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-durable"
-version = "0.0.0"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "bytes",
- "chord",
- "futures",
- "hex",
- "http-body-util",
- "hyper",
- "hyper-util",
- "icu_normalizer",
- "icu_segmenter",
- "image",
- "indexmap",
- "libc",
- "notify",
- "parking_lot 0.13.0",
- "pi-ai",
- "pi-codemode",
- "pi-coding-agent",
- "pi-durable",
- "pi-js",
- "pi-mcp",
- "pi-schema",
- "pi-spawn",
- "pi-telemetry",
- "pretty_assertions",
- "proptest",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_stacker",
- "sha2 0.11.3",
- "similar",
- "tempfile",
- "thiserror",
- "tokio",
- "tracing",
- "uuid",
- "wasmtime",
-]
-
-[[package]]
-name = "pi-js"
-version = "0.0.0"
+name = "pi-durable-rs-js"
+version = "0.1.0"
 dependencies = [
  "encoding_rs",
- "pi-js",
+ "pi-durable-rs-js",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -1992,8 +1993,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-mcp"
-version = "0.0.0"
+name = "pi-durable-rs-mcp"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2006,10 +2007,10 @@ dependencies = [
  "indexmap",
  "libc",
  "parking_lot 0.13.0",
- "pi-js",
- "pi-mcp",
- "pi-schema",
- "pi-spawn",
+ "pi-durable-rs-js",
+ "pi-durable-rs-mcp",
+ "pi-durable-rs-schema",
+ "pi-durable-rs-spawn",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -2025,14 +2026,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-schema"
-version = "0.0.0"
+name = "pi-durable-rs-schema"
+version = "0.1.0"
 dependencies = [
  "icu_normalizer",
  "idna",
  "indexmap",
  "percent-encoding",
- "pi-js",
+ "pi-durable-rs-js",
  "pretty_assertions",
  "proptest",
  "regress",
@@ -2045,8 +2046,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-spawn"
-version = "0.0.0"
+name = "pi-durable-rs-spawn"
+version = "0.1.0"
 dependencies = [
  "command-fds",
  "libc",
@@ -2057,13 +2058,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "pi-telemetry"
-version = "0.0.0"
+name = "pi-durable-rs-telemetry"
+version = "0.1.0"
 dependencies = [
  "futures",
  "indexmap",
  "parking_lot 0.13.0",
- "pi-js",
+ "pi-durable-rs-js",
  "pretty_assertions",
  "proptest",
  "rand",
@@ -2077,9 +2078,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"

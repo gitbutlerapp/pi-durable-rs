@@ -1,0 +1,47 @@
+[package]
+name = "pi-durable-rs-codemode"
+description = "Runs model-written JavaScript in a QuickJS WebAssembly sandbox under wasmtime, for pi-durable-rs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.97"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["quickjs", "wasm", "sandbox", "javascript", "ai"]
+categories = ["artificial-intelligence", "wasm"]
+include = ["src/**/*.rs", "wasm/*.wasm", "wasm/*.md", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+rand = { workspace = true }
+async-trait = { workspace = true }
+wasmtime = { workspace = true }
+
+# The local UTC offset: libc's `tm_gmtoff` on Unix, chrono elsewhere.
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(not(unix))'.dependencies]
+chrono = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+regex = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"

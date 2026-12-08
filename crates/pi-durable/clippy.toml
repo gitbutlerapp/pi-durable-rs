@@ -1,4 +1,0 @@
-disallowed-types = [
-    { path = "std::process::Command", reason = "start it with pi_spawn::Command, so on macOS the child gets only its stdio and no socket or pipe another thread is making" },
-    { path = "tokio::process::Command", reason = "start it with pi_spawn::Command, so on macOS the child gets only its stdio and no socket or pipe another thread is making" },
-]

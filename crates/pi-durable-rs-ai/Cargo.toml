@@ -1,0 +1,71 @@
+[package]
+name = "pi-durable-rs-ai"
+description = "Model providers, streaming and the model catalog of pi-durable-rs, a Rust implementation of pi-ai"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["ai", "llm", "openai", "anthropic", "streaming"]
+categories = ["artificial-intelligence", "api-bindings", "web-programming::http-client"]
+include = ["src/**/*.rs", "data/*.json", "data/.manifest.json", "data/SOURCE.md", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[features]
+# Unstable, and only for the tests of this workspace: no semver guarantee, and it may change or go away in any release.
+# It adds test hooks, `types::stub_global_fetch` and `types::stub_global_web_socket`, which the docs hide.
+# pi-durable-rs-ai's own tests turn it on through the dev-dependency on itself below, as do crates whose tests stub the
+# globals. Without it the hooks are compiled out.
+test-hooks = []
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+pi-durable-rs-schema = { workspace = true }
+pi-durable-rs-spawn = { workspace = true }
+pi-durable-rs-telemetry = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+encoding_rs = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+reqwest = { workspace = true }
+tokio-tungstenite = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http-body-util = { workspace = true }
+url = { workspace = true }
+base64 = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+indexmap = { workspace = true }
+rand = { workspace = true }
+uuid = { workspace = true }
+regex = { workspace = true }
+chrono = { workspace = true }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+zstd = { workspace = true }
+
+[dev-dependencies]
+pi-durable-rs-ai = { path = ".", features = ["test-hooks"] }
+pi-durable-rs-js = { workspace = true, features = ["test-hooks"] }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "catalog_data"
+path = "tests/catalog_data.rs"

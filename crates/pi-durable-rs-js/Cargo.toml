@@ -1,0 +1,39 @@
+[package]
+name = "pi-durable-rs-js"
+description = "JavaScript value semantics for pi-durable-rs: JSON parsing and printing, and numbers and strings as JavaScript has them"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["javascript", "json", "number", "string", "utf-16"]
+categories = ["encoding", "value-formatting"]
+include = ["src/**/*.rs", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[features]
+# Unstable, and only for the tests of this workspace: no semver guarantee, and it may change or go away in any release.
+# It adds test hooks, `globals::set_globals` and `globals::set_thread_globals`, which the docs hide. Crates whose tests
+# replace the globals turn it on through a dev-dependency. Without it the hooks are compiled out.
+test-hooks = []
+
+[dependencies]
+encoding_rs = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_stacker = { workspace = true }
+ryu-js = { workspace = true }
+stacker = { workspace = true }
+
+[dev-dependencies]
+pi-durable-rs-js = { path = ".", features = ["test-hooks"] }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+regex = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }

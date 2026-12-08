@@ -2,23 +2,27 @@
 resolver = "3"
 members = ["crates/*"]
 
+# Each crate sets its own rust-version, the oldest stable release that builds it. Its dependencies set most of them:
+# wasmtime needs 1.97, parking_lot 1.95 and psm 1.88.
 [workspace.package]
 edition = "2024"
-version = "0.0.0"
-publish = false
+version = "0.1.0"
 license = "MIT"
+repository = "https://github.com/davidpdrsn/pi-durable-rust"
 
-# Crates use `{ workspace = true }` without adding features, so every build of a dependency is the same.
+# A crate's normal dependencies use `{ workspace = true }` without adding features, so every build of a dependency
+# is the same. Dev-dependencies may add test-only features, such as tokio's `test-util` and the crates' own
+# `test-hooks`, which then reach only test builds.
 [workspace.dependencies]
-pi-js = { path = "crates/pi-js" }
-pi-telemetry = { path = "crates/pi-telemetry" }
-pi-schema = { path = "crates/pi-schema" }
-chord = { path = "crates/chord" }
-pi-codemode = { path = "crates/pi-codemode" }
-pi-ai = { path = "crates/pi-ai" }
-pi-coding-agent = { path = "crates/pi-coding-agent" }
-pi-mcp = { path = "crates/pi-mcp" }
-pi-spawn = { path = "crates/pi-spawn" }
+pi-durable-rs-js = { path = "crates/pi-durable-rs-js", version = "0.1.0" }
+pi-durable-rs-telemetry = { path = "crates/pi-durable-rs-telemetry", version = "0.1.0" }
+pi-durable-rs-schema = { path = "crates/pi-durable-rs-schema", version = "0.1.0" }
+pi-durable-rs-chord = { path = "crates/pi-durable-rs-chord", version = "0.1.0" }
+pi-durable-rs-codemode = { path = "crates/pi-durable-rs-codemode", version = "0.1.0" }
+pi-durable-rs-ai = { path = "crates/pi-durable-rs-ai", version = "0.1.0" }
+pi-durable-rs-coding-agent = { path = "crates/pi-durable-rs-coding-agent", version = "0.1.0" }
+pi-durable-rs-mcp = { path = "crates/pi-durable-rs-mcp", version = "0.1.0" }
+pi-durable-rs-spawn = { path = "crates/pi-durable-rs-spawn", version = "0.1.0" }
 
 async-trait = "0.1"
 base64 = "0.23"
@@ -58,7 +62,7 @@ similar = "3"
 sse-stream = "0.3"
 stacker = "0.1"
 thiserror = "2"
-tokio = { version = "1", features = ["full", "test-util"] }
+tokio = { version = "1", features = ["full"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 tracing = "0.1"
 url = { version = "2", features = ["serde"] }

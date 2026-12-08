@@ -1,0 +1,46 @@
+[package]
+name = "pi-durable-rs-chord"
+description = "JSON documents and deltas over SQLite, with contexts and watches, for pi-durable-rs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["sqlite", "json", "delta", "document", "watch"]
+categories = ["database", "data-structures"]
+include = ["src/**/*.rs", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[features]
+# Unstable, and only for the tests of this workspace: no semver guarantee, and it may change or go away in any release.
+# It adds test hooks, the array item read counter in `delta::diff`, which the docs hide. pi-durable-rs-chord's own tests
+# turn it on through the dev-dependency on itself below. Without it the hooks are compiled out.
+test-hooks = []
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+pi-durable-rs-telemetry = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+rusqlite = { workspace = true }
+indexmap = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+pi-durable-rs-chord = { path = ".", features = ["test-hooks"] }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"

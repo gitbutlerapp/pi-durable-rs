@@ -1,0 +1,32 @@
+[package]
+name = "pi-durable-rs-spawn"
+description = "Starts child processes that get only the file descriptors they are given, so a socket or pipe another thread is making at that moment never leaks into one, as it can on macOS with std's and tokio's spawn"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["process", "spawn", "posix-spawn", "fd", "macos"]
+categories = ["os", "os::macos-apis", "os::unix-apis"]
+include = ["src/**/*.rs", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc = { workspace = true }
+nix = { workspace = true }
+rustix = { workspace = true }
+
+# Hands a child a descriptor at a fixed number (`Command::pass_fd`) with a dup2 after fork, its `unsafe` kept inside
+# that crate. macOS does it with a posix_spawn file action instead.
+[target.'cfg(all(unix, not(target_vendor = "apple")))'.dependencies]
+command-fds = "0.3"
+
+[dev-dependencies]
+rustix = { workspace = true }
+tempfile = { workspace = true }

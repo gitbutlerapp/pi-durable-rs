@@ -1,0 +1,38 @@
+[package]
+name = "pi-durable-rs-schema"
+description = "JSON Schema validation (drafts 2020-12 and 7) and schema builders for pi-durable-rs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["json-schema", "validation", "json", "schema"]
+categories = ["encoding", "parser-implementations"]
+include = ["src/**/*.rs", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+regress = { workspace = true }
+icu_normalizer = { workspace = true }
+idna = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+indexmap = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"

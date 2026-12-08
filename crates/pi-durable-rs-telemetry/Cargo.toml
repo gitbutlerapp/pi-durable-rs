@@ -1,0 +1,38 @@
+[package]
+name = "pi-durable-rs-telemetry"
+description = "Telemetry contexts, spans and metrics, with in-memory and no-op adapters, for pi-durable-rs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["telemetry", "tracing", "metrics", "spans"]
+categories = ["development-tools::profiling", "asynchronous"]
+include = ["src/**/*.rs", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+futures = { workspace = true }
+rand = { workspace = true }
+indexmap = { workspace = true }
+parking_lot = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+pi-durable-rs-js = { workspace = true, features = ["test-hooks"] }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"

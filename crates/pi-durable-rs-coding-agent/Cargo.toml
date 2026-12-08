@@ -1,0 +1,56 @@
+[package]
+name = "pi-durable-rs-coding-agent"
+description = "The pi coding agent's settings, auth storage, model configuration and skills, for pi-durable-rs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["ai", "agent", "llm", "skills", "settings"]
+categories = ["artificial-intelligence", "config"]
+include = ["src/**/*.rs", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[features]
+# Unstable, and only for the tests of this workspace: no semver guarantee, and it may change or go away in any release.
+# It adds test hooks, `stub_platform`, `stub_get_shell_config`, `stub_lock` and `stub_lock_sync`, which the docs hide.
+# pi-durable-rs-coding-agent's own tests turn it on through the dev-dependency on itself below. Without it the hooks are
+# compiled out.
+test-hooks = []
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+pi-durable-rs-ai = { workspace = true }
+pi-durable-rs-schema = { workspace = true }
+pi-durable-rs-spawn = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+saphyr = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+regex = { workspace = true }
+ignore = { workspace = true }
+indexmap = { workspace = true }
+chrono = { workspace = true }
+parking_lot = { workspace = true }
+libc = { workspace = true }
+reqwest = { workspace = true }
+
+[dev-dependencies]
+pi-durable-rs-coding-agent = { path = ".", features = ["test-hooks"] }
+pi-durable-rs-ai = { workspace = true, features = ["test-hooks"] }
+http = { workspace = true }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+reqwest = { workspace = true }
+tempfile = { workspace = true }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"

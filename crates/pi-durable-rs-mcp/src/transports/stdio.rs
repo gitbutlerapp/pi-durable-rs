@@ -1,0 +1,586 @@
+//! - The server starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread is
+//!   making. Windows program lookup (PATHEXT, shebangs, `.cmd` shims) is left out.
+//! - Node's `close` event of the child (it exited and its stdout and stderr ended) is a task that waits for all
+//!   three, then sends on a `watch` channel that `close()` waits for.
+//! - `child.stdin.write(payload, callback)` and `stdin.end()` are a writer task fed by a channel: writes run in
+//!   order, `send` waits for its own, and dropping the channel ends stdin after the queued writes, as `end()`
+//!   does. A failed write is reported like the stdin `error` event, and stdin is no longer writable after it.
+//! - Signals go out with `libc::kill` by pid, so the task that waits for the child keeps it. `child.kill` after
+//!   the child was reaped does nothing, as in Node.
+//! - The `process.once("exit")` hook is a `libc::atexit` handler.
+//! - A spawn error Node emits as the child's `error` event (EACCES, EAGAIN, EMFILE, ENFILE, ENOENT, such as
+//!   `spawn foo ENOENT`) rejects `start()`, and the transport then emits close, as Node's child emits `close` after
+//!   its `error`. Any other spawn error (`spawn ENOEXEC`) Node throws from `spawn`, so `start()` rejects with it and
+//!   no close follows, as no child exists.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use indexmap::IndexMap;
+use parking_lot::Mutex;
+use pi_durable_rs_spawn::{Command, Stdio};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{mpsc, oneshot, watch};
+
+use crate::protocol::jsonrpc::{JsonRpcMessage, McpConnectionClosedError};
+use crate::transports::lines::{
+    JsonRpcLineReader, JsonRpcLineReaderOptions, JsonRpcLineStderrListener,
+};
+use crate::transports::transport::{
+    McpSystemError, McpTransport, McpTransportCloseListener, McpTransportError,
+    McpTransportErrorListener, McpTransportMessageListener, McpTransportSendOptions,
+    McpTransportUnsubscribe, TransportEvents, set_timeout_duration,
+};
+
+const DEFAULT_CLOSE_TIMEOUT_MS: f64 = 2_000.0;
+/// How long a server gets to exit on its own after stdin closes, before it is sent SIGTERM.
+const STDIN_CLOSE_GRACE_MS: f64 = 500.0;
+const USE_PROCESS_GROUPS: bool = cfg!(unix);
+
+/// Process groups of running servers, killed if the host exits without closing them.
+static LIVE_PROCESS_GROUPS: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+static EXIT_HOOK_INSTALLED: std::sync::Once = std::sync::Once::new();
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Signal {
+    Term,
+    Kill,
+}
+
+/// The server's pid and whether it has been reaped, which the signals need.
+#[derive(Clone)]
+struct ChildHandle {
+    pid: u32,
+    exited: Arc<AtomicBool>,
+}
+
+fn kill_process_tree(child: &ChildHandle, signal: Signal) {
+    #[cfg(windows)]
+    {
+        let _ = signal;
+        if child.exited.load(Ordering::SeqCst) {
+            return;
+        }
+        // Windows has no graceful signals, and cross-spawn runs `.cmd` shims through cmd.exe; killing only
+        // that would leave the server running.
+        // Windows makes handles uninheritable unless asked, so std's spawn is safe there.
+        #[allow(clippy::disallowed_types)]
+        let _ = std::process::Command::new("taskkill")
+            .args(["/pid", &child.pid.to_string(), "/T", "/F"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(unix)]
+    {
+        let signal = match signal {
+            Signal::Term => libc::SIGTERM,
+            Signal::Kill => libc::SIGKILL,
+        };
+        let Ok(pid) = libc::pid_t::try_from(child.pid) else {
+            return;
+        };
+        if USE_PROCESS_GROUPS {
+            // Negative pid: the whole group, so wrappers like `npx` or `uvx` do not leave the server behind.
+            // SAFETY: kill has no memory effects.
+            if unsafe { libc::kill(-pid, signal) } == 0 {
+                return;
+            }
+            // The group is gone or was never created; fall back to the direct child.
+        }
+        if !child.exited.load(Ordering::SeqCst) {
+            // SAFETY: kill has no memory effects.
+            unsafe {
+                libc::kill(pid, signal);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+extern "C" fn kill_live_process_groups() {
+    let Some(groups) = LIVE_PROCESS_GROUPS.try_lock() else {
+        return;
+    };
+    for &pid in groups.iter() {
+        // SAFETY: kill has no memory effects.
+        unsafe {
+            libc::kill(-pid, libc::SIGTERM);
+        }
+    }
+}
+
+fn install_exit_hook() {
+    EXIT_HOOK_INSTALLED.call_once(|| {
+        #[cfg(unix)]
+        // SAFETY: the handler is an `extern "C"` function that lives as long as the process.
+        unsafe {
+            libc::atexit(kill_live_process_groups);
+        }
+    });
+}
+
+/// Where the server's stderr goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StdioStderr {
+    #[default]
+    Pipe,
+    Inherit,
+}
+
+#[derive(Clone, Default)]
+pub struct StdioTransportOptions {
+    pub command: String,
+    pub args: Option<Vec<String>>,
+    pub cwd: Option<String>,
+    pub env: Option<IndexMap<String, String>>,
+    pub inherit_env: Option<bool>,
+    pub stderr: Option<StdioStderr>,
+    pub on_stderr: Option<JsonRpcLineStderrListener>,
+    pub max_message_bytes: Option<usize>,
+    pub max_stderr_bytes: Option<usize>,
+    /// Time to wait for the server to exit after SIGTERM before sending SIGKILL. Default: 2000.
+    pub close_timeout_ms: Option<f64>,
+}
+
+type WriteRequest = (Vec<u8>, oneshot::Sender<Result<(), McpTransportError>>);
+
+pub struct StdioTransport {
+    pub options: StdioTransportOptions,
+    shared: Arc<StdioShared>,
+}
+
+struct StdioShared {
+    lines: JsonRpcLineReader,
+    events: TransportEvents,
+    state: Mutex<StdioState>,
+    /// True once the child's `close` event happened.
+    child_closed: watch::Sender<bool>,
+}
+
+#[derive(Default)]
+struct StdioState {
+    child: Option<ChildHandle>,
+    /// The writer task's queue while stdin is writable.
+    stdin: Option<mpsc::UnboundedSender<WriteRequest>>,
+    started: bool,
+    closed: bool,
+}
+
+impl StdioTransport {
+    pub fn new(options: StdioTransportOptions) -> StdioTransport {
+        let events = TransportEvents::new();
+        let on_message = events.clone();
+        let on_error = events.clone();
+        let lines = JsonRpcLineReader::new(JsonRpcLineReaderOptions {
+            max_message_bytes: options.max_message_bytes,
+            max_stderr_bytes: options.max_stderr_bytes,
+            on_stderr: options.on_stderr.clone(),
+            on_message: Box::new(move |message| on_message.emit_message(message)),
+            on_error: Box::new(move |error| on_error.emit_error(error)),
+        });
+        StdioTransport {
+            options,
+            shared: Arc::new(StdioShared {
+                lines,
+                events,
+                state: Mutex::new(StdioState::default()),
+                child_closed: watch::Sender::new(false),
+            }),
+        }
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        self.shared
+            .state
+            .lock()
+            .child
+            .as_ref()
+            .map(|child| child.pid)
+    }
+
+    pub fn stderr(&self) -> String {
+        self.shared.lines.stderr()
+    }
+
+    fn command(&self) -> Command {
+        let options = &self.options;
+        let mut command = Command::new(&options.command);
+        command.args(options.args.iter().flatten());
+        if let Some(cwd) = &options.cwd {
+            command.current_dir(cwd);
+        }
+        if options.inherit_env == Some(false) {
+            command.env_clear();
+        }
+        command.envs(options.env.iter().flatten());
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(match options.stderr {
+                Some(StdioStderr::Inherit) => Stdio::inherit(),
+                Some(StdioStderr::Pipe) | None => Stdio::piped(),
+            });
+        // Own process group, so closing the transport can terminate the server's children too.
+        #[cfg(unix)]
+        command.process_group(0);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW, Node's windowsHide.
+        command
+    }
+}
+
+impl StdioShared {
+    /// Node's `close` event of the child.
+    fn child_close(&self) {
+        {
+            let mut state = self.state.lock();
+            state.child = None;
+            state.stdin = None;
+        }
+        self.lines.end();
+        self.events.emit_close();
+        self.child_closed.send_replace(true);
+    }
+
+    /// The stdin `error` event.
+    fn stdin_error(&self, error: McpTransportError) {
+        let closed = {
+            let mut state = self.state.lock();
+            state.stdin = None;
+            state.closed
+        };
+        if !closed {
+            self.events.emit_error(error);
+        }
+    }
+}
+
+/// Whether Node's `ChildProcess.prototype.spawn` throws `error` as `ErrnoException(err, "spawn")` rather than
+/// emitting it as the child's `error` event: any error but EACCES, EAGAIN, EMFILE, ENFILE and ENOENT, such as
+/// ENOEXEC, ELOOP, ENOTDIR for a `cwd` that is a file and ENAMETOOLONG. No child exists then, so none closes.
+fn node_throws_from_spawn(error: &std::io::Error) -> bool {
+    error.raw_os_error().is_some_and(|errno| {
+        !matches!(
+            errno,
+            libc::EACCES | libc::EAGAIN | libc::EMFILE | libc::ENFILE | libc::ENOENT
+        )
+    })
+}
+
+/// Reads a child's stdout or stderr into `read` until it ends; a read error is reported like the stream's
+/// `error` event.
+async fn read_stream(
+    mut stream: impl AsyncRead + Unpin,
+    shared: Arc<StdioShared>,
+    read: fn(&JsonRpcLineReader, &[u8]),
+) {
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        match stream.read(&mut buffer).await {
+            Ok(0) => return,
+            Ok(count) => read(&shared.lines, &buffer[..count]),
+            Err(error) => {
+                shared
+                    .events
+                    .emit_error(McpSystemError::new("read", error).into());
+                return;
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl McpTransport for StdioTransport {
+    async fn start(&self) -> Result<(), McpTransportError> {
+        {
+            let mut state = self.shared.state.lock();
+            if state.started {
+                return Err(McpTransportError::message(
+                    "MCP stdio transport already started",
+                ));
+            }
+            if state.closed {
+                return Err(McpConnectionClosedError::default().into());
+            }
+            state.started = true;
+        }
+        let mut child = match self.command().spawn() {
+            Ok(child) => child,
+            Err(error) if node_throws_from_spawn(&error) => {
+                return Err(McpSystemError::new("spawn", error).into());
+            }
+            Err(error) => {
+                let shared = self.shared.clone();
+                tokio::spawn(async move { shared.child_close() });
+                return Err(
+                    McpSystemError::new(format!("spawn {}", self.options.command), error).into(),
+                );
+            }
+        };
+        let handle = ChildHandle {
+            pid: child.id().unwrap_or_default(),
+            exited: Arc::new(AtomicBool::new(false)),
+        };
+        let group = i32::try_from(handle.pid)
+            .ok()
+            .filter(|_| USE_PROCESS_GROUPS);
+        if let Some(pid) = group {
+            install_exit_hook();
+            LIVE_PROCESS_GROUPS.lock().insert(pid);
+        }
+        let stdout = child.stdout.take().map(|stdout| {
+            tokio::spawn(read_stream(
+                stdout,
+                self.shared.clone(),
+                JsonRpcLineReader::read_stdout,
+            ))
+        });
+        let stderr = child.stderr.take().map(|stderr| {
+            tokio::spawn(read_stream(
+                stderr,
+                self.shared.clone(),
+                JsonRpcLineReader::read_stderr,
+            ))
+        });
+        let (stdin_queue, mut writes) = mpsc::unbounded_channel::<WriteRequest>();
+        if let Some(mut stdin) = child.stdin.take() {
+            let shared = self.shared.clone();
+            tokio::spawn(async move {
+                while let Some((payload, done)) = writes.recv().await {
+                    let written = match stdin.write_all(&payload).await {
+                        Ok(()) => stdin.flush().await,
+                        Err(error) => Err(error),
+                    };
+                    match written {
+                        Ok(()) => {
+                            let _ = done.send(Ok(()));
+                        }
+                        Err(error) => {
+                            let error: McpTransportError =
+                                McpSystemError::new("write", error).into();
+                            shared.stdin_error(error.clone());
+                            let _ = done.send(Err(error));
+                            return;
+                        }
+                    }
+                }
+                // The queue was dropped: end stdin.
+                drop(stdin);
+            });
+        }
+        {
+            let mut state = self.shared.state.lock();
+            state.child = Some(handle.clone());
+            state.stdin = Some(stdin_queue);
+        }
+        let shared = self.shared.clone();
+        tokio::spawn(async move {
+            let wait = async {
+                let _ = child.wait().await;
+                handle.exited.store(true, Ordering::SeqCst);
+            };
+            let stdout = async {
+                if let Some(task) = stdout {
+                    let _ = task.await;
+                }
+            };
+            let stderr = async {
+                if let Some(task) = stderr {
+                    let _ = task.await;
+                }
+            };
+            tokio::join!(wait, stdout, stderr);
+            // Not on exit: children of the server can outlive it while still holding its pipes.
+            if let Some(pid) = group {
+                LIVE_PROCESS_GROUPS.lock().remove(&pid);
+            }
+            shared.child_close();
+        });
+        Ok(())
+    }
+
+    async fn send(
+        &self,
+        message: &JsonRpcMessage,
+        _options: McpTransportSendOptions,
+    ) -> Result<(), McpTransportError> {
+        let stdin = {
+            let state = self.shared.state.lock();
+            match &state.stdin {
+                Some(stdin) if state.started && !state.closed => stdin.clone(),
+                Some(_) | None => return Err(McpConnectionClosedError::default().into()),
+            }
+        };
+        let payload = format!(
+            "{}\n",
+            pi_durable_rs_js::to_string(message).map_err(McpTransportError::other)?
+        );
+        let (done, written) = oneshot::channel();
+        stdin
+            .send((payload.into_bytes(), done))
+            .map_err(|_| McpConnectionClosedError::default())?;
+        written
+            .await
+            .unwrap_or_else(|_| Err(McpConnectionClosedError::default().into()))
+    }
+
+    async fn close(&self) {
+        let child = {
+            let mut state = self.shared.state.lock();
+            if state.closed {
+                return;
+            }
+            state.closed = true;
+            let Some(child) = state.child.clone() else {
+                drop(state);
+                self.shared.events.emit_close();
+                return;
+            };
+            // With process groups, a server that already exited can leave children holding its pipes; the
+            // group cleanup below still has to run for them.
+            if !USE_PROCESS_GROUPS && child.exited.load(Ordering::SeqCst) {
+                state.stdin = None;
+                return;
+            }
+            child
+        };
+        // Shutdown per the spec: close stdin and let the server exit, then SIGTERM, then SIGKILL.
+        let close_timeout_ms = self
+            .options
+            .close_timeout_ms
+            .unwrap_or(DEFAULT_CLOSE_TIMEOUT_MS);
+        let grace = set_timeout_duration(STDIN_CLOSE_GRACE_MS.min(close_timeout_ms));
+        let kill_after: Duration = grace + set_timeout_duration(close_timeout_ms);
+        let started = tokio::time::Instant::now();
+        let mut child_closed = self.shared.child_closed.subscribe();
+        self.shared.state.lock().stdin = None;
+        let closed = child_closed.wait_for(|closed| *closed);
+        tokio::pin!(closed);
+        let mut terminated = false;
+        let mut killed = false;
+        loop {
+            tokio::select! {
+                _ = &mut closed => break,
+                () = tokio::time::sleep_until(started + grace), if !terminated => {
+                    terminated = true;
+                    kill_process_tree(&child, Signal::Term);
+                }
+                () = tokio::time::sleep_until(started + kill_after), if !killed => {
+                    killed = true;
+                    kill_process_tree(&child, Signal::Kill);
+                }
+            }
+        }
+        // Children of the server that ignored stdin closing would otherwise outlive it.
+        kill_process_tree(&child, Signal::Term);
+    }
+
+    fn on_message(&self, listener: McpTransportMessageListener) -> McpTransportUnsubscribe {
+        self.shared.events.on_message(listener)
+    }
+
+    fn on_error(&self, listener: McpTransportErrorListener) -> McpTransportUnsubscribe {
+        self.shared.events.on_error(listener)
+    }
+
+    fn on_close(&self, listener: McpTransportCloseListener) -> McpTransportUnsubscribe {
+        self.shared.events.on_close(listener)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StdioTransport, StdioTransportOptions};
+    use crate::transports::transport::McpTransport;
+
+    #[tokio::test]
+    async fn rejects_start_for_a_missing_command() {
+        let transport = StdioTransport::new(StdioTransportOptions {
+            command: "pi-mcp-no-such-command".to_string(),
+            ..StdioTransportOptions::default()
+        });
+        let error = transport.start().await.unwrap_err();
+        assert_eq!(error.to_string(), "spawn pi-mcp-no-such-command ENOENT");
+        assert_eq!(error.code(), Some("ENOENT"));
+    }
+
+    // Node's `ChildProcess.prototype.spawn` emits EACCES, EAGAIN, EMFILE, ENFILE and ENOENT as the child's `error`
+    // event, after which the child closes, and throws any other error as `ErrnoException(err, "spawn")`, with no
+    // child to close: ENOEXEC, ELOOP, ENOTDIR for a `cwd` that is a file, ENAMETOOLONG. The program errors are
+    // libuv's on macOS.
+    #[cfg(target_vendor = "apple")]
+    #[tokio::test]
+    async fn a_spawn_error_node_throws_names_no_command_and_closes_nothing_and_one_it_emits_does() {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use crate::transports::transport::McpTransportError;
+
+        let root = tempfile::tempdir().unwrap();
+        let path_of = |name: &str| root.path().join(name).to_string_lossy().into_owned();
+        let (not_executable, no_interpreter, looped, file) = (
+            path_of("not-executable"),
+            path_of("no-interpreter"),
+            path_of("looped"),
+            path_of("file"),
+        );
+        std::fs::write(&not_executable, "#!/bin/sh\n").unwrap();
+        std::fs::write(&no_interpreter, "echo ran\n").unwrap();
+        std::fs::set_permissions(&no_interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&looped, &looped).unwrap();
+        std::fs::write(&file, "").unwrap();
+        let missing = "/definitely/missing/program".to_owned();
+        let cases = [
+            (missing.clone(), None, "ENOENT", true),
+            (not_executable.clone(), None, "EACCES", true),
+            (no_interpreter, None, "ENOEXEC", false),
+            (looped, None, "ELOOP", false),
+            ("/bin/sh".to_owned(), Some(file), "ENOTDIR", false),
+            ("x".repeat(256), None, "ENAMETOOLONG", false),
+        ];
+        for (command, cwd, code, emitted) in cases {
+            let transport = StdioTransport::new(StdioTransportOptions {
+                command: command.clone(),
+                cwd,
+                ..StdioTransportOptions::default()
+            });
+            let closes = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&closes);
+            let _unsubscribe = transport.on_close(Arc::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }));
+            let error = transport.start().await.unwrap_err();
+            let syscall = if emitted {
+                format!("spawn {command}")
+            } else {
+                "spawn".to_owned()
+            };
+            assert_eq!(error.to_string(), format!("{syscall} {code}"));
+            assert_eq!(error.code(), Some(code));
+            let McpTransportError::System(error) = error else {
+                panic!("{code} is a system error");
+            };
+            assert_eq!(error.syscall, syscall);
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            assert_eq!(
+                closes.load(Ordering::SeqCst),
+                usize::from(emitted),
+                "{code}"
+            );
+            if !emitted {
+                transport.close().await;
+                assert_eq!(
+                    closes.load(Ordering::SeqCst),
+                    1,
+                    "close() emits close: {code}"
+                );
+            }
+        }
+    }
+}

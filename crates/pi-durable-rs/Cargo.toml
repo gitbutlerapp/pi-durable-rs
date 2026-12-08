@@ -1,0 +1,94 @@
+[package]
+name = "pi-durable-rs"
+description = "Durable agent sessions for pi: the harness, scheduler, SQLite and in-memory storage and execution environments. A Rust implementation of pi-durable"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.97"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["ai", "agent", "llm", "durable", "sqlite"]
+categories = ["artificial-intelligence", "asynchronous", "database"]
+include = ["src/**/*.rs", "wasm/*.wasm", "wasm/*.md", "/README.md", "/LICENSE", "/THIRD-PARTY-NOTICES"]
+autotests = false
+
+[lints]
+workspace = true
+
+[features]
+# Unstable, and only for the tests of this workspace: no semver guarantee, and it may change or go away in any release.
+# It adds test hooks, such as `spy_adopt`, `spy_adopt_held`, `spy_published` and `flush`, which the docs hide.
+# pi-durable-rs's own tests turn it on through the dev-dependency on itself below. It also turns on
+# pi-durable-rs-chord's hooks. Without it the hooks are compiled out.
+test-hooks = ["pi-durable-rs-chord/test-hooks"]
+
+[dependencies]
+pi-durable-rs-js = { workspace = true }
+pi-durable-rs-chord = { workspace = true }
+pi-durable-rs-ai = { workspace = true }
+pi-durable-rs-codemode = { workspace = true }
+pi-durable-rs-schema = { workspace = true }
+pi-durable-rs-spawn = { workspace = true }
+pi-durable-rs-telemetry = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_stacker = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+rusqlite = { workspace = true }
+notify = { workspace = true }
+libc = { workspace = true }
+regex = { workspace = true }
+base64 = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
+similar = { workspace = true }
+hex = { workspace = true }
+icu_normalizer = { workspace = true }
+icu_segmenter = { workspace = true }
+parking_lot = { workspace = true }
+indexmap = { workspace = true }
+tracing = { workspace = true }
+wasmtime = { workspace = true }
+
+[dev-dependencies]
+pi-durable-rs = { path = ".", features = ["test-hooks"] }
+pi-durable-rs-js = { workspace = true, features = ["test-hooks"] }
+pi-durable-rs-coding-agent = { workspace = true }
+pi-durable-rs-mcp = { workspace = true }
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+image = { workspace = true }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "compat"
+path = "tests/compat/main.rs"
+
+[[test]]
+name = "ordering"
+path = "tests/ordering/main.rs"
+
+[[test]]
+name = "spawn_fds"
+path = "tests/spawn_fds/main.rs"
+
+[[test]]
+name = "latency"
+path = "tests/latency/main.rs"
+
+[[test]]
+name = "scenarios"
+path = "tests/scenarios/main.rs"
+harness = false
