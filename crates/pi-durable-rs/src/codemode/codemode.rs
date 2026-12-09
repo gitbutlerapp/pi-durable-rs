@@ -394,7 +394,7 @@ pub struct CodemodeToolOptions {
     /// Runs the scripts.
     pub sandbox: Arc<dyn CodemodeSandboxStart>,
     /// Estimated tokens the tool declarations in the `codemode` section may use. Default 0: namespaces and names only.
-    pub inline_budget: Option<f64>,
+    pub inline_budget: Option<usize>,
     /// Give scripts `models.*`: the model catalog, classifiers, and image generation. Default true.
     pub models: Option<bool>,
     /// Host functions scripts call as globals.
@@ -723,6 +723,14 @@ enum Microtask {
     ReplayTool(CodemodeHostCall),
     DeliverReplayed,
     Release,
+}
+
+/// A global a script can call.
+enum Global<'a> {
+    Discovery(DiscoveryGlobal),
+    /// One of the model catalog's [`CATALOG_GLOBALS`].
+    Catalog,
+    Host(&'a CodemodeGlobal),
 }
 
 /// One execution of the code mode tool: a first run, or a rerun after a restart that replays the journal.
@@ -2003,33 +2011,37 @@ impl CodemodeCall {
         }
     }
 
+    /// The global a script calls by `name`: a discovery global, a model catalog global, or one of the host's.
+    fn global(&self, name: &str) -> Option<Global<'_>> {
+        if let Some(global) = DiscoveryGlobal::from_name(name) {
+            return Some(Global::Discovery(global));
+        }
+        if CATALOG_GLOBALS.contains(&name) {
+            return Some(Global::Catalog);
+        }
+        self.options
+            .globals
+            .iter()
+            .flatten()
+            .find(|candidate| candidate.name == name)
+            .map(Global::Host)
+    }
+
     fn call_global(
         &self,
         call: &CodemodeHostCall,
     ) -> BoxFuture<'static, Result<CodemodeOutcome, AbortReason>> {
-        let discovery = DiscoveryGlobal::from_name(&call.name);
-        let catalog = CATALOG_GLOBALS.contains(&call.name.as_str());
-        let global = if discovery.is_some() || catalog {
-            None
-        } else {
-            self.options
-                .globals
-                .iter()
-                .flatten()
-                .find(|candidate| candidate.name == call.name)
-                .cloned()
-        };
-        if discovery.is_none() && !catalog && global.is_none() {
+        let Some(global) = self.global(&call.name) else {
             let outcome = CodemodeOutcome::Err {
                 ok: False,
                 message: format!("Unknown global {}", call.name),
                 properties: None,
             };
             return async move { Ok(outcome) }.boxed();
-        }
+        };
         // `undefined` stays undefined: the journal omits the value, and a replay resolves with undefined again.
-        let value: BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> =
-            if let Some(global) = discovery {
+        let value: BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> = match global {
+            Global::Discovery(discovery) => {
                 let api = self.api.clone();
                 let context = self.context.clone();
                 let args = match &call.args {
@@ -2039,20 +2051,22 @@ impl CodemodeCall {
                 async move {
                     // Answered from the tools as they are now, and journaled like every global's answer.
                     let agent = api.agent(&context).await?;
-                    discover(&discovery_catalog(&agent), global, &args)
+                    discover(&discovery_catalog(&agent), discovery, &args)
                         .map_err(|error| plain_error(error.to_string()))
                 }
                 .boxed()
-            } else if catalog {
+            }
+            Global::Catalog => {
                 let name = call.name.clone();
                 let args = call.args.clone();
                 let models = self.api.models();
                 let context = self.context.clone();
                 async move { catalog_call(&name, args.as_ref(), models, &context).await }.boxed()
-            } else {
-                let global = global.expect("a host global");
-                (global.execute)(call.args.clone(), self.api.clone(), self.context.clone())
-            };
+            }
+            Global::Host(host) => {
+                (host.execute)(call.args.clone(), self.api.clone(), self.context.clone())
+            }
+        };
         let context = self.context.clone();
         async move {
             match value.await {

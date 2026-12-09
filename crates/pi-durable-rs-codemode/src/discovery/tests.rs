@@ -482,7 +482,7 @@ mod codemodesection {
     fn lists_tool_names_and_namespaces_without_instructions_with_a_zero_budget() {
         let fixture = fixture();
         assert_eq!(
-            codemode_section(&catalog(&fixture), 0.0).as_deref(),
+            codemode_section(&catalog(&fixture), 0).as_deref(),
             Some(
                 "Tools scripts can call: read_notes\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__docs\n- mcp__github: GitHub server"
             )
@@ -494,7 +494,7 @@ mod codemodesection {
         let fixture = fixture();
         let catalog = catalog(&fixture);
         // Each small declaration costs about 42 tokens: one tool per group, then one more.
-        let section = codemode_section(&catalog, 170.0).unwrap();
+        let section = codemode_section(&catalog, 170).unwrap();
         assert!(section.contains("### `read_notes`"), "{section}");
         assert!(!section.contains("Tools scripts can call:"), "{section}");
         assert!(
@@ -506,7 +506,7 @@ mod codemodesection {
             section.contains("- mcp__github: GitHub server\n\n### `mcp__github"),
             "{section}"
         );
-        assert_eq!(codemode_section(&catalog, 170.0), Some(section));
+        assert_eq!(codemode_section(&catalog, 170), Some(section));
     }
 
     #[test]
@@ -524,7 +524,7 @@ mod codemodesection {
                 })
                 .collect(),
         };
-        let section = codemode_section(&many, 0.0).unwrap();
+        let section = codemode_section(&many, 0).unwrap();
         let lines: Vec<&str> = section.split('\n').skip(1).collect();
         assert_eq!(lines.len(), 100);
         assert!(utf16_len(&lines.join("\n")) <= 4096);
@@ -538,8 +538,29 @@ mod codemodesection {
     }
 
     #[test]
+    fn drops_every_description_when_the_names_alone_exceed_the_namespace_lines() {
+        let names: Vec<String> = (0..1000).map(|index| format!("ns{index}")).collect();
+        let many = DiscoveryCatalog {
+            tools: Vec::new(),
+            namespaces: names
+                .iter()
+                .map(|name| DiscoveryNamespace {
+                    name,
+                    description: Some("x"),
+                    ..DiscoveryNamespace::default()
+                })
+                .collect(),
+        };
+        let section = codemode_section(&many, 0).unwrap();
+        let lines: Vec<&str> = section.split('\n').skip(1).collect();
+        assert_eq!(lines.len(), 1000);
+        assert_eq!(lines[0], "- ns0");
+        assert_eq!(lines[999], "- ns999");
+    }
+
+    #[test]
     fn shows_nothing_for_an_empty_catalog() {
-        assert_eq!(codemode_section(&DiscoveryCatalog::default(), 1000.0), None);
+        assert_eq!(codemode_section(&DiscoveryCatalog::default(), 1000), None);
     }
 }
 

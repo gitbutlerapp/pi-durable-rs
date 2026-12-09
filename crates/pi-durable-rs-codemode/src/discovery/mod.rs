@@ -137,24 +137,24 @@ Before first use, `return await api(...)` shows APIs: a namespace (signatures, o
 Also: `console.log()`, `image(dataUrlOrImageBlock)`, `exit()`, `store(key, value)`/`load(key)` across calls, an optional first line `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`."#;
 
 /// Characters per token when estimating the cost of a declaration in the `codemode` section.
-const CHARS_PER_TOKEN: f64 = 4.0;
+const CHARS_PER_TOKEN: usize = 4;
 
 /// Characters of the namespace lines together. Descriptions shrink evenly to fit, as the coding agent's MCP server
 /// list does, so hundreds of namespaces do not flood the prompt; names are always listed.
-const NAMESPACE_LINES_CHARS: f64 = 4096.0;
+const NAMESPACE_LINES_CHARS: usize = 4096;
 
 /// A tool's declaration in the `codemode` section, and its estimated tokens.
 struct SectionEntry<'a> {
     name: &'a str,
     text: String,
-    cost: f64,
+    cost: usize,
 }
 
 /// The `codemode` prompt section: the names of the catalog's tools without a namespace, then the catalog's namespaces
 /// by name, one line each with its description. Declarations follow (tools without a namespace first, then each
 /// namespace's under its line) as far as `budget` (estimated tokens) allows; a tool shown with its declaration is not
 /// named. Hosts pick the tools and namespaces; `None` when there are none.
-pub fn codemode_section(catalog: &DiscoveryCatalog<'_>, budget: f64) -> Option<String> {
+pub fn codemode_section(catalog: &DiscoveryCatalog<'_>, budget: usize) -> Option<String> {
     if catalog.tools.is_empty() && catalog.namespaces.is_empty() {
         return None;
     }
@@ -176,7 +176,7 @@ pub fn codemode_section(catalog: &DiscoveryCatalog<'_>, budget: f64) -> Option<S
         };
         let sample = render_tool_sample(&tool.declaration, RenderToolSignatureOptions::default());
         let text = format!("{heading}\n{}", trim(&sample));
-        let cost = (utf16_len(&text) as f64 / CHARS_PER_TOKEN).ceil();
+        let cost = utf16_len(&text).div_ceil(CHARS_PER_TOKEN);
         let entry = SectionEntry { name, text, cost };
         match tool
             .namespace
@@ -219,13 +219,14 @@ pub fn codemode_section(catalog: &DiscoveryCatalog<'_>, budget: f64) -> Option<S
         .iter()
         .map(|namespace| utf16_len(namespace.name) + 3)
         .sum();
+    // Saturating: a share below zero drops every description, as a share of zero does.
     let per_line =
-        ((NAMESPACE_LINES_CHARS - names as f64) / namespaces.len().max(1) as f64).floor() - 2.0;
+        (NAMESPACE_LINES_CHARS.saturating_sub(names) / namespaces.len().max(1)).saturating_sub(2);
     for namespace in &namespaces {
         let whole = collapse_whitespace(trim(namespace.description.unwrap_or("")));
-        let summary = if utf16_len(&whole) as f64 <= per_line {
+        let summary = if utf16_len(&whole) <= per_line {
             whole
-        } else if per_line > 1.0 {
+        } else if per_line > 1 {
             format!(
                 "{}…",
                 trim_end(&utf16_slice(&whole, 0, Some(per_line as isize - 1)))
@@ -275,12 +276,12 @@ pub fn offered_tools_line(tools: &[CodemodeToolDeclaration<'_>]) -> Option<Strin
 /// The declarations that fit the budget: in each round every group (tools without a namespace first, then namespaces
 /// by name) places its cheapest remaining tool; a group whose next tool does not fit drops out while the others
 /// continue. Every namespace is represented before any namespace is complete.
-fn select_declarations<'a>(groups: Vec<Vec<&SectionEntry<'a>>>, budget: f64) -> HashSet<&'a str> {
+fn select_declarations<'a>(groups: Vec<Vec<&SectionEntry<'a>>>, budget: usize) -> HashSet<&'a str> {
     let mut queues: Vec<VecDeque<&SectionEntry<'a>>> = groups
         .into_iter()
         .map(|mut entries| {
             // A stable sort, as `Array.prototype.sort`.
-            entries.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+            entries.sort_by_key(|entry| entry.cost);
             entries.into()
         })
         .collect();
@@ -617,7 +618,7 @@ struct Answer<'c, 'a> {
     catalog: &'c DiscoveryCatalog<'a>,
     blocks: Vec<String>,
     headers: HashSet<String>,
-    types: TypeWriter,
+    types: TypeWriter<'a>,
 }
 
 impl<'c, 'a> Answer<'c, 'a> {
@@ -717,7 +718,7 @@ impl<'c, 'a> Answer<'c, 'a> {
     }
 
     /// Tools asked for by name, with their whole documentation, under their namespaces' headers.
-    fn tools(&mut self, tools: &[&DiscoveryTool<'_>]) {
+    fn tools(&mut self, tools: &[&DiscoveryTool<'a>]) {
         let block = tools
             .iter()
             .map(|tool| {
@@ -823,7 +824,7 @@ impl<'c, 'a> Answer<'c, 'a> {
 /// A tool as `api()` shows it: its description as comments, then `tools.<id>(args: T): Promise<R>;`. A summary shows
 /// the description's first sentence, marked `…` when there is more, and outputs two levels deep; a hit shows a short
 /// description whole.
-fn signature(tool: &DiscoveryTool<'_>, detail: Detail, types: &mut TypeWriter) -> String {
+fn signature<'a>(tool: &DiscoveryTool<'a>, detail: Detail, types: &mut TypeWriter<'a>) -> String {
     let description = trim(tool.declaration.description.unwrap_or(""));
     let first = first_sentence(description);
     let whole = detail == Detail::Full
@@ -943,11 +944,11 @@ enum Notes {
     Omitted,
 }
 
-/// A titled type declared in an answer: the schema it was drawn from, with which notes, and its text. `schema` is the
-/// object's address, `None` for a copy made while rendering, which no later use is the same object as.
+/// A titled type declared in an answer: the schema object it was drawn from, with which notes, and its text. `schema`
+/// is `None` when it was drawn with another `type` than the schema's own (see [`TypeWriter::typed`]).
 #[derive(Debug, Clone)]
-struct NamedType {
-    schema: Option<*const Map<String, Value>>,
+struct NamedType<'a> {
+    schema: Option<&'a Map<String, Value>>,
     notes: Notes,
     text: String,
 }
@@ -956,12 +957,12 @@ struct NamedType {
 /// once per answer as `type <Title> = {...}` and named where it is used; a different schema under a title already
 /// declared is written out. A clone's declarations can be kept by assigning it back, or dropped.
 #[derive(Debug, Clone, Default)]
-struct TypeWriter {
-    named: IndexMap<String, NamedType>,
+struct TypeWriter<'a> {
+    named: IndexMap<String, NamedType<'a>>,
 }
 
-struct RenderContext<'s> {
-    root: &'s Value,
+struct RenderContext<'a> {
+    root: &'a Value,
     /// References being expanded on the current path, to stop at recursive types.
     resolving: HashSet<String>,
     expansions: usize,
@@ -970,7 +971,7 @@ struct RenderContext<'s> {
     depth_limit: Option<usize>,
 }
 
-impl TypeWriter {
+impl<'a> TypeWriter<'a> {
     fn declarations(&self) -> Vec<String> {
         self.named
             .iter()
@@ -979,7 +980,7 @@ impl TypeWriter {
     }
 
     /// Inputs show parameter notes; outputs show field notes only in full, and summaries outline them.
-    fn render(&mut self, schema: &CodemodeJsonSchema, detail: TypeDetail, role: Role) -> String {
+    fn render(&mut self, schema: &'a CodemodeJsonSchema, detail: TypeDetail, role: Role) -> String {
         let notes = match (role, detail) {
             (_, TypeDetail::Full) => Notes::Whole,
             (Role::Input, TypeDetail::Summary) => Notes::Short,
@@ -998,9 +999,9 @@ impl TypeWriter {
 
     fn type_of(
         &mut self,
-        schema: Option<&Value>,
+        schema: Option<&'a Value>,
         depth: usize,
-        context: &mut RenderContext<'_>,
+        context: &mut RenderContext<'a>,
     ) -> String {
         let schema = match schema {
             None | Some(Value::Bool(true)) => return "unknown".to_owned(),
@@ -1052,24 +1053,25 @@ impl TypeWriter {
                 .collect::<Vec<_>>()
                 .join(" & ");
         }
-        self.typed(schema, schema.get("type"), true, depth, context)
+        self.typed(schema, schema.get("type"), Some(schema), depth, context)
     }
 
-    /// The schema's type by its `type` keyword, `type` standing in for the schema's own. `own` is false for a copy of
-    /// the schema with another `type` (`{ ...schema, type: entry }`), which is a new object.
+    /// The schema's type by its `type` keyword, `type` standing in for the schema's own. `identity` is the schema
+    /// object, or `None` when `type` is an entry of the schema's `type` array: upstream renders an entry from a copy of
+    /// the schema, a new object that no declared type is drawn from, and an answer must name the same types.
     fn typed(
         &mut self,
-        schema: &Map<String, Value>,
-        r#type: Option<&Value>,
-        own: bool,
+        schema: &'a Map<String, Value>,
+        r#type: Option<&'a Value>,
+        identity: Option<&'a Map<String, Value>>,
         depth: usize,
-        context: &mut RenderContext<'_>,
+        context: &mut RenderContext<'a>,
     ) -> String {
         match r#type {
             Some(Value::Array(entries)) => union(
                 entries
                     .iter()
-                    .map(|entry| self.typed(schema, Some(entry), false, depth, context))
+                    .map(|entry| self.typed(schema, Some(entry), None, depth, context))
                     .collect(),
             ),
             Some(Value::String(name)) => match name.as_str() {
@@ -1078,14 +1080,14 @@ impl TypeWriter {
                 "boolean" => "boolean".to_owned(),
                 "null" => "null".to_owned(),
                 "array" => self.array(schema, depth, context),
-                "object" => self.object(schema, own, depth, context),
+                "object" => self.object(schema, identity, depth, context),
                 _ => "unknown".to_owned(),
             },
             None => {
                 if matches!(schema.get("properties"), Some(Value::Object(_)))
                     || schema.contains_key("additionalProperties")
                 {
-                    return self.object(schema, own, depth, context);
+                    return self.object(schema, identity, depth, context);
                 }
                 if schema.contains_key("items") {
                     return self.array(schema, depth, context);
@@ -1100,9 +1102,9 @@ impl TypeWriter {
 
     fn array(
         &mut self,
-        schema: &Map<String, Value>,
+        schema: &'a Map<String, Value>,
         depth: usize,
-        context: &mut RenderContext<'_>,
+        context: &mut RenderContext<'a>,
     ) -> String {
         // Tuple `items` are not rendered.
         let items = match schema.get("items") {
@@ -1117,7 +1119,7 @@ impl TypeWriter {
         }
     }
 
-    fn reference(&mut self, r#ref: &str, depth: usize, context: &mut RenderContext<'_>) -> String {
+    fn reference(&mut self, r#ref: &str, depth: usize, context: &mut RenderContext<'a>) -> String {
         if context.resolving.contains(r#ref) || context.expansions >= MAX_REF_EXPANSIONS {
             return "unknown".to_owned();
         }
@@ -1134,10 +1136,10 @@ impl TypeWriter {
 
     fn object(
         &mut self,
-        schema: &Map<String, Value>,
-        own: bool,
+        schema: &'a Map<String, Value>,
+        identity: Option<&'a Map<String, Value>>,
         depth: usize,
-        context: &mut RenderContext<'_>,
+        context: &mut RenderContext<'a>,
     ) -> String {
         let properties = match schema.get("properties") {
             Some(Value::Object(properties)) => object_entries(properties),
@@ -1168,14 +1170,12 @@ impl TypeWriter {
             }
             _ => None,
         };
-        let identity = own.then(|| std::ptr::from_ref(schema));
         let declared = title.and_then(|title| self.named.get(title));
-        if let Some(declared) = declared
-            && identity.is_some()
-            && declared.schema == identity
+        if let (Some(title), Some(declared)) = (title, declared)
+            && same_object(declared.schema, identity)
             && declared.notes == context.notes
         {
-            return title.expect("a declared type has a title").clone();
+            return title.clone();
         }
         let was_declared = declared.is_some();
         let required: Vec<&str> = match schema.get("required") {
@@ -1216,6 +1216,11 @@ impl TypeWriter {
         );
         title.clone()
     }
+}
+
+/// Whether both are the same schema object, not equal copies.
+fn same_object(a: Option<&Map<String, Value>>, b: Option<&Map<String, Value>>) -> bool {
+    a.zip(b).is_some_and(|(a, b)| std::ptr::eq(a, b))
 }
 
 /// A property's description as ` /* note */`, cut to [`NOTE_CHARS`] in summaries.

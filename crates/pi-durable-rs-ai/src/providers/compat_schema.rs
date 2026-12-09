@@ -8,11 +8,13 @@
 //!   with the message.
 //! - `COMPAT_SCHEMAS_BY_API` is the schema JSON per API name.
 
+use std::fmt;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use pi_durable_rs_schema::builders::{Property, Schema, arr, bool, nul, num, opt, str, union};
-use serde::{Deserialize, Serialize};
+use serde::de::{self, Unexpected, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::providers::model_schema::{MODEL_COST_SCHEMA, ModelCost};
@@ -1239,20 +1241,59 @@ pub enum AnthropicSessionAffinityFormat {
     Openrouter,
 }
 
-/// `supportsTemperature` of the OpenAI Completions and Responses APIs: a boolean, or `"effort-none"`, which sends
-/// temperature only when the request's reasoning effort is none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(untagged)]
+/// `supportsTemperature` of the OpenAI Completions and Responses APIs, in JSON `true`, `false` or `"effort-none"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SupportsTemperature {
-    Bool(bool),
-    EffortNone(EffortNone),
+    /// `true`: temperature is sent.
+    Supported,
+    /// `false`: temperature is omitted.
+    Unsupported,
+    /// `"effort-none"`: temperature is sent only when the request's reasoning effort is none.
+    EffortNone,
 }
 
-/// The string `"effort-none"`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum EffortNone {
-    #[serde(rename = "effort-none")]
-    EffortNone,
+const EFFORT_NONE: &str = "effort-none";
+
+impl Serialize for SupportsTemperature {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            SupportsTemperature::Supported => serializer.serialize_bool(true),
+            SupportsTemperature::Unsupported => serializer.serialize_bool(false),
+            SupportsTemperature::EffortNone => serializer.serialize_str(EFFORT_NONE),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for SupportsTemperature {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<SupportsTemperature, D::Error> {
+        deserializer.deserialize_any(SupportsTemperatureVisitor)
+    }
+}
+
+struct SupportsTemperatureVisitor;
+
+impl Visitor<'_> for SupportsTemperatureVisitor {
+    type Value = SupportsTemperature;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "a boolean or \"{EFFORT_NONE}\"")
+    }
+
+    fn visit_bool<E: de::Error>(self, value: bool) -> Result<SupportsTemperature, E> {
+        Ok(if value {
+            SupportsTemperature::Supported
+        } else {
+            SupportsTemperature::Unsupported
+        })
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<SupportsTemperature, E> {
+        if value == EFFORT_NONE {
+            Ok(SupportsTemperature::EffortNone)
+        } else {
+            Err(E::invalid_value(Unexpected::Str(value), &self))
+        }
+    }
 }
 
 /// `imageInput`: how a System One service takes classifier images.
@@ -1555,6 +1596,33 @@ pub struct ProviderCompat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn supports_temperature_reads_and_writes_true() {
+        let value: SupportsTemperature = serde_json::from_value(json!(true)).unwrap();
+        assert_eq!(value, SupportsTemperature::Supported);
+        assert_eq!(serde_json::to_value(value).unwrap(), json!(true));
+    }
+
+    #[test]
+    fn supports_temperature_reads_and_writes_false() {
+        let value: SupportsTemperature = serde_json::from_value(json!(false)).unwrap();
+        assert_eq!(value, SupportsTemperature::Unsupported);
+        assert_eq!(serde_json::to_value(value).unwrap(), json!(false));
+    }
+
+    #[test]
+    fn supports_temperature_reads_and_writes_effort_none() {
+        let value: SupportsTemperature = serde_json::from_str("\"effort-none\"").unwrap();
+        assert_eq!(value, SupportsTemperature::EffortNone);
+        assert_eq!(serde_json::to_string(&value).unwrap(), "\"effort-none\"");
+    }
+
+    #[test]
+    fn supports_temperature_rejects_other_strings() {
+        assert!(serde_json::from_value::<SupportsTemperature>(json!("always")).is_err());
+        assert!(serde_json::from_value::<SupportsTemperature>(json!(1)).is_err());
+    }
 
     fn names(properties: &Value) -> Vec<String> {
         properties["properties"]

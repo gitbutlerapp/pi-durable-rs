@@ -34,6 +34,6 @@ mod tests {
             ]
         );
         assert_eq!(extension.sections.as_ref().map(Vec::len), Some(1));
-        assert_eq!(DEFAULT_CODEMODE_INLINE_BUDGET, 0.0);
+        assert_eq!(DEFAULT_CODEMODE_INLINE_BUDGET, 0);
     }
 }

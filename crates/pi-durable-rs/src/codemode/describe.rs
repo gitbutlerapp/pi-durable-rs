@@ -22,7 +22,7 @@ use crate::harness::types::{Agent, AsToolRegistration, Extension, ToolNamespace}
 
 /// Default token budget of the tool declarations in the `codemode` section: none, so the section lists namespaces and
 /// tool names, and scripts look up APIs with `api()`.
-pub const DEFAULT_CODEMODE_INLINE_BUDGET: f64 = 0.0;
+pub const DEFAULT_CODEMODE_INLINE_BUDGET: usize = 0;
 
 static TEXT_OUTPUT_SCHEMA: LazyLock<CodemodeJsonSchema> =
     LazyLock::new(|| json!({ "type": "string" }));
@@ -154,7 +154,7 @@ pub struct SectionTools<'a, T> {
 pub fn codemode_section<T: AsToolRegistration>(
     tools: SectionTools<'_, T>,
     extensions: &[Arc<Extension<T>>],
-    budget: f64,
+    budget: usize,
 ) -> Option<String> {
     let namespaces = tool_namespaces(extensions);
     let offered: Vec<CodemodeToolDeclaration<'_>> =

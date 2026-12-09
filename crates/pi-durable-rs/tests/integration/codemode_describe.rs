@@ -121,7 +121,7 @@ mod code_mode_description_and_section {
                         Some(github()),
                     ),
                 ],
-                0.0,
+                0,
             ),
             Some(format!("Tools scripts can call: read\n{namespaces}"))
         );
@@ -135,7 +135,7 @@ mod code_mode_description_and_section {
                     extension("github", vec![issues, shared.clone()], Some(github())),
                     extension("coding", vec![shared], None),
                 ],
-                0.0,
+                0,
             ),
             Some(namespaces.to_owned())
         );
@@ -154,7 +154,7 @@ mod code_mode_description_and_section {
                 extension("coding", vec![read], None),
                 extension("github", vec![issues], Some(github())),
             ],
-            0.0,
+            0,
         )
         .unwrap();
         assert_eq!(
@@ -177,7 +177,7 @@ mod code_mode_description_and_section {
                 extension("coding", vec![read], None),
                 extension("github", vec![issues], Some(github())),
             ],
-            3000.0,
+            3000,
         )
         .unwrap();
         assert!(section.contains("### `read`\nRead a file."));
@@ -207,7 +207,7 @@ mod code_mode_description_and_section {
                     offered: &[read.clone(), bash],
                 },
                 &extensions,
-                0.0,
+                0,
             )
             .as_deref(),
             Some(
@@ -221,7 +221,7 @@ mod code_mode_description_and_section {
                     offered: &[read],
                 },
                 &extensions,
-                0.0,
+                0,
             ),
             None
         );
@@ -236,7 +236,7 @@ mod code_mode_description_and_section {
                 offered: &[],
             },
             &[extension("github", Vec::new(), Some(github()))],
-            0.0,
+            0,
         )
         .unwrap();
         assert!(section.contains("- mcp__github: GitHub MCP server"));
@@ -247,7 +247,7 @@ mod code_mode_description_and_section {
                     offered: &[],
                 },
                 &[extension("coding", Vec::new(), None)],
-                3000.0,
+                3000,
             ),
             None
         );
@@ -265,7 +265,7 @@ mod code_mode_description_and_section {
                 extension("coding", vec![read.clone()], None),
                 extension("github", Vec::new(), Some(github())),
             ],
-            0.0,
+            0,
         );
         // The server connected: its tools are installed, deferred, and callable by scripts.
         let issues = tool(
@@ -287,7 +287,7 @@ mod code_mode_description_and_section {
                 offered: &[],
             },
             &extensions,
-            0.0,
+            0,
         );
         assert_eq!(after, before);
     }
@@ -311,7 +311,7 @@ mod code_mode_description_and_section {
                 offered: &[],
             },
             &extensions,
-            400.0,
+            400,
         )
         .unwrap();
         assert!(section.contains("### `read`"));
