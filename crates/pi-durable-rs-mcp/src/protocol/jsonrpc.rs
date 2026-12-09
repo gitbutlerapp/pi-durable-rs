@@ -7,6 +7,7 @@
 //! - `js_string` is `String(value)` for wire JSON.
 
 use pi_durable_rs_js::DropDeep;
+pub use pi_durable_rs_js::js_string;
 use serde::de::Deserializer;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -271,31 +272,6 @@ impl Default for McpAbortError {
 /// The object a value is, when it is a plain object (not `null`, not an array).
 pub fn is_object(value: &Value) -> Option<&Map<String, Value>> {
     value.as_object()
-}
-
-/// `String(value)` for a JSON value.
-pub fn js_string(value: &Value) -> String {
-    match value {
-        Value::Null => "null".to_string(),
-        Value::Bool(flag) => flag.to_string(),
-        Value::Number(number) => {
-            pi_durable_rs_js::number_to_string(number.as_f64().unwrap_or(f64::NAN))
-        }
-        Value::String(text) => text.clone(),
-        Value::Array(items) => items
-            .iter()
-            .map(|item| match item {
-                Value::Null => String::new(),
-                Value::Bool(_)
-                | Value::Number(_)
-                | Value::String(_)
-                | Value::Array(_)
-                | Value::Object(_) => js_string(item),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_string(),
-    }
 }
 
 pub fn is_json_rpc_id(value: &Value) -> bool {

@@ -13,6 +13,7 @@
 //!   exceeded") where JavaScript throws a RangeError; the native stack grows as needed instead of overflowing, which
 //!   would abort the process.
 
+pub use pi_durable_rs_js::js_string;
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
@@ -565,28 +566,6 @@ pub fn dependent_required_check(entries: Vec<(String, Vec<Value>)>) -> Check {
         }
         true
     })
-}
-
-/// JavaScript's `String(v)` of a JSON value, as a property key.
-pub fn js_string(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => pi_durable_rs_js::number_to_string(n.as_f64().unwrap_or(f64::NAN)),
-        Value::Bool(b) => b.to_string(),
-        Value::Null => "null".to_string(),
-        Value::Array(items) => items
-            .iter()
-            .map(|x| {
-                if x.is_null() {
-                    String::new()
-                } else {
-                    js_string(x)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_string(),
-    }
 }
 
 /// `dependentSchemas` (`v` is an object).

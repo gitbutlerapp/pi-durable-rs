@@ -104,16 +104,6 @@ fn discovery_namespace(namespace: &ToolNamespace) -> DiscoveryNamespace<'_> {
 
 /// The namespace of each tool the extensions bring, by tool name: its extension's `namespace`. A tool several
 /// extensions name belongs to the first one's (with none when the first declares none).
-pub fn namespaces_of<T: AsToolRegistration>(
-    extensions: &[Arc<Extension<T>>],
-) -> HashMap<String, ToolNamespace> {
-    tool_namespaces(extensions)
-        .into_iter()
-        .map(|(name, namespace)| (name.to_owned(), namespace.clone()))
-        .collect()
-}
-
-/// [`namespaces_of`], borrowing from the extensions.
 fn tool_namespaces<T: AsToolRegistration>(
     extensions: &[Arc<Extension<T>>],
 ) -> HashMap<&str, &ToolNamespace> {
