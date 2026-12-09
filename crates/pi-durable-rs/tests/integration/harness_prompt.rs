@@ -6,8 +6,8 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_durable_rs::documents::AnyDocToken;
 use pi_durable_rs::harness::types::{
-    Agent, CommitValue, Conversation, PromptInput, PromptSection, RenderSection, ToolRegistration,
-    downcast_commit,
+    Agent, CommitValue, ContextView, Conversation, PromptInput, PromptSection, RenderSection,
+    ToolRegistration, downcast_commit,
 };
 use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::types::{
@@ -15,7 +15,9 @@ use pi_durable_rs::types::{
     JsonObject, Tx,
 };
 use pi_durable_rs_ai::types::{Message, ModelThinkingLevel, Tool};
-use pi_durable_rs_ai::utils::transcript::{get_current_tools, to_tool_declaration};
+use pi_durable_rs_ai::utils::transcript::{
+    declarations_equal, get_current_tools, to_tool_declaration,
+};
 use pi_durable_rs_js::AbortReason;
 use serde_json::{Value as JsonValue, json};
 
@@ -37,19 +39,46 @@ async fn commit<T: Send + 'static>(
     Ok(downcast_commit::<T>(value).expect("the commit's value"))
 }
 
-async fn append_all(conversation: &dyn Conversation, drafts: Vec<EntryDraft>) {
-    let id = conversation.id();
-    commit(conversation, move |tx| {
-        async move {
-            for draft in drafts {
-                tx.append_entry(id, draft).await?;
-            }
-            Ok(())
-        }
-        .boxed()
+/// The sections the model has now, in the order it has them: the conversation's system messages replayed.
+async fn shown_order(conversation: &dyn Conversation) -> Vec<String> {
+    let view = conversation.context(&context(), None).await.unwrap();
+    pi_durable_rs::harness::prompt::replay_sections(&view.messages)
+        .into_keys()
+        .collect()
+}
+
+/// Whether planning against `view` writes a baseline: a head marker with no `pi.system` entry after it.
+fn rebaselines(view: &ContextView) -> bool {
+    view.head.as_ref().is_some_and(|head| {
+        !view
+            .entries
+            .iter()
+            .any(|entry| entry.kind == "pi.system" && entry.id > head.id)
     })
-    .await
-    .unwrap();
+}
+
+/// Plans against `conversation`'s context and appends the entry, if any: the view planned against and the entry.
+async fn plan_and_append(
+    conversation: &dyn Conversation,
+    desired: &[(&str, &str)],
+    tools: &[Tool],
+) -> (ContextView, Option<EntryDraft>) {
+    let view = conversation.context(&context(), None).await.unwrap();
+    let draft =
+        pi_durable_rs::harness::prompt::plan_system_entry(&view, &desired_map(desired), tools, 7.0);
+    if let Some(draft) = draft.clone() {
+        let id = conversation.id();
+        commit(conversation, move |tx| {
+            async move {
+                tx.append_entry(id, draft).await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+    }
+    (view, draft)
 }
 
 fn desired_map(desired: &[(&str, &str)]) -> IndexMap<String, String> {
@@ -66,12 +95,11 @@ fn system_message(draft: &EntryDraft) -> &pi_durable_rs_ai::types::SystemMessage
     }
 }
 
-/// Plan against the current context, append the plan, and check that replay then yields `desired` in order.
+/// Plan against the current context, append the plan, and check that replay then yields `desired`'s values: after a
+/// head cut (a baseline) in `desired`'s order, otherwise with the sections shown before keeping their places and the new
+/// ones after them. The planned entry as a list (none or one).
 async fn apply(conversation: &dyn Conversation, desired: &[(&str, &str)]) -> Vec<JsonValue> {
-    let view = conversation.context(&context(), None).await.unwrap();
-    let drafts =
-        pi_durable_rs::harness::prompt::plan_system_entries(&view, &desired_map(desired), &[], 7.0);
-    append_all(conversation, drafts.clone()).await;
+    let (view, draft) = plan_and_append(conversation, desired, &[]).await;
     let replayed = pi_durable_rs::harness::prompt::replay_sections(
         &conversation
             .context(&context(), None)
@@ -79,34 +107,47 @@ async fn apply(conversation: &dyn Conversation, desired: &[(&str, &str)]) -> Vec
             .unwrap()
             .messages,
     );
-    assert_eq!(
-        replayed.into_iter().collect::<Vec<_>>(),
-        desired_map(desired).into_iter().collect::<Vec<_>>()
+    let desired_values = desired_map(desired);
+    let mut replayed_sorted: Vec<_> = replayed.clone().into_iter().collect();
+    replayed_sorted.sort();
+    let mut desired_sorted: Vec<_> = desired_values.clone().into_iter().collect();
+    desired_sorted.sort();
+    assert_eq!(replayed_sorted, desired_sorted);
+    let replayed_keys: Vec<&String> = replayed.keys().collect();
+    if rebaselines(&view) {
+        assert_eq!(replayed_keys, desired_values.keys().collect::<Vec<_>>());
+    } else {
+        let kept: Vec<String> = pi_durable_rs::harness::prompt::replay_sections(&view.messages)
+            .into_keys()
+            .filter(|key| desired_values.contains_key(key))
+            .collect();
+        assert_eq!(
+            replayed_keys[..kept.len()],
+            kept.iter().collect::<Vec<_>>()[..]
+        );
+    }
+    let Some(draft) = draft else {
+        return Vec::new();
+    };
+    let message = system_message(&draft);
+    assert_match_object(
+        &serde_json::to_value(message).unwrap(),
+        &json!({ "role": "system", "content": "", "timestamp": 7.0 }),
     );
-    drafts
-        .iter()
-        .map(|draft| {
-            let message = system_message(draft);
-            assert_match_object(
-                &serde_json::to_value(message).unwrap(),
-                &json!({ "role": "system", "content": "", "timestamp": 7.0 }),
-            );
-            let omit = draft.edits.as_ref().map(|edits| {
-                edits
-                    .iter()
-                    .map(|edit| {
-                        assert_eq!(edit.action, ContextEditAction::Omit);
-                        edit.target
-                    })
-                    .collect::<Vec<_>>()
-            });
-            let sections = serde_json::to_value(message.sections.as_ref().unwrap()).unwrap();
-            match omit {
-                None => json!({ "sections": sections }),
-                Some(omit) => json!({ "sections": sections, "omit": omit }),
-            }
-        })
-        .collect()
+    let omit = draft.edits.as_ref().map(|edits| {
+        edits
+            .iter()
+            .map(|edit| {
+                assert_eq!(edit.action, ContextEditAction::Omit);
+                edit.target
+            })
+            .collect::<Vec<_>>()
+    });
+    let sections = serde_json::to_value(message.sections.as_ref().unwrap()).unwrap();
+    vec![match omit {
+        None => json!({ "sections": sections }),
+        Some(omit) => json!({ "sections": sections, "omit": omit }),
+    }]
 }
 
 async fn root() -> Arc<dyn Conversation> {
@@ -403,30 +444,41 @@ mod system_prompt_preparation {
     }
 
     #[tokio::test]
-    async fn rewrites_order_only_changes_and_re_additions_as_two_entries() {
+    async fn sends_nothing_for_order_only_changes_and_patches_new_and_returning_sections_as_one_key_each_keeping_the_shown_order()
+     {
         let conversation = root().await;
         apply(&*conversation, &[("a", "1"), ("b", "2")]).await;
+        // The same values in another order: nothing to send.
         assert_eq!(
             apply(&*conversation, &[("b", "2"), ("a", "1")]).await,
-            [
-                json!({ "sections": { "a": null, "b": null } }),
-                json!({ "sections": { "b": "2", "a": "1" } }),
-            ]
+            Vec::<JsonValue>::new()
         );
+        assert_eq!(shown_order(&*conversation).await, ["a", "b"]);
+        // A section new before an existing one appends: one key, no removals.
+        assert_eq!(
+            apply(&*conversation, &[("a", "1"), ("x", "9"), ("b", "2")]).await,
+            [json!({ "sections": { "x": "9" } })]
+        );
+        assert_eq!(shown_order(&*conversation).await, ["a", "b", "x"]);
         let readded = root().await;
         apply(&*readded, &[("a", "1"), ("b", "2"), ("c", "3")]).await;
         assert_eq!(
             apply(&*readded, &[("a", "1"), ("c", "3")]).await,
             [json!({ "sections": { "b": null } })]
         );
-        // Patching would append `b` after `c`.
+        // Coming back, it appends after `c`.
         assert_eq!(
             apply(&*readded, &[("a", "1"), ("b", "2"), ("c", "3")]).await,
-            [
-                json!({ "sections": { "a": null, "c": null } }),
-                json!({ "sections": { "a": "1", "b": "2", "c": "3" } }),
-            ]
+            [json!({ "sections": { "b": "2" } })]
         );
+        assert_eq!(shown_order(&*readded).await, ["a", "c", "b"]);
+        // The next baseline restores the desired order.
+        marker(&*readded, DraftHead::SelfEntry).await;
+        assert_eq!(
+            apply(&*readded, &[("a", "1"), ("b", "2"), ("c", "3")]).await,
+            [json!({ "sections": { "a": "1", "b": "2", "c": "3" } })]
+        );
+        assert_eq!(shown_order(&*readded).await, ["a", "b", "c"]);
     }
 
     #[tokio::test]
@@ -501,33 +553,28 @@ mod tool_loadout_preparation {
         }
     }
 
-    /// Plan tools only, append the plan, check that replay offers `tools` in order, and return each message's
-    /// changes.
+    /// The tools the model is offered now, by name, in the order it has them.
+    async fn offered_order(conversation: &dyn Conversation) -> Vec<String> {
+        let view = conversation.context(&context(), None).await.unwrap();
+        get_current_tools(&view.messages)
+            .into_iter()
+            .map(|tool| tool.name)
+            .collect()
+    }
+
+    fn names(tools: &[Tool]) -> Vec<&str> {
+        tools.iter().map(|tool| tool.name.as_str()).collect()
+    }
+
+    /// Plan tools only, append the plan, check that replay offers `tools`' declarations (after a head cut, a baseline,
+    /// in `tools`' order; otherwise the ones offered before and unchanged keeping their places, the rest after them),
+    /// and return the planned entry's changes as a list (none or one).
     async fn apply_tools(
         conversation: &dyn Conversation,
         tools: &[Tool],
         sections: &[(&str, &str)],
     ) -> Vec<JsonValue> {
-        apply_tools_offering(conversation, tools, sections, tools).await
-    }
-
-    /// `apply_tools`, checking that replay offers `offered` in order. With change 3 of the app's patch
-    /// (03-tool-state-changes) the planner leaves the replayed order alone, so replay can offer `tools` in another
-    /// order.
-    async fn apply_tools_offering(
-        conversation: &dyn Conversation,
-        tools: &[Tool],
-        sections: &[(&str, &str)],
-        offered_order: &[Tool],
-    ) -> Vec<JsonValue> {
-        let view = conversation.context(&context(), None).await.unwrap();
-        let drafts = pi_durable_rs::harness::prompt::plan_system_entries(
-            &view,
-            &desired_map(sections),
-            tools,
-            7.0,
-        );
-        append_all(conversation, drafts.clone()).await;
+        let (view, draft) = plan_and_append(conversation, sections, tools).await;
         let offered = get_current_tools(
             &conversation
                 .context(&context(), None)
@@ -535,43 +582,50 @@ mod tool_loadout_preparation {
                 .unwrap()
                 .messages,
         );
-        assert_eq!(
-            offered,
-            offered_order
-                .iter()
-                .map(to_tool_declaration)
-                .collect::<Vec<_>>()
-        );
-        drafts
-            .iter()
-            .map(|draft| {
-                let message = system_message(draft);
-                let mut changes = serde_json::Map::new();
-                if let Some(removed) = &message.tools_removed {
-                    changes.insert(
-                        "removed".to_owned(),
-                        json!(removed.iter().map(|tool| &tool.name).collect::<Vec<_>>()),
-                    );
-                }
-                if let Some(added) = &message.tools_added {
-                    changes.insert(
-                        "added".to_owned(),
-                        json!(added.iter().map(|tool| &tool.name).collect::<Vec<_>>()),
-                    );
-                }
-                if let Some(sections) = &message.sections {
-                    changes.insert(
-                        "sections".to_owned(),
-                        serde_json::to_value(sections).unwrap(),
-                    );
-                }
-                JsonValue::Object(changes)
-            })
-            .collect()
+        let by_name = |list: &[Tool]| -> std::collections::BTreeMap<String, Tool> {
+            list.iter()
+                .map(|tool| (tool.name.clone(), tool.clone()))
+                .collect()
+        };
+        let declared: Vec<Tool> = tools.iter().map(to_tool_declaration).collect();
+        assert_eq!(by_name(&offered), by_name(&declared));
+        if rebaselines(&view) {
+            assert_eq!(names(&offered), names(tools));
+        } else {
+            let unchanged: Vec<Tool> = get_current_tools(&view.messages)
+                .into_iter()
+                .filter(|tool| tools.iter().any(|next| declarations_equal(next, tool)))
+                .collect();
+            assert_eq!(names(&offered)[..unchanged.len()], names(&unchanged)[..]);
+        }
+        let Some(draft) = draft else {
+            return Vec::new();
+        };
+        let message = system_message(&draft);
+        let mut changes = serde_json::Map::new();
+        if let Some(removed) = &message.tools_removed {
+            changes.insert(
+                "removed".to_owned(),
+                json!(removed.iter().map(|tool| &tool.name).collect::<Vec<_>>()),
+            );
+        }
+        if let Some(added) = &message.tools_added {
+            changes.insert(
+                "added".to_owned(),
+                json!(added.iter().map(|tool| &tool.name).collect::<Vec<_>>()),
+            );
+        }
+        if let Some(sections) = &message.sections {
+            changes.insert(
+                "sections".to_owned(),
+                serde_json::to_value(sections).unwrap(),
+            );
+        }
+        vec![JsonValue::Object(changes)]
     }
 
     #[tokio::test]
-    async fn adds_removes_replaces_changed_declarations_and_rewrites_the_order_when_needed() {
+    async fn adds_removes_and_replaces_changed_declarations_keeping_the_offered_order() {
         let conversation = root().await;
         let (a, b, c) = (
             declaration("a", None),
@@ -594,46 +648,39 @@ mod tool_loadout_preparation {
             apply_tools(&*conversation, &[a.clone(), c.clone()], &[]).await,
             [json!({ "removed": ["b"] })]
         );
-        // A changed declaration at the end is removed and re-added in place.
-        let c2 = declaration("c", Some("changed"));
-        assert_eq!(
-            apply_tools(&*conversation, &[a.clone(), c2.clone()], &[]).await,
-            [json!({ "removed": ["c"], "added": ["c"] })]
-        );
-        // A changed declaration in the middle is removed and re-added; the other tools stay declared as they are.
+        // A changed declaration is removed and re-added: it moves to the end, the others stay.
         let a2 = declaration("a", Some("changed"));
         assert_eq!(
-            apply_tools_offering(
-                &*conversation,
-                &[a2.clone(), c2.clone()],
-                &[],
-                &[c2.clone(), a2.clone()]
-            )
-            .await,
+            apply_tools(&*conversation, &[a2.clone(), c.clone()], &[]).await,
             [json!({ "removed": ["a"], "added": ["a"] })]
         );
-        // Order-only change: nothing is declared again.
+        assert_eq!(offered_order(&*conversation).await, ["c", "a"]);
+        // The same declarations in another order: nothing to send.
         assert_eq!(
-            apply_tools_offering(
-                &*conversation,
-                &[c2.clone(), a2.clone()],
-                &[],
-                &[c2.clone(), a2.clone()]
-            )
-            .await,
+            apply_tools(&*conversation, &[a2.clone(), c.clone()], &[]).await,
             Vec::<JsonValue>::new()
         );
+        // A tool new before an offered one appends: one addition, no removals.
+        assert_eq!(
+            apply_tools(&*conversation, &[b.clone(), a2.clone(), c.clone()], &[]).await,
+            [json!({ "added": ["b"] })]
+        );
+        assert_eq!(offered_order(&*conversation).await, ["c", "a", "b"]);
         assert_eq!(
             apply_tools(&*conversation, &[], &[]).await,
-            [json!({ "removed": ["c", "a"] })]
+            [json!({ "removed": ["c", "a", "b"] })]
         );
     }
 
     #[tokio::test]
-    async fn puts_tool_changes_on_the_last_section_entry_and_re_declares_every_tool_after_a_head_cut()
+    async fn puts_tool_changes_on_the_section_entry_and_re_declares_every_tool_in_order_after_a_head_cut()
      {
         let conversation = root().await;
-        let (a, b) = (declaration("a", None), declaration("b", None));
+        let (a, b, c) = (
+            declaration("a", None),
+            declaration("b", None),
+            declaration("c", None),
+        );
         assert_eq!(
             apply_tools(
                 &*conversation,
@@ -643,7 +690,18 @@ mod tool_loadout_preparation {
             .await,
             [json!({ "added": ["a"], "sections": { "x": "1", "y": "2" } })]
         );
-        // Section order changes need two entries; the tool change rides on the second.
+        let id = conversation.id();
+        let kept = commit(&*conversation, move |tx| {
+            async move {
+                let mut draft = EntryDraft::new("pi.user");
+                draft.model = Some(vec![Message::User(user("keep"))]);
+                Ok(tx.append_entry(id, draft).await?.id)
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        // A section order change alone sends nothing: the tool change has an entry of its own.
         assert_eq!(
             apply_tools(
                 &*conversation,
@@ -651,20 +709,51 @@ mod tool_loadout_preparation {
                 &[("y", "2"), ("x", "1")]
             )
             .await,
-            [
-                json!({ "sections": { "x": null, "y": null } }),
-                json!({ "added": ["b"], "sections": { "y": "2", "x": "1" } }),
-            ]
+            [json!({ "added": ["b"] })]
         );
+        // A section and a tool change share one entry.
+        assert_eq!(
+            apply_tools(
+                &*conversation,
+                &[a.clone(), b.clone(), c.clone()],
+                &[("y", "2"), ("x", "10")]
+            )
+            .await,
+            [json!({ "added": ["c"], "sections": { "x": "10" } })]
+        );
+        // A tool order change alone sends nothing either.
+        assert_eq!(
+            apply_tools(
+                &*conversation,
+                &[c.clone(), b.clone(), a.clone()],
+                &[("y", "2"), ("x", "10")]
+            )
+            .await,
+            Vec::<JsonValue>::new()
+        );
+        // A head keeping the deltas that declared `b` and `c` (offered as a, b, c): the baseline omits them and
+        // declares every tool in the desired order.
+        marker(&*conversation, DraftHead::Entry(kept)).await;
+        assert_eq!(
+            apply_tools(
+                &*conversation,
+                &[c.clone(), b.clone(), a.clone()],
+                &[("y", "2"), ("x", "10")]
+            )
+            .await,
+            [json!({ "added": ["c", "b", "a"], "sections": { "y": "2", "x": "10" } })]
+        );
+        assert_eq!(offered_order(&*conversation).await, ["c", "b", "a"]);
+        // After a head that cuts everything, the same.
         marker(&*conversation, DraftHead::SelfEntry).await;
         assert_eq!(
             apply_tools(
                 &*conversation,
-                &[a.clone(), b.clone()],
-                &[("y", "2"), ("x", "1")]
+                &[c.clone(), b.clone(), a.clone()],
+                &[("y", "2"), ("x", "10")]
             )
             .await,
-            [json!({ "added": ["a", "b"], "sections": { "y": "2", "x": "1" } })]
+            [json!({ "added": ["c", "b", "a"], "sections": { "y": "2", "x": "10" } })]
         );
     }
 }

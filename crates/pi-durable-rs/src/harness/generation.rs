@@ -45,9 +45,7 @@ use crate::harness::live::{
     cut_off_too_often, end_run, salvageable,
 };
 use crate::harness::partial_changes::PartialChanges;
-use crate::harness::prompt::{
-    ReportSection, plan_system_entries, render_sections, replay_sections,
-};
+use crate::harness::prompt::{ReportSection, plan_system_entry, render_sections, replay_sections};
 use crate::harness::provider::ensure_provider_session_id;
 use crate::harness::registry::BUILTIN_TASKS;
 use crate::harness::scheduler::{RuntimeHookApi, ended_by_crashes, hook_api};
@@ -490,7 +488,7 @@ impl std::error::Error for HookTaskRequestsRejected {}
 
 // The phases.
 
-/// Render the system prompt and tool loadout and append the positional `pi.system` entries they need, then move to
+/// Render the system prompt and tool loadout and append the positional `pi.system` entry they need, then move to
 /// `request`. The agent and settings resolved here are fixed for this request. Only the Harness writes model context
 /// to a busy conversation, so the context read here is still current at the commit; display-only entries may land
 /// meanwhile.
@@ -595,11 +593,11 @@ async fn prepare(task: Running, runtime: Runtime, context: Context) -> Result<()
     };
     let desired = render_sections(&agent.sections, input, &shown, report, &context).await?;
     let tools: Vec<_> = agent.tools.iter().map(|tool| tool.tool()).collect();
-    let entries = plan_system_entries(&view, &desired, &tools, runtime.now()?);
+    let entry = plan_system_entry(&view, &desired, &tools, runtime.now()?);
     let threshold = if compacted.is_none() {
         threshold_compaction(
             &view,
-            &entries,
+            entry.as_ref(),
             resolved.context_window,
             &compaction_policy(&settings, &model, agent.compaction.as_ref()),
         )
@@ -648,7 +646,7 @@ async fn prepare(task: Running, runtime: Runtime, context: Context) -> Result<()
                         tx.latest_entry_id(conversation_id).await?.ok_or_else(|| {
                             error(format!("Conversation {conversation_id} has no entry"))
                         })?;
-                    for entry in entries {
+                    if let Some(entry) = entry {
                         cutoff = append_typed(
                             tx,
                             conversation_id,
@@ -1273,10 +1271,11 @@ enum Threshold {
 
 /// Which threshold compaction preparation starts before its request: `blocking` above
 /// `contextWindow - reserveTokens`, `background` above the background threshold, and only when range selection finds
-/// a cut. The caller starts a background one only while no compaction is listed.
+/// a cut, counting the `pi.system` entry preparation is about to append (`planned`). The caller starts a background one
+/// only while no compaction is listed.
 fn threshold_compaction(
     view: &ContextView,
-    planned: &[EntryDraft],
+    planned: Option<&EntryDraft>,
     context_window: f64,
     policy: &CompactionPolicy,
 ) -> Option<Threshold> {
@@ -1284,9 +1283,8 @@ fn threshold_compaction(
         return None;
     }
     let extra: Vec<Message> = planned
-        .iter()
-        .flat_map(|entry| entry.model.clone().unwrap_or_default())
-        .collect();
+        .and_then(|entry| entry.model.clone())
+        .unwrap_or_default();
     let tokens = estimate_context(view, &extra);
     let blocking = context_window - policy.reserve_tokens;
     let background = blocking - policy.background_tokens;

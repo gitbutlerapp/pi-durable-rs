@@ -81,25 +81,23 @@ pub async fn render_sections<T: AsToolRegistration>(
     Ok(desired)
 }
 
-type ToolChanges = ToolStateChanges;
-
-/// Plan the `pi.system` entries that make the replayed sections of `view` equal `desired` in values and order, and its
-/// replayed tools equal `tools` in values. Each draft is a `pi.system` entry (`TypedEntryDraft<never>`).
+/// Plan the `pi.system` entry that makes the replayed sections and tools of `view` equal `desired` and `tools` in
+/// values; `None` when nothing needs appending. The draft is a `pi.system` entry (`TypedEntryDraft<never>`).
 ///
-/// - A head marker with no later `pi.system` entry in context: one complete baseline that omits every retained
-///   earlier `pi.system` entry, written even when it restates the replayed values.
-/// - Otherwise, when a minimal section patch would leave a different order: remove every shown section, then re-add
-///   every desired section in order.
-/// - Otherwise the minimal patch of changed values and `null` removals, or nothing.
-///
-/// Tool changes ride on the last planned entry, or on one entry of their own: only the tools added, removed or
-/// changed, so an unchanged tool is never declared again, wherever the desired order puts it.
-pub fn plan_system_entries(
+/// - A head marker with no later `pi.system` entry in context: a complete baseline in the desired order that omits
+///   every retained earlier `pi.system` entry, written even when it restates the replayed values.
+/// - Otherwise the minimal section patch (changed values, new sections, `null` removals) with the minimal tool changes
+///   (pi-ai's `get_tool_state_changes`, as the coding agent declares them: new and changed declarations added, gone
+///   and changed ones removed). A section keeps the place the model has it in, also when its value changes; a new one
+///   or one that comes back appends. A tool keeps its place unless its declaration changed: new and changed ones
+///   append. So the shown order may differ from the desired one until the next baseline (restating everything to
+///   restore the order would re-send the whole prompt or tool set for no change in meaning).
+pub fn plan_system_entry(
     view: &ContextView,
     desired: &IndexMap<String, String>,
     tools: &[Tool],
     timestamp: f64,
-) -> Vec<EntryDraft> {
+) -> Option<EntryDraft> {
     if let Some(head) = &view.head
         && !view
             .entries
@@ -121,62 +119,32 @@ pub fn plan_system_entries(
             .collect();
         let mut baseline = system_entry(
             Some(sections),
-            Some(&ToolChanges {
+            &ToolStateChanges {
                 tools_removed: Vec::new(),
                 tools_added: tools.iter().map(to_tool_declaration).collect(),
-            }),
+            },
             timestamp,
         );
         if !edits.is_empty() {
             baseline.edits = Some(edits);
         }
-        return vec![into_draft(baseline)];
+        return Some(into_draft(baseline));
     }
     let sections = plan_sections(&replay_sections(&view.messages), desired);
     let changes = get_tool_state_changes(&get_current_tools(&view.messages), tools);
-    if changes.tools_removed.is_empty() && changes.tools_added.is_empty() {
-        return sections
-            .into_iter()
-            .map(|patch| into_draft(system_entry(Some(patch), None, timestamp)))
-            .collect();
+    let tools_changed = !changes.tools_removed.is_empty() || !changes.tools_added.is_empty();
+    if sections.is_none() && !tools_changed {
+        return None;
     }
-    if sections.is_empty() {
-        return vec![into_draft(system_entry(None, Some(&changes), timestamp))];
-    }
-    let last = sections.len() - 1;
-    sections
-        .into_iter()
-        .enumerate()
-        .map(|(index, patch)| {
-            let tools = (index == last).then_some(&changes);
-            into_draft(system_entry(Some(patch), tools, timestamp))
-        })
-        .collect()
+    Some(into_draft(system_entry(sections, &changes, timestamp)))
 }
 
-/// Section patches: none, the minimal patch, or a remove-all/re-add-all pair when the order would differ.
+/// The minimal section patch from `shown` to `desired`: each changed or new value, `null` for each section gone;
+/// `None` when the values are equal. Order is not compared (see `plan_system_entry`).
 fn plan_sections(
     shown: &IndexMap<String, String>,
     desired: &IndexMap<String, String>,
-) -> Vec<IndexMap<String, Option<String>>> {
-    let patched_order = shown
-        .keys()
-        .filter(|key| desired.contains_key(*key))
-        .chain(desired.keys().filter(|key| !shown.contains_key(*key)));
-    let desired_order: Vec<&String> = desired.keys().collect();
-    if patched_order
-        .enumerate()
-        .any(|(index, key)| desired_order.get(index) != Some(&key))
-    {
-        return vec![
-            shown.keys().map(|key| (key.clone(), None)).collect(),
-            desired
-                .iter()
-                .map(|(key, value)| (key.clone(), Some(value.clone())))
-                .collect(),
-        ];
-    }
-
+) -> Option<IndexMap<String, Option<String>>> {
     let mut patch = IndexMap::new();
     for (key, value) in shown {
         let next = desired.get(key);
@@ -189,28 +157,20 @@ fn plan_sections(
             patch.insert(key.clone(), Some(value.clone()));
         }
     }
-    if patch.is_empty() {
-        Vec::new()
-    } else {
-        vec![patch]
-    }
+    (!patch.is_empty()).then_some(patch)
 }
 
 fn system_entry(
     sections: Option<IndexMap<String, Option<String>>>,
-    tools: Option<&ToolChanges>,
+    tools: &ToolStateChanges,
     timestamp: f64,
 ) -> TypedEntryDraft<NoData> {
     let message = SystemMessage {
         role: SystemRole::System,
         content: SystemMessageContent::Text(String::new()),
         sections,
-        tools_removed: tools
-            .filter(|tools| !tools.tools_removed.is_empty())
-            .map(|tools| tools.tools_removed.clone()),
-        tools_added: tools
-            .filter(|tools| !tools.tools_added.is_empty())
-            .map(|tools| tools.tools_added.clone()),
+        tools_removed: (!tools.tools_removed.is_empty()).then(|| tools.tools_removed.clone()),
+        tools_added: (!tools.tools_added.is_empty()).then(|| tools.tools_added.clone()),
         timestamp,
         json: Default::default(),
     };
@@ -323,18 +283,18 @@ mod tests {
             system(json!({ "a": "A", "b": "B" })),
             tools_message(&[tool("read", "r"), tool("edit", "e")]),
         ]);
-        let planned = plan_system_entries(
+        let planned = plan_system_entry(
             &shown,
             &sections(&[("a", "A2")]),
             &[tool("read", "r"), tool("edit", "e2")],
             5.0,
-        );
-        assert_eq!(planned.len(), 1);
-        assert_eq!(planned[0].kind, "pi.system");
+        )
+        .expect("an entry");
+        assert_eq!(planned.kind, "pi.system");
         // The stored JSON text, so the key order counts: the TypeScript pi-durable writes `toolsRemoved` before
         // `toolsAdded`.
         assert_eq!(
-            model_text(&planned[0]),
+            model_text(&planned),
             concat!(
                 r#"[{"role":"system","content":"","sections":{"a":"A2","b":null},"#,
                 r#""toolsRemoved":[{"name":"edit"}],"#,
@@ -343,40 +303,35 @@ mod tests {
             )
         );
         assert_eq!(
-            plan_system_entries(
+            plan_system_entry(
                 &shown,
                 &sections(&[("a", "A"), ("b", "B")]),
                 &[tool("read", "r"), tool("edit", "e")],
                 5.0
             ),
-            Vec::<EntryDraft>::new()
+            None
         );
     }
 
     #[test]
-    fn a_different_section_order_re_adds_every_section_but_only_changed_tools() {
+    fn a_different_section_order_sends_only_the_changed_tools() {
         let shown = view(vec![
             system(json!({ "a": "A", "b": "B" })),
             tools_message(&[tool("read", "r"), tool("edit", "e")]),
         ]);
-        let planned = plan_system_entries(
+        let planned = plan_system_entry(
             &shown,
             &sections(&[("b", "B"), ("a", "A")]),
             &[tool("edit", "e2"), tool("read", "r")],
             5.0,
-        );
-        assert_eq!(planned.len(), 2);
+        )
+        .expect("an entry");
+        // The changed `edit` is declared again, the unchanged `read` is not, though the desired order puts `edit`
+        // first. The sections keep the order the model has them in.
         assert_eq!(
-            model(&planned[0])[0]["sections"],
-            json!({ "a": null, "b": null })
-        );
-        assert_eq!(model(&planned[0])[0].get("toolsAdded"), None);
-        // The changed `edit` is declared again, the unchanged `read` is not, though the
-        // desired order puts `edit` first.
-        assert_eq!(
-            model_text(&planned[1]),
+            model_text(&planned),
             concat!(
-                r#"[{"role":"system","content":"","sections":{"b":"B","a":"A"},"#,
+                r#"[{"role":"system","content":"","#,
                 r#""toolsRemoved":[{"name":"edit"}],"#,
                 r#""toolsAdded":[{"name":"edit","description":"e2","parameters":{"type":"object"}}],"#,
                 r#""timestamp":5}]"#
@@ -385,19 +340,19 @@ mod tests {
     }
 
     #[test]
-    fn a_different_tool_order_alone_plans_nothing() {
+    fn a_different_tool_or_section_order_alone_plans_nothing() {
         let shown = view(vec![
-            system(json!({ "a": "A" })),
+            system(json!({ "a": "A", "b": "B" })),
             tools_message(&[tool("read", "r"), tool("edit", "e")]),
         ]);
         assert_eq!(
-            plan_system_entries(
+            plan_system_entry(
                 &shown,
-                &sections(&[("a", "A")]),
+                &sections(&[("b", "B"), ("a", "A")]),
                 &[tool("edit", "e"), tool("read", "r")],
                 5.0
             ),
-            Vec::<EntryDraft>::new()
+            None
         );
     }
 
@@ -429,14 +384,14 @@ mod tests {
     fn a_changed_or_new_tool_is_declared_alone_wherever_it_sits() {
         let mut messages = vec![system(json!({ "a": "A" }))];
         let mut offer = |tools: &[Tool]| -> Vec<String> {
-            let planned = plan_system_entries(
+            let planned = plan_system_entry(
                 &view(messages.clone()),
                 &sections(&[("a", "A")]),
                 tools,
                 5.0,
             );
             let mut added = Vec::new();
-            for draft in planned {
+            if let Some(draft) = planned {
                 for message in draft.model.unwrap() {
                     if let Message::System(system) = &message {
                         added.extend(
@@ -503,25 +458,22 @@ mod tests {
             contributions: Vec::new(),
             messages: vec![system(json!({ "a": "A" }))],
         };
-        let planned = plan_system_entries(
+        let planned = plan_system_entry(
             &context,
             &sections(&[("a", "A")]),
             &[tool("read", "r")],
             9.0,
-        );
-        assert_eq!(planned.len(), 1);
+        )
+        .expect("a baseline");
         assert_eq!(
-            serde_json::to_value(&planned[0].edits).unwrap(),
+            serde_json::to_value(&planned.edits).unwrap(),
             json!([{ "target": 3, "action": "omit" }])
         );
-        assert_eq!(model(&planned[0])[0]["sections"], json!({ "a": "A" }));
-        assert_eq!(
-            model(&planned[0])[0]["toolsAdded"][0]["name"],
-            json!("read")
-        );
+        assert_eq!(model(&planned)[0]["sections"], json!({ "a": "A" }));
+        assert_eq!(model(&planned)[0]["toolsAdded"][0]["name"], json!("read"));
         // The stored order of a typed append: the content fields, then `kind`.
         assert_eq!(
-            planned[0].key_order.keys().collect::<Vec<_>>(),
+            planned.key_order.keys().collect::<Vec<_>>(),
             vec!["model", "data", "head", "edits", "kind"]
         );
     }
