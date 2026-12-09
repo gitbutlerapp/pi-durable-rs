@@ -8,7 +8,7 @@ pub use codemode::{
     CodemodeNestedCall, CodemodeToolDetails, CodemodeToolInput, CodemodeToolOptions,
     create_codemode_extension, create_codemode_tool,
 };
-pub use describe::{DEFAULT_CODEMODE_INLINE_BUDGET, namespaces_of};
+pub use describe::{DEFAULT_CODEMODE_INLINE_BUDGET, discovery_catalog, namespaces_of};
 
 #[cfg(test)]
 mod tests {
@@ -34,6 +34,6 @@ mod tests {
             ]
         );
         assert_eq!(extension.sections.as_ref().map(Vec::len), Some(1));
-        assert_eq!(DEFAULT_CODEMODE_INLINE_BUDGET, 3000.0);
+        assert_eq!(DEFAULT_CODEMODE_INLINE_BUDGET, 0.0);
     }
 }

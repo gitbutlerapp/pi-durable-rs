@@ -43,7 +43,7 @@ fn is_line_terminator(c: char) -> bool {
 }
 
 /// `IDENTIFIER`: `/^[A-Za-z_$][A-Za-z0-9_$]*$/`.
-fn is_identifier(name: &str) -> bool {
+pub(crate) fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     let Some(first) = chars.next() else {
         return false;
@@ -183,6 +183,127 @@ pub fn render_tool_output_type(schema: Option<&CodemodeJsonSchema>) -> String {
         None => "unknown".to_owned(),
         Some(schema) => schema_to_type(schema, SchemaToTypeOptions::default()),
     }
+}
+
+/// What a call of tool `name` resolves to, in one line, or `None` for a string (a tool's text output, which hosts tell
+/// the model is the default): the field names of an object (`{ output, exit_code, full_output_path? }`, with
+/// object-typed fields one level deep and the values of `const` fields), the field names of each object in a union,
+/// the rendered type when it fits on one line, or a pointer to `api()` for anything longer. The full type of a large
+/// schema would otherwise be sent with every request (#11501).
+pub fn describe_tool_output(name: &str, schema: Option<&CodemodeJsonSchema>) -> Option<String> {
+    let rendered = render_tool_output_type(schema);
+    if rendered == "string" {
+        return None;
+    }
+    let fields = schema.and_then(|schema| {
+        describe_fields(schema, schema, 1).or_else(|| describe_union_fields(schema, schema))
+    });
+    if let Some(fields) = fields {
+        return Some(format!("`{fields}`"));
+    }
+    if !rendered.contains('\n') {
+        return Some(format!("`{rendered}`"));
+    }
+    Some(format!(
+        "a value; `await api({})` shows its type",
+        stringify(&Value::String(name.to_owned()))
+    ))
+}
+
+/// The field names of an object schema, `{ output, exit_code, full_output_path? }`, with the fields of object-typed
+/// fields `depth` levels deep: `{ content, structuredContent?: { results } }`, and the value of `const` fields:
+/// `{ action: "start", id }`. `None` for other schemas. Local `$ref`s resolve against `root`.
+fn describe_fields(schema: &Value, root: &CodemodeJsonSchema, depth: usize) -> Option<String> {
+    let Value::Object(resolved) = follow_ref(schema, root) else {
+        return None;
+    };
+    if resolved.get("type").and_then(Value::as_str) != Some("object") {
+        return None;
+    }
+    let properties: Vec<(String, &Value)> = match resolved.get("properties") {
+        Some(Value::Object(properties)) => pi_durable_rs_js::object_entries(properties)
+            .into_iter()
+            .map(|(name, field)| (name.clone(), field))
+            .collect(),
+        // `Object.entries` of an array: its indices.
+        Some(Value::Array(items)) => items
+            .iter()
+            .enumerate()
+            .map(|(index, field)| (index.to_string(), field))
+            .collect(),
+        _ => return None,
+    };
+    let required: Vec<&str> = match resolved.get("required") {
+        Some(Value::Array(names)) => names.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    let fields: Vec<String> = properties
+        .into_iter()
+        .map(|(name, field)| {
+            let const_value = match follow_ref(field, root) {
+                Value::Object(field) => field.get("const"),
+                _ => None,
+            };
+            let nested = match const_value {
+                Some(value) => Some(stringify(value)),
+                None if depth > 0 => describe_fields(field, root, depth - 1),
+                None => None,
+            };
+            let optional = if required.contains(&name.as_str()) {
+                ""
+            } else {
+                "?"
+            };
+            match nested {
+                Some(nested) => format!("{name}{optional}: {nested}"),
+                None => format!("{name}{optional}"),
+            }
+        })
+        .collect();
+    Some(format!("{{ {} }}", fields.join(", ")))
+}
+
+/// The field names of each variant of an `anyOf`/`oneOf` whose variants are all objects, joined by `|`.
+fn describe_union_fields(schema: &Value, root: &CodemodeJsonSchema) -> Option<String> {
+    let Value::Object(resolved) = follow_ref(schema, root) else {
+        return None;
+    };
+    // `anyOf ?? oneOf`: a null `anyOf` falls through too.
+    let variants = match resolved.get("anyOf") {
+        None | Some(Value::Null) => resolved.get("oneOf"),
+        any_of => any_of,
+    };
+    let Some(Value::Array(variants)) = variants else {
+        return None;
+    };
+    if variants.is_empty() {
+        return None;
+    }
+    let described = variants
+        .iter()
+        .map(|variant| describe_fields(variant, root, 0))
+        .collect::<Option<Vec<String>>>()?;
+    Some(described.join(" | "))
+}
+
+/// The subschema the local `$ref` chain of `schema` names in `root`, so MCP output schemas that put their models in
+/// `$defs` still show field names. Remote, missing, and cyclic references stop at the schema holding them.
+fn follow_ref<'a>(schema: &'a Value, root: &'a CodemodeJsonSchema) -> &'a Value {
+    let mut seen: HashSet<*const Value> = HashSet::new();
+    let mut current = schema;
+    while let Value::Object(object) = current
+        && !seen.contains(&std::ptr::from_ref(current))
+    {
+        let Some(Value::String(r#ref)) = object.get("$ref") else {
+            break;
+        };
+        let Some(target) = resolve_schema_ref(r#ref, root) else {
+            break;
+        };
+        seen.insert(std::ptr::from_ref(current));
+        current = target;
+    }
+    current
 }
 
 fn render_global(head: &str, global: &CodemodeTool, indent: &str) -> String {

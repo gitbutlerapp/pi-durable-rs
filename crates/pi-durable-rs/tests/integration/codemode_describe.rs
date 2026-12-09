@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use futures::FutureExt;
@@ -14,7 +13,8 @@ use pi_durable_rs_ai::providers::faux::{
     FauxAssistantMessageOptions, RegisterFauxProviderOptions, faux_assistant_message, faux_text,
 };
 use pi_durable_rs_codemode::CodemodeSandbox;
-use pi_durable_rs_schema::builders::{obj, str};
+use pi_durable_rs_schema::builders::{num, obj, str};
+use serde_json::Value;
 use serde_json::json;
 
 use crate::chat_support::{OpenChatOptions, all_entries, chat_setup, open_chat};
@@ -25,6 +25,7 @@ use crate::session_support::context;
 struct Extra {
     deferred: bool,
     callers: Option<Vec<ToolCaller>>,
+    structured_output_schema: Option<Value>,
 }
 
 fn tool(name: &str, description: &str, extra: Extra) -> ToolRegistration {
@@ -36,7 +37,7 @@ fn tool(name: &str, description: &str, extra: Extra) -> ToolRegistration {
         replay: None,
         execution_mode: None,
         prepare_arguments: None,
-        structured_output_schema: None,
+        structured_output_schema: extra.structured_output_schema,
         callers: extra.callers,
         deferred: extra.deferred,
         output_limits: None,
@@ -61,8 +62,19 @@ fn github() -> ToolNamespace {
     }
 }
 
-/// The intro of the `codemode` section.
-const SECTION_INTRO: &str = "Every tool you are offered directly can also be called as `await tools.<name>(args)`, with the same arguments. It resolves to a string, or to an object where its declaration says so: `await describeTool(name)` shows the declaration. Below are the tools scripts can call that you are not offered directly. Find the ones not listed with `searchTools()`.";
+/// `bash`, which resolves to `{ output, exitCode }` in scripts.
+fn bash() -> ToolRegistration {
+    tool(
+        "bash",
+        "Run a command.",
+        Extra {
+            structured_output_schema: Some(
+                obj([("output", str().into()), ("exitCode", num().into())]).into_value(),
+            ),
+            ..Extra::default()
+        },
+    )
+}
 
 /// An extension bringing `tools`, in `namespace` when given.
 fn extension(
@@ -82,11 +94,9 @@ mod code_mode_description_and_section {
     #[test]
     fn keeps_the_tool_description_the_same_for_every_conversation() {
         let text = codemode_description(false);
-        assert!(text.contains("`await tools.<name>({ ...args })`"));
-        assert!(text.contains("searchTools(query"));
-        assert!(text.contains(
-            "The `codemode` section of the system prompt lists the tools scripts can call"
-        ));
+        assert!(text.contains("`await tools.<name>(args)`"));
+        assert!(text.contains("`return await api(...)`"));
+        assert!(!text.contains("searchTools"));
         assert!(!text.contains("`models`"));
         assert!(codemode_description(true).contains("`models`"));
     }
@@ -117,31 +127,67 @@ mod code_mode_description_and_section {
     }
 
     #[test]
-    fn lists_ungrouped_tools_first_then_each_namespace_s_heading_and_description_then_its_declarations()
-     {
+    fn lists_each_namespace_in_one_line_then_the_names_of_the_other_tools() {
         let read = tool("read", "Read a file.", Extra::default());
         let issues = tool("list_issues", "List issues.", Extra::default());
         let section = codemode_section(
             &[read.clone(), issues.clone()],
-            &HashSet::new(),
+            &[
+                extension("coding", vec![read], None),
+                extension("github", vec![issues], Some(github())),
+            ],
+            0.0,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            section,
+            "Tools scripts can call: read\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__github: GitHub MCP server"
+        );
+    }
+
+    #[test]
+    fn with_a_budget_lists_ungrouped_tools_first_then_each_namespace_s_line_then_its_declarations()
+    {
+        let read = tool("read", "Read a file.", Extra::default());
+        let issues = tool("list_issues", "List issues.", Extra::default());
+        let section = codemode_section(
+            &[read.clone(), issues.clone()],
             &[
                 extension("coding", vec![read], None),
                 extension("github", vec![issues], Some(github())),
             ],
             3000.0,
+            &[],
         )
         .unwrap();
-        assert!(section.starts_with(&format!("{SECTION_INTRO}\n\n### `read`")));
         assert!(section.contains("### `read`\nRead a file."));
         assert!(section.contains("read(args: {"));
-        assert!(section.contains("## mcp__github\nGitHub MCP server"));
-        // Instructions only through describeNamespace().
+        assert!(section.contains("- mcp__github: GitHub MCP server"));
+        // Instructions only through api() and describeNamespace().
         assert!(!section.contains("owner/name"));
-        assert!(section.find("### `read`").unwrap() < section.find("## mcp__github").unwrap());
+        assert!(!section.contains("Tools scripts can call:"));
+        assert!(section.find("### `read`").unwrap() < section.find("- mcp__github").unwrap());
         assert!(
-            section.find("## mcp__github").unwrap() < section.find("### `list_issues`").unwrap()
+            section.find("- mcp__github").unwrap() < section.find("### `list_issues`").unwrap()
         );
         assert!(section.contains("Promise<string>"));
+    }
+
+    #[test]
+    fn starts_with_what_offered_tools_resolve_to_in_scripts_saying_nothing_of_those_that_resolve_to_text()
+     {
+        let read = tool("read", "Read a file.", Extra::default());
+        let bash = bash();
+        let extensions = [extension("coding", vec![read.clone(), bash.clone()], None)];
+        let none: [ToolRegistration; 0] = [];
+        assert_eq!(
+            codemode_section(&none, &extensions, 0.0, &[read.clone(), bash]).as_deref(),
+            Some(
+                "In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`."
+            )
+        );
+        assert_eq!(codemode_section(&none, &extensions, 0.0, &[read]), None);
     }
 
     #[test]
@@ -149,23 +195,14 @@ mod code_mode_description_and_section {
         let none: [ToolRegistration; 0] = [];
         let section = codemode_section(
             &none,
-            &HashSet::new(),
             &[extension("github", Vec::new(), Some(github()))],
-            3000.0,
+            0.0,
+            &[],
         )
         .unwrap();
+        assert!(section.contains("- mcp__github: GitHub MCP server"));
         assert_eq!(
-            section,
-            format!("{SECTION_INTRO}\n\n## mcp__github\nGitHub MCP server")
-        );
-        assert!(section.contains("## mcp__github\nGitHub MCP server"));
-        assert_eq!(
-            codemode_section(
-                &none,
-                &HashSet::new(),
-                &[extension("coding", Vec::new(), None)],
-                3000.0
-            ),
+            codemode_section(&none, &[extension("coding", Vec::new(), None)], 3000.0, &[]),
             None
         );
     }
@@ -175,12 +212,12 @@ mod code_mode_description_and_section {
         let read = tool("read", "Read a file.", Extra::default());
         let before = codemode_section(
             std::slice::from_ref(&read),
-            &HashSet::new(),
             &[
                 extension("coding", vec![read.clone()], None),
                 extension("github", Vec::new(), Some(github())),
             ],
-            3000.0,
+            0.0,
+            &[],
         );
         // The server connected: its tools are installed, deferred, and callable by scripts.
         let issues = tool(
@@ -195,10 +232,9 @@ mod code_mode_description_and_section {
             extension("coding", vec![read.clone()], None),
             extension("github", vec![issues], Some(github())),
         ];
-        // The section's caller passes the non-deferred callable tools (deferred ones are found with searchTools()).
-        let after = codemode_section(&[read], &HashSet::new(), &extensions, 3000.0);
+        // The section's caller passes the non-deferred callable tools (deferred ones are found with api()).
+        let after = codemode_section(&[read], &extensions, 0.0, &[]);
         assert_eq!(after, before);
-        assert!(after.unwrap().starts_with(SECTION_INTRO));
     }
 
     #[test]
@@ -214,11 +250,9 @@ mod code_mode_description_and_section {
         ];
         let mut tools = vec![read];
         tools.extend(github_tools);
-        let section = codemode_section(&tools, &HashSet::new(), &extensions, 400.0).unwrap();
+        let section = codemode_section(&tools, &extensions, 400.0, &[]).unwrap();
         assert!(section.contains("### `read`"));
-        assert!(section.starts_with(SECTION_INTRO));
-        assert!(!section.contains("Some tools are not listed"));
-        assert!(section.contains("## mcp__github\nGitHub MCP server"));
+        assert!(section.contains("- mcp__github: GitHub MCP server"));
         assert!(!section.contains("tool29"));
         assert!(!section.contains("not listed)"));
     }
@@ -239,7 +273,18 @@ mod code_mode_description_and_section {
             .registry
             .install(extension(
                 "tools",
-                vec![tool("read", "Read a file.", Extra::default())],
+                vec![
+                    tool("read", "Read a file.", Extra::default()),
+                    bash(),
+                    tool(
+                        "grep",
+                        "Search files.",
+                        Extra {
+                            callers: Some(vec![ToolCaller::Tools]),
+                            ..Extra::default()
+                        },
+                    ),
+                ],
                 None,
             ))
             .unwrap();
@@ -294,15 +339,13 @@ mod code_mode_description_and_section {
             .unwrap();
         let message = serde_json::to_value(&system.model.as_ref().unwrap()[0]).unwrap();
         let codemode = message["sections"]["codemode"].as_str().unwrap();
-        // The model is offered `read` directly: a script calls it with the same arguments.
-        assert!(codemode.contains(SECTION_INTRO), "{codemode}");
-        assert!(!codemode.contains("### `read`"));
-        assert!(codemode.contains("## mcp__github\nGitHub MCP server"));
-        assert!(codemode.contains("### `list_issues`"));
-        // Deferred tools are found with searchTools(), not listed.
-        assert!(!codemode.contains("get_issue"));
-        // The code mode tool itself is not callable from scripts.
-        assert!(!codemode.contains("### `codemode`"));
+        assert_eq!(
+            codemode,
+            "<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.\nTools scripts can call: grep\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__github: GitHub MCP server\n</codemode>"
+        );
+        // The model is offered `read` and `bash` already, but not what `bash` resolves to in scripts; deferred tools
+        // are found with api(); `list_issues` is in its namespace; the code mode tool itself is not callable from
+        // scripts.
         // The tool declaration carries the script grammar; pi-ai applies it only for models that support it.
         let tools = message["toolsAdded"].as_array().unwrap();
         let declared = tools
@@ -317,135 +360,5 @@ mod code_mode_description_and_section {
             }))
         );
         harness.close(&context()).await.unwrap();
-    }
-}
-
-/// The codemode section declares only the tools the model isn't offered directly, as the agent app needs.
-mod app_codemode_section {
-    use futures::future::BoxFuture;
-    use indexmap::IndexMap;
-    use pi_durable_rs::documents::AnyDocToken;
-    use pi_durable_rs::harness::types::{Agent, PromptInput};
-    use pi_durable_rs::types::{DocArgs, DocumentReader, EntryId, JsonObject};
-    use pi_durable_rs_ai::types::ModelThinkingLevel;
-    use pi_durable_rs_js::AbortReason;
-
-    use super::*;
-
-    /// Reads no document.
-    struct NoReads;
-
-    impl DocumentReader for NoReads {
-        fn snapshot(
-            &self,
-            _token: &AnyDocToken,
-            _args: DocArgs,
-            _context: &pi_durable_rs_chord::context::Context,
-        ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-            async { Ok(None) }.boxed()
-        }
-
-        fn snapshot_as_of(
-            &self,
-            _token: &AnyDocToken,
-            _args: DocArgs,
-            _at: EntryId,
-            _context: &pi_durable_rs_chord::context::Context,
-        ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-            async { Ok(None) }.boxed()
-        }
-    }
-
-    /// The `codemode` section the code mode extension renders for an agent offered `tools`, whose scripts can call
-    /// `callable`.
-    async fn codemode_section_of(
-        tools: Vec<ToolRegistration>,
-        callable: Vec<ToolRegistration>,
-        extensions: Vec<Arc<Extension>>,
-    ) -> String {
-        let codemode = create_codemode_extension(CodemodeToolOptions::new(Arc::new(
-            CodemodeSandbox::new(Default::default()).unwrap(),
-        )));
-        let section = codemode
-            .sections
-            .unwrap()
-            .into_iter()
-            .find(|candidate| candidate.key == "codemode")
-            .unwrap();
-        let input = PromptInput {
-            conversation_id: pi_durable_rs::ids::id_from_number(1),
-            agent: Agent {
-                model: None,
-                thinking_level: ModelThinkingLevel::Off,
-                extensions,
-                tools,
-                callable,
-                deferred: Vec::new(),
-                sections: Vec::new(),
-                instructions: None,
-                cwd: None,
-                max_turns: None,
-                compaction: None,
-                cache_retention: None,
-            },
-            env: None,
-            shown: IndexMap::new(),
-            read: Arc::new(NoReads),
-        };
-        (section.render)(input, context()).await.unwrap().unwrap()
-    }
-
-    #[tokio::test]
-    async fn the_codemode_section_declares_only_the_tools_scripts_call_that_the_model_isn_t_offered_and_says_how_to_call_the_rest()
-     {
-        let direct = tool("direct_tool", "DIRECT", Extra::default());
-        let script_only = tool(
-            "script_tool",
-            "SCRIPT-ONLY",
-            Extra {
-                callers: Some(vec![ToolCaller::Tools]),
-                ..Extra::default()
-            },
-        );
-        let deferred = tool(
-            "deferred_tool",
-            "DEFERRED",
-            Extra {
-                deferred: true,
-                ..Extra::default()
-            },
-        );
-        let server = extension(
-            "mcp__server",
-            vec![script_only.clone()],
-            Some(ToolNamespace {
-                name: "mcp__server".to_owned(),
-                description: "The server".to_owned(),
-                instructions: None,
-            }),
-        );
-        let section = codemode_section_of(
-            vec![direct.clone()],
-            vec![direct.clone(), script_only, deferred.clone()],
-            vec![extension("tools", vec![direct, deferred], None), server],
-        )
-        .await;
-        assert!(
-            section.starts_with(
-                "Every tool you are offered directly can also be called as `await tools.<name>(args)`"
-            ),
-            "{section}"
-        );
-        assert!(section.contains("`await describeTool(name)` shows the declaration"));
-        assert!(section.contains("with `searchTools()`"));
-        assert!(section.contains("## mcp__server\nThe server\n\n### `script_tool`\nSCRIPT-ONLY"));
-        assert!(
-            !section.contains("DIRECT"),
-            "a tool the model is offered isn't declared again"
-        );
-        assert!(
-            !section.contains("DEFERRED"),
-            "a deferred tool is left for searchTools()"
-        );
     }
 }

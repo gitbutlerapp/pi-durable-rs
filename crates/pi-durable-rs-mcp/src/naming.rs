@@ -58,7 +58,8 @@ pub fn mcp_namespace(server: &str) -> String {
 }
 
 /// A server's one-line summary for the system prompt: the first line of its configured `description`,
-/// else of the instructions it sent in `initialize`; empty when it has neither.
+/// else of the instructions it sent in `initialize`; empty when it has neither. Heading lines that end
+/// in `:` ("Azure MCP server usage rules:") are skipped when a line follows.
 pub fn mcp_server_summary(description: Option<&str>, instructions: Option<&str>) -> String {
     let description = description
         .map(pi_durable_rs_js::trim)
@@ -67,7 +68,14 @@ pub fn mcp_server_summary(description: Option<&str>, instructions: Option<&str>)
         .map(pi_durable_rs_js::trim)
         .filter(|text| !text.is_empty());
     let text = description.or(instructions).unwrap_or_default();
-    pi_durable_rs_js::trim(text.split('\n').next().unwrap_or_default()).to_string()
+    let lines: Vec<&str> = text.split('\n').map(pi_durable_rs_js::trim).collect();
+    lines
+        .iter()
+        .find(|line| !line.is_empty() && !line.ends_with(':'))
+        .or(lines.first())
+        .copied()
+        .unwrap_or_default()
+        .to_string()
 }
 
 #[cfg(test)]

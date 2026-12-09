@@ -33,3 +33,36 @@ mod normalizemcpinputschema {
         );
     }
 }
+
+mod ismcpinputschemadeclarable {
+    use pi_durable_rs_mcp::input_schema::is_mcp_input_schema_declarable;
+    use serde_json::json;
+
+    #[test]
+    fn accepts_property_names_every_provider_takes_at_any_depth() {
+        assert!(is_mcp_input_schema_declarable(
+            &json!({ "type": "object", "properties": { "a.b-c_1": { "type": "string" } } })
+        ));
+        // Names in data (enum values, defaults) are not property names.
+        assert!(is_mcp_input_schema_declarable(
+            &json!({ "properties": { "op": { "enum": ["$gt"], "default": { "$gt": 1 } } } })
+        ));
+    }
+
+    #[test]
+    fn rejects_other_property_names_also_nested_and_in_definitions() {
+        assert!(!is_mcp_input_schema_declarable(
+            &json!({ "properties": { "$vectorSearch": {} } })
+        ));
+        assert!(!is_mcp_input_schema_declarable(
+            &json!({ "properties": { "filter": { "properties": { "StartTime<": {} } } } })
+        ));
+        assert!(!is_mcp_input_schema_declarable(
+            &json!({ "properties": {}, "$defs": { "x": { "properties": { "a b": {} } } } })
+        ));
+        let long = "x".repeat(65);
+        assert!(!is_mcp_input_schema_declarable(
+            &json!({ "properties": { long: {} } })
+        ));
+    }
+}

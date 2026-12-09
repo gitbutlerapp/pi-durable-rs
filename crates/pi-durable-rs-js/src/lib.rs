@@ -32,14 +32,15 @@ pub use abort::{
 };
 pub use depth::{DropDeep, MAX_DEPTH, StackOverflow, drop_deep, from_value};
 pub use json::{
-    array_index, stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty,
-    try_stringify,
+    array_index, js_string, object_entries, stringify, stringify_pretty, stringify_with_gap,
+    to_string, to_string_pretty, try_stringify,
 };
 pub use json_parse::{JsonSyntaxError, from_slice, from_str, json_parse};
 pub use number::{number_to_fixed, number_to_radix_string, number_to_string, string_to_number};
 pub use shared_text::{SharedText, WeakText};
 pub use string::{
-    REGEX_NOT_WHITESPACE, REGEX_WHITESPACE, is_js_whitespace, trim, trim_end, trim_start,
+    REGEX_NOT_WHITESPACE, REGEX_WHITESPACE, collapse_whitespace, is_js_whitespace, locale_compare,
+    trim, trim_end, trim_start,
 };
 pub use utf8_decoder::Utf8Decoder;
 pub use utf16::{

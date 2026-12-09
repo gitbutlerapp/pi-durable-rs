@@ -34,7 +34,7 @@ pub use crate::config::{
     McpServerConfigResult, McpStdioServerConfig, is_mcp_server_override,
     validate_mcp_server_config,
 };
-pub use crate::input_schema::normalize_mcp_input_schema;
+pub use crate::input_schema::{is_mcp_input_schema_declarable, normalize_mcp_input_schema};
 pub use crate::model_content::{McpModelContentOptions, to_mcp_model_content};
 pub use crate::naming::{create_mcp_tool_name, mcp_namespace, mcp_server_summary};
 pub use crate::output_limit::{

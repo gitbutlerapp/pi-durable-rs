@@ -80,7 +80,6 @@ mod live_support;
 mod memory_storage;
 mod pending;
 mod pending_setup;
-mod search;
 mod session_adoption;
 mod session_cached_storage;
 mod session_checkpoints_migrations;

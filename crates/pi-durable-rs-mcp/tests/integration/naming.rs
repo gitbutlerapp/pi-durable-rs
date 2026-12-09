@@ -98,4 +98,19 @@ mod mcpserversummary {
         );
         assert_eq!(mcp_server_summary(None, None), "");
     }
+
+    #[test]
+    fn skips_heading_lines_that_end_in_a_colon() {
+        assert_eq!(
+            mcp_server_summary(
+                None,
+                Some("Azure MCP server usage rules:\n- Use azd for deployments.")
+            ),
+            "- Use azd for deployments."
+        );
+        assert_eq!(
+            mcp_server_summary(None, Some("Only a heading:")),
+            "Only a heading:"
+        );
+    }
 }

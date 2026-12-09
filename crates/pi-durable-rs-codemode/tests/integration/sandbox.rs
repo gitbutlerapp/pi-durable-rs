@@ -724,8 +724,44 @@ mod worker_backend {
         }
 
         #[tokio::test]
+        async fn calls_the_one_tool_a_member_names_but_for_case_and_punctuation_as_models_trained_on_other_harnesses_write()
+         {
+            let sandbox = create_sandbox(vec![
+                echo(),
+                tool("web-search", |_| Ok(Some(json!("found")))),
+            ]);
+            let resolved = execute(
+                &sandbox,
+                "return [tools.Echo === tools.echo, await tools.WebSearch({})];",
+            )
+            .await;
+            assert_match(&resolved, json!({ "ok": true, "value": [true, "found"] }));
+            let namespaced = create_sandbox(vec![tool("mcp__radius__members_list", |_| {
+                Ok(Some(json!("members")))
+            })]);
+            let member =
+                execute(&namespaced, "return await tools.mcp__radius.MembersList();").await;
+            assert_match(&member, json!({ "ok": true, "value": "members" }));
+            let models = new_sandbox(CodemodeSandboxBaseOptions {
+                globals: Some(vec![tool("models.classify", |_| {
+                    Ok(Some(json!("classified")))
+                })]),
+                ..Default::default()
+            })
+            .unwrap();
+            assert_match(
+                &execute(&models, "return await models.Classify();").await,
+                json!({ "ok": true, "value": "classified" }),
+            );
+        }
+
+        #[tokio::test]
         async fn names_close_matches_when_a_script_reads_a_tool_that_does_not_exist() {
-            let sandbox = create_sandbox(vec![echo(), tool("web-search", |_| Ok(Some(json!(""))))]);
+            let sandbox = create_sandbox(vec![
+                echo(),
+                tool("e-cho", |_| Ok(Some(json!("")))),
+                tool("web-search", |_| Ok(Some(json!("")))),
+            ]);
             let attempt = async |expression: &str| -> Value {
                 let result = execute(&sandbox, &format!("return {expression};")).await;
                 match result {
@@ -733,30 +769,121 @@ mod worker_backend {
                     CodemodeResult::Err(result) => Value::String(result.error.message),
                 }
             };
+            // Two tools are spelled `echo` but for punctuation: neither is called.
             assert_eq!(
                 attempt("tools.Echo").await,
                 json!(
-                    r#"tools.Echo does not exist. Did you mean tools.echo? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with "Echo" in tools."#
+                    r#"tools.Echo does not exist. Did you mean tools.echo, tools.e_cho? ALL_TOOLS lists every tool. Check for a member with "Echo" in tools."#
                 )
             );
             assert!(
-                attempt("tools.websearch")
+                attempt("tools.search")
                     .await
                     .as_str()
                     .unwrap()
                     .contains("Did you mean tools.web_search?")
+            );
+            let with_api = new_sandbox(CodemodeSandboxBaseOptions {
+                tools: Some(vec![echo()]),
+                globals: Some(vec![CodemodeTool {
+                    spread: Some(true),
+                    ..tool("api", |_| Ok(Some(json!(""))))
+                }]),
+                ..Default::default()
+            })
+            .unwrap();
+            let missing = execute(&with_api, "return tools.billing;").await;
+            assert!(
+                error(&missing)
+                    .message
+                    .contains(r#"await api("billing") shows the APIs it may mean."#),
+                "{}",
+                error(&missing).message
             );
             assert!(
                 attempt("tools.nothing")
                     .await
                     .as_str()
                     .unwrap()
-                    .contains("Available: echo, web_search.")
+                    .contains("Available: echo, e_cho, web_search.")
             );
             assert_eq!(
                 attempt("['echo' in tools, 'nothing' in tools, String(tools.toString), JSON.stringify(tools)]")
                     .await,
                 json!([true, false, "undefined", "{}"])
+            );
+        }
+
+        #[tokio::test]
+        async fn says_when_the_script_s_own_declaration_hides_a_global() {
+            let result = execute(
+                &create_sandbox(vec![]),
+                r#"const text = text("a"); return text;"#,
+            )
+            .await;
+            assert_eq!(
+                error(&result).message,
+                "text is not initialized: the script declares its own text, which hides the global text; name the variable differently"
+            );
+            let local = execute(
+                &create_sandbox(vec![]),
+                "const value = later; const later = 1; return value;",
+            )
+            .await;
+            assert_eq!(error(&local).message, "later is not initialized");
+        }
+
+        #[tokio::test]
+        async fn reads_a_dotted_namespace_as_the_flat_tool_names_below_it() {
+            let sandbox = create_sandbox(vec![
+                tool("mcp__radius__members_list", |_| Ok(Some(json!("members")))),
+                tool("mcp__radius__orgs_list", |_| Ok(Some(json!("orgs")))),
+            ]);
+            let result = execute(
+                &sandbox,
+                r#"
+				return {
+					calls: [await tools.mcp__radius.members_list(), await tools.mcp.radius.orgs_list(), await tools.mcp.radius__orgs_list()],
+					truthy: Boolean(tools.mcp__radius),
+					same: tools.mcp__radius === tools.mcp.radius,
+					listed: ['mcp__radius' in tools, Object.keys(tools)],
+					members: Object.keys(tools.mcp__radius),
+				};
+			"#,
+            )
+            .await;
+            assert_match(
+                &result,
+                json!({
+                    "ok": true,
+                    "value": {
+                        "calls": ["members", "orgs", "orgs"],
+                        "truthy": true,
+                        "same": true,
+                        "listed": [false, ["mcp__radius__members_list", "mcp__radius__orgs_list"]],
+                        "members": ["members_list", "orgs_list"],
+                    },
+                }),
+            );
+            let typo = execute(&sandbox, "return tools.mcp__radius.member_list;").await;
+            assert_eq!(
+                error(&typo).message,
+                r#"tools.mcp__radius.member_list does not exist. Available: members_list, orgs_list. ALL_TOOLS lists every tool. Check for a member with "member_list" in tools.mcp__radius."#
+            );
+            let called = execute(
+                &sandbox,
+                r#"return await tools.mcp__radius({ query: "members" });"#,
+            )
+            .await;
+            assert_eq!(
+                error(&called).message,
+                "tools.mcp__radius is a namespace, not a tool: call one of its tools, tools.mcp__radius.members_list(args). ALL_TOOLS lists every tool."
+            );
+            let none = execute(&sandbox, "return tools.mcp__radiu;").await;
+            assert!(
+                error(&none)
+                    .message
+                    .contains("tools.mcp__radiu does not exist.")
             );
         }
 

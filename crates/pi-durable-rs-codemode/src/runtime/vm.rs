@@ -615,7 +615,7 @@ mod tests {
 
     #[test]
     fn prelude_hash_is_typescripts() {
-        assert_eq!(prelude_hash(), "16ee7d04");
+        assert_eq!(prelude_hash(), "a26db9b9");
     }
 
     #[test]
@@ -655,7 +655,7 @@ mod tests {
             json!([
                 {
                     "type": "started",
-                    "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 16ee7d04, deterministic 1, stack 524288, heap 67108864, budget none"
+                    "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 524288, heap 67108864, budget none"
                 },
                 {
                     "type": "done",

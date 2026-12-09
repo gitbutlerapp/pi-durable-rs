@@ -41,7 +41,7 @@
 //! `finished` as it was when the sandbox made it, since the loop sees it later. Futures still in flight when the
 //! script's result arrives are dropped.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -57,6 +57,7 @@ use pi_durable_rs_chord::context::Context;
 use pi_durable_rs_chord::delta::{Draft, Json};
 use pi_durable_rs_chord::json::{JsonValue, TypeError};
 use pi_durable_rs_chord::watch::PlainError;
+use pi_durable_rs_codemode::discovery::{DiscoveryGlobal, discover};
 use pi_durable_rs_codemode::types::{CodemodeHostCallTarget, False, True};
 use pi_durable_rs_codemode::{
     CODEMODE_SOURCE_GRAMMAR, CodemodeDeclaredGlobal, CodemodeDeclaredTool, CodemodeErrorKind,
@@ -70,8 +71,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::codemode::describe::{
-    DEFAULT_CODEMODE_INLINE_BUDGET, codemode_description, codemode_section, declared_namespaces,
-    namespaces_of, sample_of,
+    DEFAULT_CODEMODE_INLINE_BUDGET, codemode_description, codemode_section, discovery_catalog,
+    sample_of,
 };
 use crate::codemode::models::{
     CATALOG_GLOBALS, CODEMODE_INTERNAL_PREFIX, GENERATE_IMAGES_TOOL, MAX_CONCURRENT_MODEL_CALLS,
@@ -91,7 +92,6 @@ use crate::harness::types::{
     ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
     ToolOutputLimits, ToolRegistration, ToolReplay, ToolReturn,
 };
-use crate::search::{SearchDocument, rank_documents};
 use crate::types::{
     CommonDocDefinition, ConversationDocToken, DocArgs, DocDefinition, DocumentFork,
     DocumentHistory, DocumentSemantics, Id, TaskDocToken, Tx,
@@ -120,17 +120,6 @@ struct DeclaredTool {
     hidden: Option<bool>,
 }
 
-/// A namespace of the start data, as `describeNamespace()` and `searchTools()` see it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct StartNamespace {
-    name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    instructions: Option<String>,
-    tools: Vec<String>,
-}
-
 /// A global of the start data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct StartGlobal {
@@ -149,9 +138,6 @@ struct Start {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     deadline: Option<f64>,
     tools: Vec<DeclaredTool>,
-    /// The namespaces the selected extensions declare (`Extension.namespace`), with their tools, as
-    /// `describeNamespace()` and `searchTools()` see them; a namespace without tools yet is listed too.
-    namespaces: Vec<StartNamespace>,
     globals: Vec<StartGlobal>,
     /// `max_output_tokens` of the script's options line, or the default.
     max_output_tokens: f64,
@@ -407,7 +393,7 @@ impl CodemodeSandboxStart for CodemodeSandbox {
 pub struct CodemodeToolOptions {
     /// Runs the scripts.
     pub sandbox: Arc<dyn CodemodeSandboxStart>,
-    /// Estimated tokens the tool declarations in the `codemode` section may use. Default 3000.
+    /// Estimated tokens the tool declarations in the `codemode` section may use. Default 0: namespaces and names only.
     pub inline_budget: Option<f64>,
     /// Give scripts `models.*`: the model catalog, classifiers, and image generation. Default true.
     pub models: Option<bool>,
@@ -432,10 +418,6 @@ const OUTPUT_LIMITS: Limits = Limits {
     max_bytes: 4.0 * 1024.0 * 1024.0,
     max_lines: 100_000.0,
 };
-
-/// Globals for finding tools, answered from the start data, so a replay sees what the first run saw.
-const DISCOVERY_GLOBALS: [&str; 3] = ["searchTools", "describeTool", "describeNamespace"];
-const DEFAULT_SEARCH_LIMIT: usize = 8;
 
 /// The code mode tool. Scripts call the conversation's callable tools as `tools.<name>(args)`.
 pub fn create_codemode_tool(options: CodemodeToolOptions) -> ToolRegistration {
@@ -499,21 +481,23 @@ pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
     extension.sections = Some(vec![section(
         "codemode",
         Arc::new(move |input, _context| {
-            // Deferred tools are found with `searchTools()`, as the coding agent leaves them out too.
-            let callable: Vec<ToolRegistration> = input
+            // Deferred tools are found with `api()`, also once `tool_search` offered them, so loading one leaves the
+            // section as it was; the tools the model is offered it knows already, but for what they resolve to in
+            // scripts.
+            let (offered, callable): (Vec<ToolRegistration>, Vec<ToolRegistration>) = input
                 .agent
                 .callable
                 .iter()
                 .filter(|tool| !tool.name.starts_with(CODEMODE_INTERNAL_PREFIX) && !tool.deferred)
                 .cloned()
-                .collect();
-            let offered: HashSet<String> = input
-                .agent
-                .tools
-                .iter()
-                .map(|tool| tool.name.clone())
-                .collect();
-            let text = codemode_section(&callable, &offered, &input.agent.extensions, budget);
+                .partition(|tool| {
+                    input
+                        .agent
+                        .tools
+                        .iter()
+                        .any(|candidate| candidate.name == tool.name)
+                });
+            let text = codemode_section(&callable, &input.agent.extensions, budget, &offered);
             async move { Ok(text) }.boxed()
         }),
         None,
@@ -867,21 +851,17 @@ impl CodemodeCall {
                     .then_some(true),
             })
             .collect();
-        let callable: Vec<&ToolRegistration> = agent
-            .callable
-            .iter()
-            .filter(|tool| !tool.name.starts_with(CODEMODE_INTERNAL_PREFIX))
-            .collect();
         let mut models: Vec<&str> = Vec::new();
         if self.options.models != Some(false) {
             models.extend(CATALOG_GLOBALS);
             models.extend(MODEL_CALLS.iter().map(|(global, _)| *global));
         }
-        let mut globals: Vec<StartGlobal> = DISCOVERY_GLOBALS
+        let mut globals: Vec<StartGlobal> = DiscoveryGlobal::ALL
             .iter()
-            .chain(models.iter())
+            .map(|global| global.name())
+            .chain(models)
             .map(|name| StartGlobal {
-                name: (*name).to_owned(),
+                name: name.to_owned(),
                 spread: true,
             })
             .collect();
@@ -895,24 +875,6 @@ impl CodemodeCall {
                     spread: global.spread == Some(true),
                 }),
         );
-        let tool_namespaces = namespaces_of(&agent.extensions);
-        let namespaces: Vec<StartNamespace> = declared_namespaces(&agent.extensions)
-            .into_iter()
-            .map(|namespace| StartNamespace {
-                tools: callable
-                    .iter()
-                    .filter(|tool| {
-                        tool_namespaces
-                            .get(&tool.name)
-                            .is_some_and(|own| own.name == namespace.name)
-                    })
-                    .map(|tool| tool.name.clone())
-                    .collect(),
-                name: namespace.name,
-                description: Some(namespace.description),
-                instructions: namespace.instructions,
-            })
-            .collect();
         let now = api.now()?;
         let seed = {
             let mut bytes = [0u8; 4];
@@ -956,7 +918,6 @@ impl CodemodeCall {
                                 seed,
                                 deadline: timeout.map(|timeout| now + timeout),
                                 tools,
-                                namespaces,
                                 globals,
                                 max_output_tokens,
                                 store: values,
@@ -2039,9 +2000,9 @@ impl CodemodeCall {
         &self,
         call: &CodemodeHostCall,
     ) -> BoxFuture<'static, Result<CodemodeOutcome, AbortReason>> {
-        let discovery = DISCOVERY_GLOBALS.contains(&call.name.as_str());
+        let discovery = DiscoveryGlobal::from_name(&call.name);
         let catalog = CATALOG_GLOBALS.contains(&call.name.as_str());
-        let global = if discovery || catalog {
+        let global = if discovery.is_some() || catalog {
             None
         } else {
             self.options
@@ -2051,7 +2012,7 @@ impl CodemodeCall {
                 .find(|candidate| candidate.name == call.name)
                 .cloned()
         };
-        if !discovery && !catalog && global.is_none() {
+        if discovery.is_none() && !catalog && global.is_none() {
             let outcome = CodemodeOutcome::Err {
                 ok: False,
                 message: format!("Unknown global {}", call.name),
@@ -2060,19 +2021,31 @@ impl CodemodeCall {
             return async move { Ok(outcome) }.boxed();
         }
         // `undefined` stays undefined: the journal omits the value, and a replay resolves with undefined again.
-        let value: BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> = if discovery {
-            let found = self.discover(call).map_err(plain_error);
-            async move { found }.boxed()
-        } else if catalog {
-            let name = call.name.clone();
-            let args = call.args.clone();
-            let models = self.api.models();
-            let context = self.context.clone();
-            async move { catalog_call(&name, args.as_ref(), models, &context).await }.boxed()
-        } else {
-            let global = global.expect("a host global");
-            (global.execute)(call.args.clone(), self.api.clone(), self.context.clone())
-        };
+        let value: BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> =
+            if let Some(global) = discovery {
+                let api = self.api.clone();
+                let context = self.context.clone();
+                let args = match &call.args {
+                    Some(JsonValue::Array(args)) => args.clone(),
+                    _ => Vec::new(),
+                };
+                async move {
+                    // Answered from the tools as they are now, and journaled like every global's answer.
+                    let agent = api.agent(&context).await?;
+                    discover(&discovery_catalog(&agent), global, &args)
+                        .map_err(|error| plain_error(error.to_string()))
+                }
+                .boxed()
+            } else if catalog {
+                let name = call.name.clone();
+                let args = call.args.clone();
+                let models = self.api.models();
+                let context = self.context.clone();
+                async move { catalog_call(&name, args.as_ref(), models, &context).await }.boxed()
+            } else {
+                let global = global.expect("a host global");
+                (global.execute)(call.args.clone(), self.api.clone(), self.context.clone())
+            };
         let context = self.context.clone();
         async move {
             match value.await {
@@ -2093,133 +2066,6 @@ impl CodemodeCall {
             }
         }
         .boxed()
-    }
-
-    /// `searchTools()`, `describeTool()`, `describeNamespace()`: answered from the start data.
-    fn discover(&self, call: &CodemodeHostCall) -> Result<Option<JsonValue>, String> {
-        let args: &[JsonValue] = match &call.args {
-            Some(JsonValue::Array(items)) => items,
-            _ => &[],
-        };
-        let start = self.start();
-        let namespaces = &start.namespaces;
-        let tools: Vec<&DeclaredTool> = start
-            .tools
-            .iter()
-            .filter(|tool| tool.hidden != Some(true))
-            .collect();
-        let namespace_of_tool = |name: &str| {
-            namespaces
-                .iter()
-                .find(|namespace| namespace.tools.iter().any(|tool| tool == name))
-        };
-        let matches_namespace = |namespace: &StartNamespace, query: &str| {
-            namespace.name == query
-                || to_codemode_identifier(&namespace.name) == to_codemode_identifier(query)
-        };
-        if call.name == "describeTool" {
-            let Some(JsonValue::String(name)) = args.first() else {
-                return Err("describeTool() expects a tool name".to_owned());
-            };
-            return Ok(tools
-                .iter()
-                .find(|tool| &tool.name == name || &tool.js_name == name)
-                .map(|tool| JsonValue::String(tool.description.clone())));
-        }
-        if call.name == "describeNamespace" {
-            let Some(JsonValue::String(name)) = args.first() else {
-                return Err("describeNamespace() expects a namespace name".to_owned());
-            };
-            let Some(namespace) = namespaces
-                .iter()
-                .find(|candidate| matches_namespace(candidate, name))
-            else {
-                return Ok(None);
-            };
-            let mut value = Map::new();
-            value.insert("name".to_owned(), JsonValue::from(namespace.name.clone()));
-            if let Some(description) = &namespace.description {
-                value.insert(
-                    "description".to_owned(),
-                    JsonValue::from(description.clone()),
-                );
-            }
-            if let Some(instructions) = &namespace.instructions {
-                value.insert(
-                    "instructions".to_owned(),
-                    JsonValue::from(instructions.clone()),
-                );
-            }
-            value.insert(
-                "tools".to_owned(),
-                JsonValue::Array(
-                    namespace
-                        .tools
-                        .iter()
-                        .map(|tool| JsonValue::from(to_codemode_identifier(tool)))
-                        .collect(),
-                ),
-            );
-            return Ok(Some(JsonValue::Object(value)));
-        }
-        let Some(JsonValue::String(query)) = args.first() else {
-            return Err("searchTools() expects a query string".to_owned());
-        };
-        // `options?.limit`: a primitive or null has no properties.
-        let options = args.get(1).and_then(JsonValue::as_object);
-        let limit = match options.and_then(|options| options.get("limit")) {
-            None | Some(JsonValue::Null) => DEFAULT_SEARCH_LIMIT,
-            Some(JsonValue::Number(limit)) => match limit.as_f64() {
-                Some(limit) if limit.fract() == 0.0 && limit > 0.0 => limit as usize,
-                _ => return Err("searchTools() limit must be a positive integer".to_owned()),
-            },
-            Some(_) => return Err("searchTools() limit must be a positive integer".to_owned()),
-        };
-        let namespace = match options.and_then(|options| options.get("namespace")) {
-            None | Some(JsonValue::Null) => None,
-            Some(JsonValue::String(namespace)) => Some(namespace.as_str()),
-            Some(_) => return Err("searchTools() namespace must be a string".to_owned()),
-        };
-        let documents: Vec<SearchDocument> = tools
-            .iter()
-            .filter_map(|tool| {
-                let own = namespace_of_tool(&tool.name);
-                if let Some(namespace) = namespace
-                    && !own.is_some_and(|own| matches_namespace(own, namespace))
-                {
-                    return None;
-                }
-                let namespace_text = own.map_or_else(String::new, |own| {
-                    [
-                        own.name.as_str(),
-                        own.description.as_deref().unwrap_or(""),
-                        own.instructions.as_deref().unwrap_or(""),
-                    ]
-                    .join(" ")
-                });
-                // `description` is the tool's sample: its description and declaration, with the parameters' names
-                // and descriptions.
-                Some(SearchDocument {
-                    name: tool.name.clone(),
-                    text: tool.description.clone(),
-                    namespace_text: Some(namespace_text),
-                })
-            })
-            .collect();
-        let found = rank_documents(query, &documents, limit)
-            .into_iter()
-            .filter_map(|name| {
-                let tool = tools.iter().find(|candidate| candidate.name == name)?;
-                let mut value = Map::new();
-                value.insert("name".to_owned(), JsonValue::from(tool.js_name.clone()));
-                value.insert(
-                    "description".to_owned(),
-                    JsonValue::from(tool.description.clone()),
-                );
-                Some(JsonValue::Object(value))
-            })
-            .collect();
-        Ok(Some(JsonValue::Array(found)))
     }
 
     /// Journal finished calls and acknowledged counts in one commit, then deliver the calls and launch the calls the

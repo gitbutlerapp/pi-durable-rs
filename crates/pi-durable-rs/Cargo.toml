@@ -47,7 +47,6 @@ sha2 = { workspace = true }
 similar = { workspace = true }
 hex = { workspace = true }
 icu_normalizer = { workspace = true }
-icu_segmenter = { workspace = true }
 parking_lot = { workspace = true }
 indexmap = { workspace = true }
 tracing = { workspace = true }

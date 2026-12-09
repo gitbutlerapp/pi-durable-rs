@@ -224,9 +224,9 @@
         "faux/faux-1": {
          "input": 0,
          "output": 27,
-         "cacheRead": 634,
-         "cacheWrite": 679,
-         "totalTokens": 1340,
+         "cacheRead": 414,
+         "cacheWrite": 459,
+         "totalTokens": 900,
          "cost": {
           "input": 0,
           "output": 0,
@@ -533,9 +533,6 @@
         {
          "role": "system",
          "content": "",
-         "sections": {
-          "codemode": "<codemode>\nEvery tool you are offered directly can also be called as `await tools.<name>(args)`, with the same arguments. It resolves to a string, or to an object where its declaration says so: `await describeTool(name)` shows the declaration. Below are the tools scripts can call that you are not offered directly. Find the ones not listed with `searchTools()`.\n</codemode>"
-         },
          "toolsAdded": [
           {
            "name": "read",
@@ -555,7 +552,7 @@
           },
           {
            "name": "codemode",
-           "description": "Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.\n- `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.\n- The script survives a restart: it resumes where it was, without running finished calls again.\n- Optional first line: `// @options: {\"max_output_tokens\": 10000, \"timeout_ms\": 60000}`\n\nGlobals:\n- `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` also saves the image to a temp file and the result names its path.\n- `store(key, value)` and `load(key)` keep JSON values across codemode calls.\n- `ALL_TOOLS`, `await searchTools(query, { limit?, namespace? })`, `await describeTool(name)`, `await describeNamespace(name)`: find tools the `codemode` section does not list.\n\nThe `codemode` section of the system prompt lists the tools scripts can call that you are not offered directly, by namespace, as far as space allows.",
+           "description": "Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence). Tools are `await tools.<name>(args)`: the tools you are offered, and the tools and namespaces in the `codemode` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you `return` or `text()` comes back, so filter, join and count inside the script.\nBefore first use, `return await api(...)` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or `{ query: \"what you want to do\", namespace? }` to search. Ask for everything you need in one call; \"…\" marks text cut short.\nAlso: `console.log()`, `image(dataUrlOrImageBlock)`, `exit()`, `store(key, value)`/`load(key)` across calls, an optional first line `// @options: {\"max_output_tokens\": 10000, \"timeout_ms\": 60000}`.",
            "parameters": {
             "type": "object",
             "properties": {
@@ -613,8 +610,8 @@
           "input": 0,
           "output": 20,
           "cacheRead": 0,
-          "cacheWrite": 634,
-          "totalTokens": 654,
+          "cacheWrite": 414,
+          "totalTokens": 434,
           "cost": {
            "input": 0,
            "output": 0,
@@ -706,9 +703,9 @@
          "usage": {
           "input": 0,
           "output": 7,
-          "cacheRead": 634,
+          "cacheRead": 414,
           "cacheWrite": 45,
-          "totalTokens": 686,
+          "totalTokens": 466,
           "cost": {
            "input": 0,
            "output": 0,

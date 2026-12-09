@@ -2490,7 +2490,7 @@ mod durable_code_mode_output_and_tool_search {
     }
 
     #[tokio::test]
-    async fn finds_tools_with_searchtools_describetool_and_describenamespace_and_lists_them_in_all_tools()
+    async fn finds_tools_with_api_searchtools_describetool_and_describenamespace_and_lists_them_in_all_tools()
      {
         let chat = codemode_chat(Vec::new());
         // The namespace is the extension's: its tools belong to it whatever their names.
@@ -2536,6 +2536,7 @@ mod durable_code_mode_output_and_tool_search {
 				namespace: await describeNamespace("github"),
 				empty: await describeNamespace("linear"),
 				all: ALL_TOOLS.map((tool) => tool.name).includes("list_issues"),
+				api: await api("GitHub", { query: "issues" }),
 			};"#,
             Some(chat),
         )
@@ -2557,6 +2558,7 @@ mod durable_code_mode_output_and_tool_search {
                 },
                 "empty": { "name": "linear", "description": "Linear: sign in first.", "tools": [] },
                 "all": true,
+                "api": "// github\n// Pass the repository as owner/name.\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;\n\n// best matches for \"issues\"\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;",
             })
         );
     }

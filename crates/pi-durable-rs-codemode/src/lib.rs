@@ -4,8 +4,10 @@
 //! [`CodemodeResult`].
 
 pub mod declarations;
+pub mod discovery;
 pub mod identifier;
 pub mod portable;
+mod ranking;
 pub mod runtime;
 pub mod source;
 pub mod types;
@@ -13,8 +15,9 @@ pub mod wasm;
 
 pub use declarations::{
     CodemodeToolDeclaration, DEFAULT_INPUT_SCHEMA_MAX_CHARS, RenderDeclarationsOptions,
-    RenderToolSignatureOptions, SchemaToTypeOptions, render_declarations, render_tool_output_type,
-    render_tool_sample, render_tool_signature, resolve_schema_ref, schema_to_type,
+    RenderToolSignatureOptions, SchemaToTypeOptions, describe_tool_output, render_declarations,
+    render_tool_output_type, render_tool_sample, render_tool_signature, resolve_schema_ref,
+    schema_to_type,
 };
 pub use identifier::to_codemode_identifier;
 pub use runtime::execution::{CodemodeSandboxBase, CodemodeSandboxError};

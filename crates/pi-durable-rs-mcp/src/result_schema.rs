@@ -9,6 +9,8 @@ use serde_json::{Map, Value, json};
 /// read most. Rendered into every MCP tool's declaration.
 static CONTENT_BLOCK_SCHEMA: LazyLock<Value> = LazyLock::new(|| {
     json!({
+        // Code mode's `api()` declares a titled type once per answer instead of repeating it in every signature.
+        "title": "McpContent",
         "type": "object",
         "properties": {
             "type": { "enum": ["text", "image", "audio", "resource_link", "resource"] },

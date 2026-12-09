@@ -16,6 +16,39 @@ pub fn normalize_mcp_input_schema(schema: &Map<String, Value>) -> Map<String, Va
     normalized
 }
 
+/// Whether `name` is a property name every provider accepts: `^[a-zA-Z0-9_.-]{1,64}$`. Anthropic rejects a whole
+/// request with a tool schema that has another.
+fn is_declarable_property_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
+}
+
+/// Whether every property name in the input schema, at any depth, is one LLM tool APIs accept. A tool with another
+/// name (`$vectorSearch`, `StartTime<`) cannot be declared to the model, only called by programs such as code mode
+/// scripts.
+pub fn is_mcp_input_schema_declarable(schema: &Value) -> bool {
+    // The server's schema is wire input of any JSON shape.
+    match schema {
+        Value::Array(items) => items.iter().all(is_mcp_input_schema_declarable),
+        Value::Object(schema) => schema
+            .iter()
+            .all(|(key, value)| match (key.as_str(), value) {
+                ("properties", Value::Object(properties)) => {
+                    properties.iter().all(|(name, property)| {
+                        is_declarable_property_name(name)
+                            && is_mcp_input_schema_declarable(property)
+                    })
+                }
+                // Names in data (enum values, defaults) are not property names.
+                ("const" | "enum" | "default" | "examples", _) => true,
+                _ => is_mcp_input_schema_declarable(value),
+            }),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

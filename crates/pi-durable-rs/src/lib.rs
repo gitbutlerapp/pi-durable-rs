@@ -19,7 +19,6 @@ pub mod errors;
 pub mod harness;
 pub mod ids;
 pub mod images;
-pub mod search;
 pub mod session;
 pub mod signals;
 pub mod storage;

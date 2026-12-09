@@ -121,7 +121,7 @@ impl Writer<'_> {
         }
         self.out.push('{');
         let outer = self.open();
-        for (i, (key, value)) in own_keys(map).into_iter().enumerate() {
+        for (i, (key, value)) in object_entries(map).into_iter().enumerate() {
             if i > 0 {
                 self.out.push(',');
             }
@@ -157,9 +157,9 @@ impl Writer<'_> {
     }
 }
 
-/// The entries in JavaScript's `OrdinaryOwnPropertyKeys` order: array indices ascending, then the rest in insertion
-/// order.
-fn own_keys(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
+/// `Object.entries(map)`: the entries in JavaScript's `OrdinaryOwnPropertyKeys` order, array indices ascending, then
+/// the rest in insertion order.
+pub fn object_entries(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
     let mut entries: Vec<(&String, &Value)> = map.iter().collect();
     if entries.iter().any(|(key, _)| array_index(key).is_some()) {
         // A stable sort keeps the other keys in insertion order behind the indices.
@@ -213,6 +213,29 @@ fn quote(out: &mut String, s: &str) {
     }
     out.push_str(&s[start..]);
     out.push('"');
+}
+
+/// `String(value)` for a JSON value: arrays join their items with `,` (null items as empty), objects are
+/// `[object Object]`.
+pub fn js_string(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_owned(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Number(number) => crate::number_to_string(number.as_f64().unwrap_or(f64::NAN)),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| {
+                if item.is_null() {
+                    String::new()
+                } else {
+                    js_string(item)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".to_owned(),
+    }
 }
 
 #[cfg(test)]

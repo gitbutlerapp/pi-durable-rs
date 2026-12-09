@@ -1,6 +1,8 @@
 //! The two tables are one test per row, named after the row's language.
 
-use pi_durable_rs::search::{SearchDocument, rank_documents, tokenize};
+use serde_json::{Value, json};
+
+use super::{SearchDocument, rank_documents, tokenize, tool_search_text};
 
 fn doc(name: &str, text: &str, namespace_text: Option<&str>) -> SearchDocument {
     SearchDocument {
@@ -357,5 +359,65 @@ mod rankdocuments {
             rank_documents("window", &peekaboo, 1),
             strings(&["mcp__peekaboo__window"])
         );
+    }
+}
+
+// #11803
+mod schema_references_in_the_search_text {
+    use super::*;
+
+    fn search_text(input_schema: Value) -> String {
+        tool_search_text(Some("Inspect records"), Some(&input_schema))
+    }
+
+    #[test]
+    fn reads_names_and_descriptions_behind_local_references() {
+        let text = search_text(json!({
+            "type": "object",
+            "properties": { "options": { "$ref": "#/$defs/options" } },
+            "$defs": {
+                "options": { "type": "object", "properties": { "mode": { "type": "string", "description": "reconciliation" } } },
+            },
+        }));
+        assert_eq!(text, "Inspect records options mode reconciliation");
+    }
+
+    #[test]
+    fn follows_escaped_pointer_segments() {
+        let text = search_text(json!({
+            "type": "object",
+            "properties": { "range": { "$ref": "#/$defs/date~1range" } },
+            "$defs": { "date/range": { "description": "fiscal period" } },
+        }));
+        assert_eq!(text, "Inspect records range fiscal period");
+    }
+
+    #[test]
+    fn reads_recursive_and_shared_definitions_once() {
+        let text = search_text(json!({
+            "type": "object",
+            "properties": { "root": { "$ref": "#/$defs/node" }, "other": { "$ref": "#/$defs/node" }, "self": { "$ref": "#" } },
+            "$defs": {
+                "node": {
+                    "description": "tree node",
+                    "properties": { "children": { "type": "array", "items": { "$ref": "#/$defs/node" } } },
+                },
+            },
+        }));
+        assert_eq!(text, "Inspect records root tree node children other self");
+    }
+
+    #[test]
+    fn leaves_out_unreferenced_definitions_and_remote_or_missing_references() {
+        let text = search_text(json!({
+            "type": "object",
+            "properties": {
+                "remote": { "$ref": "https://example.com/schema.json#/$defs/x" },
+                "missing": { "$ref": "#/$defs/missing" },
+                "malformed": { "$ref": "#/$defs/%E0%A4%A" },
+            },
+            "$defs": { "unused": { "description": "reconciliation" } },
+        }));
+        assert_eq!(text, "Inspect records remote missing malformed");
     }
 }

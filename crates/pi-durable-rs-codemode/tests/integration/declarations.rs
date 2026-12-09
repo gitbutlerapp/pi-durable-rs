@@ -3,8 +3,8 @@ use std::sync::Arc;
 use pi_durable_rs_codemode::types::CodemodeToolExecute;
 use pi_durable_rs_codemode::{
     CodemodeTool, CodemodeToolDeclaration, RenderDeclarationsOptions, RenderToolSignatureOptions,
-    SchemaToTypeOptions, render_declarations, render_tool_sample, render_tool_signature,
-    resolve_schema_ref, schema_to_type,
+    SchemaToTypeOptions, describe_tool_output, render_declarations, render_tool_sample,
+    render_tool_signature, resolve_schema_ref, schema_to_type,
 };
 use serde_json::Value;
 
@@ -359,6 +359,60 @@ mod resolveschemaref {
         assert_eq!(resolve_schema_ref("other.json#/$defs/item", &root), None);
         assert_eq!(resolve_schema_ref("#/$defs/missing", &root), None);
         assert_eq!(resolve_schema_ref("#/$defs/%E0%A4%A", &root), None);
+    }
+}
+
+mod describetooloutput {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::describe_tool_output;
+
+    #[test]
+    fn names_nothing_for_a_string_an_objects_fields_one_level_deep_with_const_values_and_union_variants_fields()
+     {
+        assert_eq!(
+            describe_tool_output("t", Some(&json!({ "type": "string" }))),
+            None
+        );
+        let result = json!({
+            "type": "object",
+            "properties": {
+                "kind": { "const": "page" },
+                "items": { "type": "array" },
+                "meta": { "type": "object", "properties": { "next": { "type": "string" } }, "required": ["next"] },
+            },
+            "required": ["kind", "items"],
+        });
+        assert_eq!(
+            describe_tool_output("t", Some(&result)).as_deref(),
+            Some("`{ kind: \"page\", items, meta?: { next } }`")
+        );
+        let with_defs = json!({
+            "anyOf": [{ "$ref": "#/$defs/Ok" }, { "type": "object", "properties": { "error": { "type": "string" } } }],
+            "$defs": { "Ok": { "type": "object", "properties": { "value": {} }, "required": ["value"] } },
+        });
+        assert_eq!(
+            describe_tool_output("t", Some(&with_defs)).as_deref(),
+            Some("`{ value } | { error? }`")
+        );
+    }
+
+    #[test]
+    fn renders_a_short_type_whole_and_points_to_api_for_a_long_one() {
+        // #11501
+        assert_eq!(
+            describe_tool_output("count", Some(&json!({ "type": "number" }))).as_deref(),
+            Some("`number`")
+        );
+        let entries = json!({
+            "type": "array",
+            "items": { "type": "object", "properties": { "id": { "type": "string", "description": "Id" } } },
+        });
+        assert_eq!(
+            describe_tool_output("entries", Some(&entries)).as_deref(),
+            Some("a value; `await api(\"entries\")` shows its type")
+        );
     }
 }
 

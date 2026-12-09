@@ -1,5 +1,6 @@
-//! BM25 tool search for code mode's `searchTools()` and the `tool_search` tool, a copy of the coding agent's tool search
-//! ranking: durable keeps its own copy of what it needs from the coding agent.
+//! The ranker behind tool discovery: Okapi BM25 over a tool's name, its description and parameters, and its
+//! namespace's text, with Unicode word segmentation. Internal to the crate; hosts search through
+//! [`search_catalog`](crate::discovery::search_catalog).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -9,6 +10,9 @@ use icu_segmenter::WordSegmenter;
 use icu_segmenter::options::WordBreakInvariantOptions;
 use indexmap::{IndexMap, IndexSet};
 use regex::Regex;
+use serde_json::Value;
+
+use crate::declarations::resolve_schema_ref;
 
 /// A tool as the ranker sees it: its name, its text, and the text of its namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +35,7 @@ pub struct SearchDocument {
 /// - A query that is exactly a tool's name, or its name after a `__`, ranks that tool first, before coverage.
 ///
 /// Only `text` is length-normalized, so a long name or long namespace instructions do not lower a tool's score.
+/// Leave `namespace_text` out when every document shares one namespace: its words would then match every document.
 pub fn rank_documents(query: &str, documents: &[SearchDocument], limit: usize) -> Vec<String> {
     let query_terms: IndexSet<String> = tokenize(query).into_iter().collect();
     if query_terms.is_empty() || documents.is_empty() || limit == 0 {
@@ -277,3 +282,59 @@ fn is_exact_name_query(query: &str, name: &str) -> bool {
     let normalized = normalize_name(name);
     normalized == query || normalized.ends_with(&format!("__{query}"))
 }
+
+/// Search text of a tool: its description and its parameters' names and descriptions, following local `$ref`s. The
+/// ranker reads the name from the document's `name`.
+pub(crate) fn tool_search_text(description: Option<&str>, input_schema: Option<&Value>) -> String {
+    let mut parts = vec![description.unwrap_or("").to_owned()];
+    if let Some(schema) = input_schema {
+        let mut seen = HashSet::from([std::ptr::from_ref(schema)]);
+        schema_text(Some(schema), schema, &mut parts, &mut seen);
+    }
+    parts
+        .into_iter()
+        .filter(|part| !pi_durable_rs_js::trim(part).is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Schema descriptions and property names, recursively, following local `$ref`s into `root`. `seen` holds the
+/// subschemas already reached through a reference, so recursive and shared definitions are read once, and
+/// definitions no property references are not read.
+fn schema_text<'a>(
+    schema: Option<&'a Value>,
+    root: &'a Value,
+    parts: &mut Vec<String>,
+    seen: &mut HashSet<*const Value>,
+) {
+    let Some(Value::Object(schema)) = schema else {
+        return;
+    };
+    if let Some(Value::String(reference)) = schema.get("$ref")
+        && let Some(target) = resolve_schema_ref(reference, root)
+        && target.is_object()
+        && seen.insert(std::ptr::from_ref(target))
+    {
+        schema_text(Some(target), root, parts, seen);
+    }
+    if let Some(Value::String(description)) = schema.get("description") {
+        parts.push(description.clone());
+    }
+    if let Some(Value::Object(properties)) = schema.get("properties") {
+        for (name, property) in pi_durable_rs_js::object_entries(properties) {
+            parts.push(name.clone());
+            schema_text(Some(property), root, parts, seen);
+        }
+    }
+    schema_text(schema.get("items"), root, parts, seen);
+    for key in ["anyOf", "oneOf", "allOf"] {
+        if let Some(Value::Array(variants)) = schema.get(key) {
+            for variant in variants {
+                schema_text(Some(variant), root, parts, seen);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

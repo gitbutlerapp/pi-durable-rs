@@ -25,6 +25,10 @@ futures = { workspace = true }
 rand = { workspace = true }
 async-trait = { workspace = true }
 wasmtime = { workspace = true }
+icu_normalizer = { workspace = true }
+icu_segmenter = { workspace = true }
+indexmap = { workspace = true }
+regex = { workspace = true }
 
 # The local UTC offset: libc's `tm_gmtoff` on Unix, chrono elsewhere.
 [target.'cfg(unix)'.dependencies]
@@ -36,7 +40,6 @@ chrono = { workspace = true }
 [dev-dependencies]
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
-regex = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 sha2 = { workspace = true }
