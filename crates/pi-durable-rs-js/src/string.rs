@@ -80,17 +80,14 @@ fn primary_weight(c: char) -> (u32, u32) {
 /// `a.localeCompare(b)` for names such as namespaces': ICU's root collation for ASCII (punctuation, then digits, then
 /// letters case-insensitively, lower case first on a tie), and other characters by code point.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
-    let primary = |text: &str| text.chars().map(primary_weight).collect::<Vec<_>>();
-    primary(a)
-        .cmp(&primary(b))
+    a.chars()
+        .map(primary_weight)
+        .cmp(b.chars().map(primary_weight))
         // Lower case first at the tertiary level.
         .then_with(|| {
-            let tertiary = |text: &str| {
-                text.chars()
-                    .map(|c| c.is_ascii_uppercase())
-                    .collect::<Vec<_>>()
-            };
-            tertiary(a).cmp(&tertiary(b))
+            a.chars()
+                .map(|c| c.is_ascii_uppercase())
+                .cmp(b.chars().map(|c| c.is_ascii_uppercase()))
         })
         .then_with(|| a.cmp(b))
 }
@@ -135,6 +132,38 @@ mod tests {
         assert_eq!(
             collapse_whitespace(" a\t\n b\u{feff}c\u{85}"),
             " a b c\u{85}"
+        );
+    }
+
+    #[test]
+    fn locale_compare_puts_a_prefix_first() {
+        assert_eq!(locale_compare("a", "ab"), Ordering::Less);
+        assert_eq!(locale_compare("ab", "a"), Ordering::Greater);
+    }
+
+    #[test]
+    fn locale_compare_weighs_letters_before_case() {
+        assert_eq!(locale_compare("A", "ab"), Ordering::Less);
+        assert_eq!(locale_compare("Ab", "ac"), Ordering::Less);
+    }
+
+    #[test]
+    fn locale_compare_puts_lower_case_first_on_a_tie() {
+        assert_eq!(locale_compare("ab", "aB"), Ordering::Less);
+        assert_eq!(locale_compare("aB", "Ab"), Ordering::Less);
+    }
+
+    #[test]
+    fn locale_compare_orders_other_characters_by_code_point() {
+        assert_eq!(locale_compare("a\u{e9}", "a\u{fc}"), Ordering::Less);
+        assert_eq!(locale_compare("z", "\u{e9}"), Ordering::Less);
+    }
+
+    #[test]
+    fn locale_compare_finds_equal_names_equal() {
+        assert_eq!(
+            locale_compare("mcp__github", "mcp__github"),
+            Ordering::Equal
         );
     }
 

@@ -111,12 +111,16 @@ pub fn discover(
 ) -> Result<Option<Value>, DiscoveryError> {
     match global {
         DiscoveryGlobal::Api => {
-            // `args.flat()`: array arguments are spread one level.
+            // An array argument stands for its items, one level deep.
             let flat: Vec<&Value> = args
                 .iter()
                 .flat_map(|arg| match arg {
-                    Value::Array(items) => items.iter().collect(),
-                    _ => vec![arg],
+                    Value::Array(items) => items.as_slice(),
+                    Value::Null
+                    | Value::Bool(_)
+                    | Value::Number(_)
+                    | Value::String(_)
+                    | Value::Object(_) => std::slice::from_ref(arg),
                 })
                 .collect();
             Ok(Some(Value::String(answer_api(catalog, &flat))))
@@ -462,13 +466,13 @@ pub fn search_catalog<'c, 'a>(
 
 fn tools_of<'c, 'a>(
     catalog: &'c DiscoveryCatalog<'a>,
-    namespace: &DiscoveryNamespace<'_>,
+    namespace: &DiscoveryNamespace<'a>,
 ) -> impl Iterator<Item = &'c DiscoveryTool<'a>> {
-    let name = namespace.name.to_owned();
+    let name = namespace.name;
     catalog
         .tools
         .iter()
-        .filter(move |tool| tool.namespace == Some(name.as_str()))
+        .filter(move |tool| tool.namespace == Some(name))
 }
 
 /// A name as models write it: lowercase, `.` and `/` as `__`, other characters invalid in identifiers as `_`, without
@@ -646,7 +650,7 @@ impl<'c, 'a> Answer<'c, 'a> {
     }
 
     /// A namespace: whole documentation when it fits the budget, else its signatures, else an index of its tools.
-    fn namespace_view(&mut self, namespace: &DiscoveryNamespace<'_>) {
+    fn namespace_view(&mut self, namespace: &DiscoveryNamespace<'a>) {
         if self.fitting(namespace, Detail::Full) || self.fitting(namespace, Detail::Summary) {
             return;
         }
@@ -694,7 +698,7 @@ impl<'c, 'a> Answer<'c, 'a> {
     }
 
     /// Adds the namespace's tools at `detail` when they fit the budget; whether they did.
-    fn fitting(&mut self, namespace: &DiscoveryNamespace<'_>, detail: Detail) -> bool {
+    fn fitting(&mut self, namespace: &DiscoveryNamespace<'a>, detail: Detail) -> bool {
         let mut types = self.types.clone();
         let shown = self.headers.contains(namespace.name);
         let tools: Vec<String> = tools_of(self.catalog, namespace)
