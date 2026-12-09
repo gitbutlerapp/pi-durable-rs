@@ -70,7 +70,8 @@ use crate::utils::streaming_json::{
 pub use crate::providers::compat_schema::{
     AnthropicMessagesCompat, BedrockCompat, ChatTemplateKwargValue, GoogleCompat,
     MistralConversationsCompat, OpenAICompletionsCompat, OpenAIResponsesCompat, OpenRouterRouting,
-    SessionAffinityFormat, SystemOneCompat, ThinkingTokenBudgetField, VercelGatewayRouting,
+    SessionAffinityFormat, SupportsTemperature, SystemOneCompat, ThinkingTokenBudgetField,
+    VercelGatewayRouting,
 };
 pub use crate::providers::model_schema::{
     CacheRetention, ModelCost, ModelCostRates, ModelCostTier, ModelImageInputLimits,

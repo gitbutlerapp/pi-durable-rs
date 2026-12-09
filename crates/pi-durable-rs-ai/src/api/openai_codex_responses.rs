@@ -1131,10 +1131,6 @@ fn build_request_body(
         );
     }
 
-    if let Some(temperature) = options.and_then(|options| options.temperature) {
-        body.insert("temperature".to_owned(), json!(temperature));
-    }
-
     if let Some(service_tier) = options.and_then(|options| options.service_tier.clone()) {
         body.insert("service_tier".to_owned(), json!(service_tier));
     }
@@ -1171,6 +1167,7 @@ fn build_request_body(
         }
     }
 
+    // No temperature: the ChatGPT Codex backend rejects it at every effort, including none (#11063).
     Ok(Value::Object(body))
 }
 

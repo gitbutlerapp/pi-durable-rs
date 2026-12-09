@@ -273,6 +273,32 @@ fn optional_prompt_cache_key_mode(description: &str) -> Property {
     .into()
 }
 
+const TEMPERATURE_DESCRIPTION: &str =
+    "Whether the model accepts the temperature request field. When false, temperature is omitted.";
+
+/// `supportsTemperatureProperty(catalogNote?)`.
+fn supports_temperature_property(catalog_note: Option<&str>) -> Property {
+    let description = match catalog_note {
+        Some(note) => format!("{TEMPERATURE_DESCRIPTION} {note}"),
+        None => TEMPERATURE_DESCRIPTION.to_owned(),
+    };
+    optional_compat_boolean(&description, Some(true))
+}
+
+/// OpenAI GPT-5.1+ and GPT-6 models accept temperature only with reasoning effort none.
+fn openai_supports_temperature(description: &str) -> Property {
+    opt(union([bool().into(), string_literal("effort-none").into()])
+        .description(description)
+        .default(Value::Bool(true)))
+    .into()
+}
+
+static OPENAI_TEMPERATURE_DESCRIPTION: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"{TEMPERATURE_DESCRIPTION} "effort-none" sends it only when the request's reasoning effort is none, as OpenAI GPT-5.1+ and GPT-6 models require, and not when the request sends no effort. The generated catalog sets "effort-none" for OpenAI GPT-5.1+ and GPT-6 models, and false for the first GPT-5 models and o-series models."#
+    )
+});
+
 fn openai_completions_compat_properties() -> Properties {
     vec![
         (
@@ -466,6 +492,10 @@ fn openai_completions_compat_properties() -> Properties {
             ),
         ),
         (
+            "supportsTemperature",
+            openai_supports_temperature(&OPENAI_TEMPERATURE_DESCRIPTION),
+        ),
+        (
             "vllmPriority",
             opt(num().description(
                 "vLLM scheduler priority sent as the top-level priority request field. Lower values are handled earlier and the server default is 0. Only meaningful with --scheduling-policy priority. Off by default and not set on the generated catalog.",
@@ -566,6 +596,13 @@ fn openai_responses_compat_properties() -> Properties {
                 .default(true))
             .into(),
         ),
+        (
+            "supportsTemperature",
+            openai_supports_temperature(&format!(
+                "{} Ignored by openai-codex-responses, which never sends temperature because the ChatGPT Codex backend rejects it.",
+                *OPENAI_TEMPERATURE_DESCRIPTION
+            )),
+        ),
     ]
 }
 
@@ -621,12 +658,9 @@ fn anthropic_messages_compat_properties() -> Properties {
         ),
         (
             "supportsTemperature",
-            opt(bool()
-                .description(
-                    "Whether the model accepts the Anthropic temperature request field. Claude Opus 4.7+ rejects non-default values.",
-                )
-                .default(true))
-            .into(),
+            supports_temperature_property(Some(
+                "The generated catalog disables it for Claude Opus 4.7+, Sonnet 5, and Haiku 5.5, and for OpenAI GPT-5+ and o-series models on Anthropic-compatible gateways.",
+            )),
         ),
         (
             "forceAdaptiveThinking",
@@ -720,6 +754,12 @@ fn bedrock_compat_properties() -> Properties {
                 Some(true),
             ),
         ),
+        (
+            "supportsTemperature",
+            supports_temperature_property(Some(
+                "The generated catalog disables it for Claude Opus 4.7+, Sonnet 5, and Haiku 5.5, and for OpenAI GPT-5+ and o-series models.",
+            )),
+        ),
     ]
 }
 
@@ -747,6 +787,7 @@ fn mistral_conversations_compat_properties() -> Properties {
                 Some(false),
             ),
         ),
+        ("supportsTemperature", supports_temperature_property(None)),
     ]
 }
 
@@ -760,13 +801,16 @@ pub static MISTRAL_CONVERSATIONS_COMPAT_SCHEMA: LazyLock<Schema<MistralConversat
     });
 
 fn google_compat_properties() -> Properties {
-    vec![(
-        "supportsStrictMode",
-        optional_compat_boolean(
-            "Whether the model enforces strict tools through Gemini's VALIDATED function-calling mode. Default: true for model IDs containing gemini-3 or a later version, such as gemini-3-pro or vendor-gemini-4-argon, false otherwise. Set true for Gemini 3+ models served under IDs without the version.",
-            None,
+    vec![
+        (
+            "supportsStrictMode",
+            optional_compat_boolean(
+                "Whether the model enforces strict tools through Gemini's VALIDATED function-calling mode. Default: true for model IDs containing gemini-3 or a later version, such as gemini-3-pro or vendor-gemini-4-argon, false otherwise. Set true for Gemini 3+ models served under IDs without the version.",
+                None,
+            ),
         ),
-    )]
+        ("supportsTemperature", supports_temperature_property(None)),
+    ]
 }
 
 pub static GOOGLE_COMPAT_SCHEMA: LazyLock<Schema<GoogleCompat>> = LazyLock::new(|| {
@@ -868,6 +912,12 @@ fn provider_compat_property_overrides() -> Properties {
             optional_compat_boolean(
                 "Whether to send session-affinity data from options.sessionId. Defaults are API-specific.",
                 None,
+            ),
+        ),
+        (
+            "supportsTemperature",
+            openai_supports_temperature(
+                r#"Whether the model accepts the temperature request field. When false, temperature is omitted. "effort-none" sends it only when the request sends reasoning effort none on the openai-completions, openai-responses, and azure-openai-responses APIs, and acts as false on other APIs."#,
             ),
         ),
     ]
@@ -1189,6 +1239,22 @@ pub enum AnthropicSessionAffinityFormat {
     Openrouter,
 }
 
+/// `supportsTemperature` of the OpenAI Completions and Responses APIs: a boolean, or `"effort-none"`, which sends
+/// temperature only when the request's reasoning effort is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SupportsTemperature {
+    Bool(bool),
+    EffortNone(EffortNone),
+}
+
+/// The string `"effort-none"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EffortNone {
+    #[serde(rename = "effort-none")]
+    EffortNone,
+}
+
 /// `imageInput`: how a System One service takes classifier images.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -1264,6 +1330,8 @@ pub struct OpenAICompletionsCompat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_long_cache_retention: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_temperature: Option<SupportsTemperature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub vllm_priority: Option<f64>,
 }
 
@@ -1298,6 +1366,8 @@ pub struct OpenAIResponsesCompat {
     pub supports_mid_convo_effort: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_max_output_tokens: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_temperature: Option<SupportsTemperature>,
 }
 
 /// Compatibility settings for Anthropic Messages-compatible APIs.
@@ -1342,6 +1412,8 @@ pub struct BedrockCompat {
     pub supports_strict_mode: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_reasoning_replay: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_temperature: Option<bool>,
 }
 
 /// Compatibility settings for the Mistral chat API.
@@ -1352,6 +1424,8 @@ pub struct MistralConversationsCompat {
     pub supports_mid_convo_system_messages: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_strict_mode: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_temperature: Option<bool>,
 }
 
 /// Compatibility settings for the Google Generative AI and Vertex APIs.
@@ -1360,6 +1434,8 @@ pub struct MistralConversationsCompat {
 pub struct GoogleCompat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_strict_mode: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_temperature: Option<bool>,
 }
 
 /// Compatibility settings for System One classifier APIs.
@@ -1439,6 +1515,8 @@ pub struct ProviderCompat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_long_cache_retention: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_temperature: Option<SupportsTemperature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub vllm_priority: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_additional_tools: Option<bool>,
@@ -1454,8 +1532,6 @@ pub struct ProviderCompat {
     pub supports_eager_tool_input_streaming: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_cache_control_on_tools: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub supports_temperature: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub force_adaptive_thinking: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1549,6 +1625,7 @@ mod tests {
                 "allowedFallbackModels" => json!([{ "provider": "p", "model": "m", "cost": {
                     "input": 1.0, "output": 2.0, "cacheRead": 0.0, "cacheWrite": 0.0 } }]),
                 "imageInput" => json!("state-image-urls"),
+                "supportsTemperature" => json!("effort-none"),
                 _ => json!(true),
             };
             let object = json!({ name.clone(): sample });
