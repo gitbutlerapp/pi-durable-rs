@@ -10,18 +10,19 @@ use std::sync::Arc;
 use futures::FutureExt;
 use pi_durable_rs::harness::types::{
     AgentChange, Harness, HarnessModels, HarnessOptions, InputSubmissionDraft, ModelRef,
-    RootOptions, SubmissionDraft, SubmissionDraftKind, ToolRegistration,
+    RootOptions, Submission, SubmissionDraft, SubmissionDraftKind, ToolRegistration,
 };
 use pi_durable_rs::{
-    ConversationView, LIVE_DOC, LiveState, MemoryStorage, WatchCall, create_registry,
+    ConversationView, EntryId, LIVE_DOC, LiveState, MemoryStorage, SubmissionId, WatchCall,
+    create_registry,
 };
 use pi_durable_rs_ai::models::create_models;
 use pi_durable_rs_ai::providers::anthropic::anthropic_provider;
 use pi_durable_rs_ai::types::{AssistantContent, AssistantMessage, Message, UserMessageContent};
-use pi_durable_rs_chord::context::BACKGROUND_CONTEXT;
+use pi_durable_rs_chord::context::{BACKGROUND_CONTEXT, Context};
 use pi_durable_rs_js::AbortReason;
-use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::sync::mpsc;
+use tokio::io::{AsyncBufReadExt, BufReader, Lines, Stdin};
+use tokio::sync::watch;
 
 #[tokio::main]
 async fn main() -> Result<(), AbortReason> {
@@ -63,82 +64,121 @@ async fn main() -> Result<(), AbortReason> {
         )
         .await?;
 
-    let (partials, mut partials_rx) = mpsc::unbounded_channel();
+    // `views` holds the newest view of the chat. Each view has the whole answer so far, so skipping one loses nothing.
     let watch = chat.watch(&context, None).await?;
+    let (views_tx, mut views) = watch::channel(watch.value());
     watch
         .start(Arc::new(move |call, _context| {
-            if let WatchCall::Value { value, .. } = call
-                && let Some(text) = partial_answer(&value)
-            {
-                let _ = partials.send(text);
+            if let WatchCall::Value { value, .. } = call {
+                views_tx.send_replace(value);
             }
             async { Ok(()) }.boxed()
         }))
         .map_err(AbortReason::error)?;
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    loop {
-        print!("> ");
-        std::io::stdout().flush().map_err(AbortReason::error)?;
-        let Some(line) = lines.next_line().await.map_err(AbortReason::error)? else {
-            println!();
-            break;
-        };
+    while let Some(line) = read_prompt(&mut lines).await? {
         if line.trim().is_empty() {
             continue;
         }
 
-        let submission = chat.submit(user_message(line), &context).await?;
-        let wait = submission.wait(&context);
-        tokio::pin!(wait);
-        let mut printed = String::new();
-        let settled = loop {
-            tokio::select! {
-                settled = &mut wait => break settled?,
-                Some(text) = partials_rx.recv() => print_new_text(&mut printed, &text),
-            }
+        let user_message = SubmissionDraft {
+            request_id: None,
+            notify: None,
+            draft: SubmissionDraftKind::Input(InputSubmissionDraft {
+                content: UserMessageContent::Text(line),
+                when_busy: None,
+                when_idle: None,
+                on_abort: None,
+                entry: None,
+            }),
         };
-        if settled.answer.is_some() {
-            // The last partial may lack the end of the answer.
-            let messages = chat.context(&context, None).await?.messages;
-            if let Some(Message::Assistant(answer)) = messages.last() {
-                print_new_text(&mut printed, &text_of(answer));
-            }
-            println!("\n");
-        } else {
-            let reason = settled.reason.unwrap_or_default();
-            let detail = settled.detail.map(|detail| detail.to_string());
-            eprintln!("\nNo answer ({reason}): {}\n", detail.unwrap_or_default());
-        }
-        // Drop partials of this answer that arrived after it settled.
-        while partials_rx.try_recv().is_ok() {}
+        let submission = chat.submit(user_message, &context).await?;
+
+        print_answer(&*submission, &mut views, &context).await?;
     }
 
     watch.stop().await;
     harness.close(&context).await
 }
 
-fn user_message(line: String) -> SubmissionDraft {
-    SubmissionDraft {
-        request_id: None,
-        notify: None,
-        draft: SubmissionDraftKind::Input(InputSubmissionDraft {
-            content: UserMessageContent::Text(line),
-            when_busy: None,
-            when_idle: None,
-            on_abort: None,
-            entry: None,
-        }),
+/// Read a line from stdin, or `None` once it ends.
+async fn read_prompt(lines: &mut Lines<BufReader<Stdin>>) -> Result<Option<String>, AbortReason> {
+    print!("> ");
+    std::io::stdout().flush().map_err(AbortReason::error)?;
+    let line = lines.next_line().await.map_err(AbortReason::error)?;
+    if line.is_none() {
+        println!();
     }
+    Ok(line)
 }
 
-fn partial_answer(view: &ConversationView) -> Option<String> {
+/// Print the answer to `submission` as the model writes it, or why there is none.
+async fn print_answer(
+    submission: &dyn Submission,
+    views: &mut watch::Receiver<ConversationView>,
+    context: &Context,
+) -> Result<(), AbortReason> {
+    let mut printed = String::new();
+    let settled = submission.wait(context);
+    tokio::pin!(settled);
+    let settled = loop {
+        tokio::select! {
+            settled = &mut settled => break settled?,
+            Ok(()) = views.changed() => {
+                if let Some(text) = partial_answer(&views.borrow_and_update(), submission.id()) {
+                    print_text(&mut printed, &text);
+                }
+            }
+        }
+    };
+
+    let Some(answer) = settled.answer else {
+        let reason = settled.reason.unwrap_or_default();
+        let detail = settled.detail.map(|detail| detail.to_string());
+        eprintln!("\nNo answer ({reason}): {}\n", detail.unwrap_or_default());
+        return Ok(());
+    };
+
+    // `wait` can return before the watch shows the commit that settled the submission, and the last partial may lack
+    // the end of the answer. That commit appends the answer, so print the rest from it once the watch shows it.
+    let view = views
+        .wait_for(|view| answer_text(view, answer).is_some())
+        .await
+        .map_err(AbortReason::error)?;
+    if let Some(text) = answer_text(&view, answer) {
+        print_text(&mut printed, &text);
+    }
+    println!("\n");
+    Ok(())
+}
+
+/// The text the model has written so far for the run that answers `submission`. Partials of an earlier run, which a
+/// late view can still show, don't count.
+fn partial_answer(view: &ConversationView, submission: SubmissionId) -> Option<String> {
+    // The view holds its documents as JSON, keyed by kind. `pi.live` holds the run and its generation in flight.
     let live = view.docs.get(&LIVE_DOC.definition.kind)?;
     let live: LiveState = serde_json::from_value(live.to_value()).ok()?;
-    Some(text_of(&live.generation?.message?))
+    if !live.run?.inputs.contains(&submission) {
+        return None;
+    }
+    Some(assistant_message_text(&live.generation?.message?))
 }
 
-fn text_of(message: &AssistantMessage) -> String {
+/// The text of the answer entry `answer`, once the view holds it.
+fn answer_text(view: &ConversationView, answer: EntryId) -> Option<String> {
+    let entry = view.entries.iter().find(|entry| entry.id == answer)?;
+    entry
+        .model
+        .iter()
+        .flatten()
+        .find_map(|message| match message {
+            Message::Assistant(message) => Some(assistant_message_text(message)),
+            Message::System(_) | Message::User(_) | Message::ToolResult(_) => None,
+        })
+}
+
+fn assistant_message_text(message: &AssistantMessage) -> String {
     let mut text = String::new();
     for content in &message.content {
         match content {
@@ -151,11 +191,13 @@ fn text_of(message: &AssistantMessage) -> String {
     text
 }
 
-// `text` doesn't continue what's printed when the model's API failed and the Harness retries from the start.
-fn print_new_text(printed: &mut String, text: &str) {
-    if let Some(new) = text.strip_prefix(printed.as_str()) {
-        print!("{new}");
-        let _ = std::io::stdout().flush();
-        printed.push_str(new);
+/// Print what `text` adds to `printed`, the answer so far. When the model's API fails, the Harness retries from the
+/// start, so text that doesn't continue `printed` is a new attempt: print it whole on a new line.
+fn print_text(printed: &mut String, text: &str) {
+    match text.strip_prefix(printed.as_str()) {
+        Some(new) => print!("{new}"),
+        None => print!("\n{text}"),
     }
+    let _ = std::io::stdout().flush();
+    *printed = text.to_owned();
 }
