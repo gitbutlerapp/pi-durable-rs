@@ -2122,6 +2122,10 @@ pub trait BaseModel {
     fn input_limits(&self) -> Option<&ModelInputLimits>;
     fn cost(&self) -> &ModelCost;
     fn headers(&self) -> Option<&IndexMap<String, String>>;
+    /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    fn rank(&self) -> Option<f64>;
+    /// Short note that model lists show next to the model and search.
+    fn label(&self) -> Option<&str>;
 }
 
 macro_rules! impl_base_model {
@@ -2154,6 +2158,12 @@ macro_rules! impl_base_model {
             fn headers(&self) -> Option<&IndexMap<String, String>> {
                 self.headers.as_ref()
             }
+            fn rank(&self) -> Option<f64> {
+                self.rank
+            }
+            fn label(&self) -> Option<&str> {
+                self.label.as_deref()
+            }
         }
     };
 }
@@ -2178,6 +2188,13 @@ pub struct Model {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    /// Short note that model lists show next to the model and search, such as "preset" or "hf cache".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// Optional: chat is the default model type, so models without `type` are chat
     /// models. Narrow mixed model lists with `isModelType()` instead of comparing
     /// `type` directly.
@@ -2231,6 +2248,13 @@ pub struct ImageModel {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    /// Short note that model lists show next to the model and search, such as "preset" or "hf cache".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub r#type: ImageModelType,
     /// Output modalities. Always includes `"image"`; `"text"` means the model can also return text blocks.
     pub output: Vec<ImageModelOutput>,
@@ -2254,6 +2278,13 @@ pub struct ClassifierModel {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    /// Short note that model lists show next to the model and search, such as "preset" or "hf cache".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub r#type: ClassifierModelType,
     pub context_window: f64,
     /// Compatibility overrides for System One APIs. If not set, auto-detected from provider, baseUrl, and id.
@@ -2342,6 +2373,12 @@ impl BaseModel for AnyModel {
     }
     fn headers(&self) -> Option<&IndexMap<String, String>> {
         self.base().headers()
+    }
+    fn rank(&self) -> Option<f64> {
+        self.base().rank()
+    }
+    fn label(&self) -> Option<&str> {
+        self.base().label()
     }
 }
 

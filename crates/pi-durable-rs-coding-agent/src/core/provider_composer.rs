@@ -341,6 +341,12 @@ pub struct ProviderChatModelConfig {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    /// Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    /// Short note that model lists show next to the model and search.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<ChatModelType>,
     pub reasoning: bool,
@@ -373,6 +379,12 @@ pub struct ProviderImageModelConfig {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    /// Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    /// Short note that model lists show next to the model and search.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub r#type: ImageModelType,
     pub output: Vec<ImageModelOutput>,
 }
@@ -392,6 +404,12 @@ pub struct ProviderClassifierModelConfig {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    /// Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    /// Short note that model lists show next to the model and search.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub r#type: ClassifierModelType,
     pub context_window: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -867,6 +885,8 @@ fn model_from_json(
         sampling_params: definition.sampling_params.clone(),
         sampling_params_by_thinking_level: definition.sampling_params_by_thinking_level.clone(),
         headers: None,
+        rank: None,
+        label: None,
         compat: merge_compat(
             api,
             provider_config.compat.as_ref(),
@@ -2305,6 +2325,27 @@ mod tests {
         .unwrap();
         let claude = apply_model_override(&chat("claude", "anthropic-messages"), &override_);
         assert_eq!(claude.compat.unwrap()["supportsTemperature"], json!(false));
+    }
+
+    #[test]
+    fn extension_models_carry_their_rank_and_label() {
+        let definition: ProviderModelConfig = pi_durable_rs_js::from_value(json!({
+            "id": "z-lab/draft", "name": "Draft", "api": "openai-completions",
+            "baseUrl": "http://localhost:8080/v1", "reasoning": false, "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "contextWindow": 1000, "maxTokens": 100,
+            "rank": 3, "label": "hf cache · draft for qwen3.8-27b",
+        }))
+        .unwrap();
+        let model = extension_model_from_definition(
+            "llama.cpp",
+            &[],
+            &ProviderConfigInput::default(),
+            &definition,
+        )
+        .unwrap();
+        assert_eq!(model.rank(), Some(3.0));
+        assert_eq!(model.label(), Some("hf cache · draft for qwen3.8-27b"));
     }
 
     #[test]

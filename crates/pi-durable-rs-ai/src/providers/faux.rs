@@ -103,6 +103,8 @@ pub struct FauxModelDefinition {
     pub cost: Option<ModelCost>,
     pub context_window: Option<f64>,
     pub max_tokens: Option<f64>,
+    pub rank: Option<f64>,
+    pub label: Option<String>,
 }
 
 impl FauxModelDefinition {
@@ -1360,6 +1362,8 @@ pub fn create_faux_core(options: RegisterFauxProviderOptions) -> FauxCore {
             cost: definition.cost.unwrap_or_default(),
             context_window: definition.context_window.unwrap_or(128000.0),
             max_tokens: definition.max_tokens.unwrap_or(16384.0),
+            rank: definition.rank,
+            label: definition.label,
             ..Model::default()
         })
         .collect();

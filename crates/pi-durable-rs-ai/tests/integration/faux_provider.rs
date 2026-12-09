@@ -250,6 +250,36 @@ mod faux_provider {
         assert_eq!(response.stop_reason, StopReason::ToolUse);
     }
 
+    #[test]
+    fn carries_a_model_definition_s_rank_and_label() {
+        let registration = register_faux_provider(RegisterFauxProviderOptions {
+            models: Some(vec![
+                FauxModelDefinition::new("plain"),
+                FauxModelDefinition {
+                    rank: Some(2.0),
+                    label: Some("hf cache".to_owned()),
+                    ..FauxModelDefinition::new("ranked")
+                },
+            ]),
+            ..RegisterFauxProviderOptions::default()
+        });
+        let ranks: Vec<(Option<f64>, Option<&str>)> = registration
+            .models
+            .iter()
+            .map(|model| (model.rank, model.label.as_deref()))
+            .collect();
+        assert_eq!(ranks, [(None, None), (Some(2.0), Some("hf cache"))]);
+        let serialized = serde_json::to_value(&registration.models[1]).unwrap();
+        assert_eq!(serialized["rank"], 2.0);
+        assert_eq!(serialized["label"], "hf cache");
+        assert!(
+            serde_json::to_value(&registration.models[0])
+                .unwrap()
+                .get("rank")
+                .is_none()
+        );
+    }
+
     #[tokio::test]
     async fn supports_multiple_models_with_per_model_reasoning_and_model_aware_factories() {
         let registration = register_faux_provider(RegisterFauxProviderOptions {

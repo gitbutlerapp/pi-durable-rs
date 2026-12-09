@@ -150,6 +150,7 @@ impl FauxModel {
             cost,
             context_window,
             max_tokens,
+            ..FauxModelDefinition::default()
         }
     }
 }
