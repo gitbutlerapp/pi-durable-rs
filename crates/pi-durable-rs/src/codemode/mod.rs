@@ -8,7 +8,7 @@ pub use codemode::{
     CodemodeNestedCall, CodemodeToolDetails, CodemodeToolInput, CodemodeToolOptions,
     create_codemode_extension, create_codemode_tool,
 };
-pub use describe::{DEFAULT_CODEMODE_INLINE_BUDGET, discovery_catalog};
+pub use describe::{DEFAULT_CODEMODE_INLINE_BUDGET, discovery_catalog, namespaces_of};
 
 #[cfg(test)]
 mod tests {

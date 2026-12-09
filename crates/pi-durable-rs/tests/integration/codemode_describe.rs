@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use pi_durable_rs::codemode::codemode::{CodemodeToolOptions, create_codemode_extension};
-use pi_durable_rs::codemode::describe::{SectionTools, codemode_description, codemode_section};
+use pi_durable_rs::codemode::describe::{
+    SectionTools, codemode_description, codemode_section, namespaces_of,
+};
 use pi_durable_rs::harness::define::{define_extension, define_tool};
 use pi_durable_rs::harness::types::{
     Extension, SubmissionDraft, ToolCaller, ToolExecutionResult, ToolNamespace, ToolRegistration,
@@ -103,6 +105,32 @@ mod code_mode_description_and_section {
 
     #[test]
     fn puts_a_tool_in_its_extension_s_namespace_the_first_extension_naming_a_tool_wins() {
+        let issues = tool("list_issues", "List issues.", Extra::default());
+        let shared = tool("read", "Read a file.", Extra::default());
+        let coding_first = [
+            extension("coding", vec![shared.clone()], None),
+            extension(
+                "github",
+                vec![issues.clone(), shared.clone()],
+                Some(github()),
+            ),
+        ];
+        let map = namespaces_of(&coding_first);
+        assert_eq!(map.get("list_issues").copied(), Some(&github()));
+        // `read` came first from an extension without a namespace: ungrouped.
+        assert!(!map.contains_key("read"));
+        let github_first = [
+            extension("github", vec![issues, shared.clone()], Some(github())),
+            extension("coding", vec![shared], None),
+        ];
+        assert_eq!(
+            namespaces_of(&github_first).get("read").copied(),
+            Some(&github())
+        );
+    }
+
+    #[test]
+    fn groups_a_tool_in_the_section_under_the_first_extension_naming_it() {
         let issues = tool("list_issues", "List issues.", Extra::default());
         let shared = tool("read", "Read a file.", Extra::default());
         let namespaces = "Namespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__github: GitHub MCP server";

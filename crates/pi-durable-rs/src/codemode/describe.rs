@@ -59,7 +59,7 @@ pub fn sample_of<T: AsToolRegistration>(tool: &T) -> String {
 /// What `api()` and the other discovery globals answer from for `agent`: the tools its scripts can call, each in its
 /// extension's namespace, and the namespaces its extensions declare. Code mode's own internal tools are left out.
 pub fn discovery_catalog<T: AsToolRegistration>(agent: &Agent<T>) -> DiscoveryCatalog<'_> {
-    let namespaces = tool_namespaces(&agent.extensions);
+    let namespaces = namespaces_of(&agent.extensions);
     DiscoveryCatalog {
         tools: agent
             .callable
@@ -103,7 +103,7 @@ fn discovery_namespace(namespace: &ToolNamespace) -> DiscoveryNamespace<'_> {
 
 /// The namespace of each tool the extensions bring, by tool name: its extension's `namespace`. A tool several
 /// extensions name belongs to the first one's (with none when the first declares none).
-fn tool_namespaces<T: AsToolRegistration>(
+pub fn namespaces_of<T: AsToolRegistration>(
     extensions: &[Arc<Extension<T>>],
 ) -> HashMap<&str, &ToolNamespace> {
     let mut namespaces = HashMap::new();
@@ -156,7 +156,7 @@ pub fn codemode_section<T: AsToolRegistration>(
     extensions: &[Arc<Extension<T>>],
     budget: usize,
 ) -> Option<String> {
-    let namespaces = tool_namespaces(extensions);
+    let namespaces = namespaces_of(extensions);
     let offered: Vec<CodemodeToolDeclaration<'_>> =
         tools.offered.iter().map(declaration_of).collect();
     let catalog = DiscoveryCatalog {
@@ -172,7 +172,7 @@ pub fn codemode_section<T: AsToolRegistration>(
     };
     let parts: Vec<String> = [
         offered_tools_line(&offered),
-        pi_durable_rs_codemode::discovery::codemode_section(&catalog, budget),
+        pi_durable_rs_codemode::discovery::codemode_section(&catalog, budget, &HashSet::new()),
     ]
     .into_iter()
     .flatten()
