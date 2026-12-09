@@ -71,8 +71,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::codemode::describe::{
-    DEFAULT_CODEMODE_INLINE_BUDGET, codemode_description, codemode_section, discovery_catalog,
-    sample_of,
+    DEFAULT_CODEMODE_INLINE_BUDGET, SectionTools, codemode_description, codemode_section,
+    discovery_catalog, sample_of,
 };
 use crate::codemode::models::{
     CATALOG_GLOBALS, CODEMODE_INTERNAL_PREFIX, GENERATE_IMAGES_TOOL, MAX_CONCURRENT_MODEL_CALLS,
@@ -497,7 +497,14 @@ pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
                         .iter()
                         .any(|candidate| candidate.name == tool.name)
                 });
-            let text = codemode_section(&callable, &input.agent.extensions, budget, &offered);
+            let text = codemode_section(
+                SectionTools {
+                    callable: &callable,
+                    offered: &offered,
+                },
+                &input.agent.extensions,
+                budget,
+            );
             async move { Ok(text) }.boxed()
         }),
         None,

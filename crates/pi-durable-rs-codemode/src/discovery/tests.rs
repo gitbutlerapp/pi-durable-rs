@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use serde_json::{Value, json};
 
 use super::*;
@@ -484,7 +482,7 @@ mod codemodesection {
     fn lists_tool_names_and_namespaces_without_instructions_with_a_zero_budget() {
         let fixture = fixture();
         assert_eq!(
-            codemode_section(&catalog(&fixture), 0.0, &HashSet::new()).as_deref(),
+            codemode_section(&catalog(&fixture), 0.0).as_deref(),
             Some(
                 "Tools scripts can call: read_notes\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__docs\n- mcp__github: GitHub server"
             )
@@ -496,7 +494,7 @@ mod codemodesection {
         let fixture = fixture();
         let catalog = catalog(&fixture);
         // Each small declaration costs about 42 tokens: one tool per group, then one more.
-        let section = codemode_section(&catalog, 170.0, &HashSet::new()).unwrap();
+        let section = codemode_section(&catalog, 170.0).unwrap();
         assert!(section.contains("### `read_notes`"), "{section}");
         assert!(!section.contains("Tools scripts can call:"), "{section}");
         assert!(
@@ -508,10 +506,7 @@ mod codemodesection {
             section.contains("- mcp__github: GitHub server\n\n### `mcp__github"),
             "{section}"
         );
-        assert_eq!(
-            codemode_section(&catalog, 170.0, &HashSet::new()),
-            Some(section)
-        );
+        assert_eq!(codemode_section(&catalog, 170.0), Some(section));
     }
 
     #[test]
@@ -529,7 +524,7 @@ mod codemodesection {
                 })
                 .collect(),
         };
-        let section = codemode_section(&many, 0.0, &HashSet::new()).unwrap();
+        let section = codemode_section(&many, 0.0).unwrap();
         let lines: Vec<&str> = section.split('\n').skip(1).collect();
         assert_eq!(lines.len(), 100);
         assert!(utf16_len(&lines.join("\n")) <= 4096);
@@ -543,19 +538,8 @@ mod codemodesection {
     }
 
     #[test]
-    fn shows_inline_tools_whatever_the_budget_and_nothing_for_an_empty_catalog() {
-        let fixture = fixture();
-        let inline = HashSet::from(["mcp__docs__long".to_owned()]);
-        let section = codemode_section(&catalog(&fixture), 0.0, &inline).unwrap();
-        assert!(
-            section.contains("- mcp__docs\n\n### `mcp__docs__long`"),
-            "{section}"
-        );
-        assert!(!section.contains("### `mcp__docs__search`"), "{section}");
-        assert_eq!(
-            codemode_section(&DiscoveryCatalog::default(), 1000.0, &HashSet::new()),
-            None
-        );
+    fn shows_nothing_for_an_empty_catalog() {
+        assert_eq!(codemode_section(&DiscoveryCatalog::default(), 1000.0), None);
     }
 }
 

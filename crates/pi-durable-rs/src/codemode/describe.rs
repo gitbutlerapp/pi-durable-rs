@@ -57,8 +57,7 @@ pub fn sample_of<T: AsToolRegistration>(tool: &T) -> String {
 }
 
 /// What `api()` and the other discovery globals answer from for `agent`: the tools its scripts can call, each in its
-/// extension's namespace, and the namespaces its extensions declare. A subagent tool can hand a child
-/// `discover(&discovery_catalog(agent), DiscoveryGlobal::Api, namespaces)` so it starts with the APIs its task needs.
+/// extension's namespace, and the namespaces its extensions declare. Code mode's own internal tools are left out.
 pub fn discovery_catalog<T: AsToolRegistration>(agent: &Agent<T>) -> DiscoveryCatalog<'_> {
     let namespaces = tool_namespaces(&agent.extensions);
     DiscoveryCatalog {
@@ -138,22 +137,31 @@ pub fn declared_namespaces<T: AsToolRegistration>(
     namespaces
 }
 
-/// The `codemode` section: what the `offered` tools (offered to the model, callable by scripts too) resolve to in
-/// scripts when that is not their text, which their declarations do not say (see `offered_tools_line` of
-/// pi-durable-rs-codemode); then the names of the `tools` scripts can call that have no namespace, then every
-/// namespace the selected `extensions` declare, by name, one line each with its description, and tool declarations as
-/// far as `budget` allows (see `codemode_section` of pi-durable-rs-codemode). The text changes only with the
-/// namespaces and the tools. `None` without any of them.
+/// The tools a `codemode` section is about.
+#[derive(Debug)]
+pub struct SectionTools<'a, T> {
+    /// The tools scripts can call that the model is not offered.
+    pub callable: &'a [T],
+    /// The tools the model is offered, which scripts can call too.
+    pub offered: &'a [T],
+}
+
+/// The `codemode` section: what the offered tools resolve to in scripts when that is not their text, which their
+/// declarations do not say (see [`offered_tools_line`]); then the names of the callable tools that have no namespace,
+/// then every namespace the selected `extensions` declare, by name, one line each with its description, and tool
+/// declarations as far as `budget` allows (see [`pi_durable_rs_codemode::discovery::codemode_section`]). The text
+/// changes only with the namespaces and the tools. `None` without any of them.
 pub fn codemode_section<T: AsToolRegistration>(
-    tools: &[T],
+    tools: SectionTools<'_, T>,
     extensions: &[Arc<Extension<T>>],
     budget: f64,
-    offered: &[T],
 ) -> Option<String> {
     let namespaces = tool_namespaces(extensions);
-    let offered: Vec<CodemodeToolDeclaration<'_>> = offered.iter().map(declaration_of).collect();
+    let offered: Vec<CodemodeToolDeclaration<'_>> =
+        tools.offered.iter().map(declaration_of).collect();
     let catalog = DiscoveryCatalog {
         tools: tools
+            .callable
             .iter()
             .map(|tool| discovery_tool(tool, &namespaces))
             .collect(),
@@ -164,7 +172,7 @@ pub fn codemode_section<T: AsToolRegistration>(
     };
     let parts: Vec<String> = [
         offered_tools_line(&offered),
-        pi_durable_rs_codemode::discovery::codemode_section(&catalog, budget, &HashSet::new()),
+        pi_durable_rs_codemode::discovery::codemode_section(&catalog, budget),
     ]
     .into_iter()
     .flatten()

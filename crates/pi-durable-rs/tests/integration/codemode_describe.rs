@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use pi_durable_rs::codemode::codemode::{CodemodeToolOptions, create_codemode_extension};
-use pi_durable_rs::codemode::describe::{codemode_description, codemode_section};
+use pi_durable_rs::codemode::describe::{SectionTools, codemode_description, codemode_section};
 use pi_durable_rs::harness::define::{define_extension, define_tool};
 use pi_durable_rs::harness::types::{
     Extension, SubmissionDraft, ToolCaller, ToolExecutionResult, ToolNamespace, ToolRegistration,
@@ -109,7 +109,10 @@ mod code_mode_description_and_section {
         // `read` came first from an extension without a namespace: ungrouped.
         assert_eq!(
             codemode_section(
-                &[issues.clone(), shared.clone()],
+                SectionTools {
+                    callable: &[issues.clone(), shared.clone()],
+                    offered: &[],
+                },
                 &[
                     extension("coding", vec![shared.clone()], None),
                     extension(
@@ -119,19 +122,20 @@ mod code_mode_description_and_section {
                     ),
                 ],
                 0.0,
-                &[],
             ),
             Some(format!("Tools scripts can call: read\n{namespaces}"))
         );
         assert_eq!(
             codemode_section(
-                &[issues.clone(), shared.clone()],
+                SectionTools {
+                    callable: &[issues.clone(), shared.clone()],
+                    offered: &[],
+                },
                 &[
                     extension("github", vec![issues, shared.clone()], Some(github())),
                     extension("coding", vec![shared], None),
                 ],
                 0.0,
-                &[],
             ),
             Some(namespaces.to_owned())
         );
@@ -142,13 +146,15 @@ mod code_mode_description_and_section {
         let read = tool("read", "Read a file.", Extra::default());
         let issues = tool("list_issues", "List issues.", Extra::default());
         let section = codemode_section(
-            &[read.clone(), issues.clone()],
+            SectionTools {
+                callable: &[read.clone(), issues.clone()],
+                offered: &[],
+            },
             &[
                 extension("coding", vec![read], None),
                 extension("github", vec![issues], Some(github())),
             ],
             0.0,
-            &[],
         )
         .unwrap();
         assert_eq!(
@@ -163,13 +169,15 @@ mod code_mode_description_and_section {
         let read = tool("read", "Read a file.", Extra::default());
         let issues = tool("list_issues", "List issues.", Extra::default());
         let section = codemode_section(
-            &[read.clone(), issues.clone()],
+            SectionTools {
+                callable: &[read.clone(), issues.clone()],
+                offered: &[],
+            },
             &[
                 extension("coding", vec![read], None),
                 extension("github", vec![issues], Some(github())),
             ],
             3000.0,
-            &[],
         )
         .unwrap();
         assert!(section.contains("### `read`\nRead a file."));
@@ -193,27 +201,54 @@ mod code_mode_description_and_section {
         let extensions = [extension("coding", vec![read.clone(), bash.clone()], None)];
         let none: [ToolRegistration; 0] = [];
         assert_eq!(
-            codemode_section(&none, &extensions, 0.0, &[read.clone(), bash]).as_deref(),
+            codemode_section(
+                SectionTools {
+                    callable: &none,
+                    offered: &[read.clone(), bash],
+                },
+                &extensions,
+                0.0,
+            )
+            .as_deref(),
             Some(
                 "In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`."
             )
         );
-        assert_eq!(codemode_section(&none, &extensions, 0.0, &[read]), None);
+        assert_eq!(
+            codemode_section(
+                SectionTools {
+                    callable: &none,
+                    offered: &[read],
+                },
+                &extensions,
+                0.0,
+            ),
+            None
+        );
     }
 
     #[test]
     fn lists_a_namespace_without_tools_and_nothing_without_tools_and_namespaces() {
         let none: [ToolRegistration; 0] = [];
         let section = codemode_section(
-            &none,
+            SectionTools {
+                callable: &none,
+                offered: &[],
+            },
             &[extension("github", Vec::new(), Some(github()))],
             0.0,
-            &[],
         )
         .unwrap();
         assert!(section.contains("- mcp__github: GitHub MCP server"));
         assert_eq!(
-            codemode_section(&none, &[extension("coding", Vec::new(), None)], 3000.0, &[]),
+            codemode_section(
+                SectionTools {
+                    callable: &none,
+                    offered: &[],
+                },
+                &[extension("coding", Vec::new(), None)],
+                3000.0,
+            ),
             None
         );
     }
@@ -222,13 +257,15 @@ mod code_mode_description_and_section {
     fn keeps_the_section_identical_before_and_after_a_namespace_s_deferred_tools_appear() {
         let read = tool("read", "Read a file.", Extra::default());
         let before = codemode_section(
-            std::slice::from_ref(&read),
+            SectionTools {
+                callable: std::slice::from_ref(&read),
+                offered: &[],
+            },
             &[
                 extension("coding", vec![read.clone()], None),
                 extension("github", Vec::new(), Some(github())),
             ],
             0.0,
-            &[],
         );
         // The server connected: its tools are installed, deferred, and callable by scripts.
         let issues = tool(
@@ -244,7 +281,14 @@ mod code_mode_description_and_section {
             extension("github", vec![issues], Some(github())),
         ];
         // The section's caller passes the non-deferred callable tools (deferred ones are found with api()).
-        let after = codemode_section(&[read], &extensions, 0.0, &[]);
+        let after = codemode_section(
+            SectionTools {
+                callable: &[read],
+                offered: &[],
+            },
+            &extensions,
+            0.0,
+        );
         assert_eq!(after, before);
     }
 
@@ -261,7 +305,15 @@ mod code_mode_description_and_section {
         ];
         let mut tools = vec![read];
         tools.extend(github_tools);
-        let section = codemode_section(&tools, &extensions, 400.0, &[]).unwrap();
+        let section = codemode_section(
+            SectionTools {
+                callable: &tools,
+                offered: &[],
+            },
+            &extensions,
+            400.0,
+        )
+        .unwrap();
         assert!(section.contains("### `read`"));
         assert!(section.contains("- mcp__github: GitHub MCP server"));
         assert!(!section.contains("tool29"));

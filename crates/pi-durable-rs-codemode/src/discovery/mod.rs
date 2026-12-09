@@ -152,13 +152,9 @@ struct SectionEntry<'a> {
 
 /// The `codemode` prompt section: the names of the catalog's tools without a namespace, then the catalog's namespaces
 /// by name, one line each with its description. Declarations follow (tools without a namespace first, then each
-/// namespace's under its line) as far as `budget` (estimated tokens) allows, and always for the tools in `inline`; a
-/// tool shown with its declaration is not named. Hosts pick the tools and namespaces; `None` when there are none.
-pub fn codemode_section(
-    catalog: &DiscoveryCatalog<'_>,
-    budget: f64,
-    inline: &HashSet<String>,
-) -> Option<String> {
+/// namespace's under its line) as far as `budget` (estimated tokens) allows; a tool shown with its declaration is not
+/// named. Hosts pick the tools and namespaces; `None` when there are none.
+pub fn codemode_section(catalog: &DiscoveryCatalog<'_>, budget: f64) -> Option<String> {
     if catalog.tools.is_empty() && catalog.namespaces.is_empty() {
         return None;
     }
@@ -192,15 +188,9 @@ pub fn codemode_section(
     }
     let budgeted: Vec<Vec<&SectionEntry<'_>>> = std::iter::once(&ungrouped)
         .chain(groups.values())
-        .map(|entries| {
-            entries
-                .iter()
-                .filter(|entry| !inline.contains(entry.name))
-                .collect()
-        })
+        .map(|entries| entries.iter().collect())
         .collect();
-    let mut shown = select_declarations(budgeted, budget);
-    shown.extend(inline.iter().map(String::as_str));
+    let shown = select_declarations(budgeted, budget);
 
     let declarations = |entries: &[SectionEntry<'_>]| -> Vec<String> {
         entries

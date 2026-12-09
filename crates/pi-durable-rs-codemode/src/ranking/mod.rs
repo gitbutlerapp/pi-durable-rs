@@ -16,12 +16,12 @@ use crate::declarations::resolve_schema_ref;
 
 /// A tool as the ranker sees it: its name, its text, and the text of its namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchDocument {
-    pub name: String,
+pub(crate) struct SearchDocument {
+    pub(crate) name: String,
     /// Description and parameter names and descriptions; not the name, which the ranker reads from `name`.
-    pub text: String,
+    pub(crate) text: String,
     /// Name, description, and instructions of the tool's namespace.
-    pub namespace_text: Option<String>,
+    pub(crate) namespace_text: Option<String>,
 }
 
 /// Okapi BM25 (k1 1.2, b 0.75) over `text`, with the name and the namespace as separate fields: the names of the best
@@ -36,7 +36,11 @@ pub struct SearchDocument {
 ///
 /// Only `text` is length-normalized, so a long name or long namespace instructions do not lower a tool's score.
 /// Leave `namespace_text` out when every document shares one namespace: its words would then match every document.
-pub fn rank_documents(query: &str, documents: &[SearchDocument], limit: usize) -> Vec<String> {
+pub(crate) fn rank_documents(
+    query: &str,
+    documents: &[SearchDocument],
+    limit: usize,
+) -> Vec<String> {
     let query_terms: IndexSet<String> = tokenize(query).into_iter().collect();
     if query_terms.is_empty() || documents.is_empty() || limit == 0 {
         return Vec::new();
@@ -200,7 +204,7 @@ static SIBILANT_PLURAL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("(ches|shes|sses|xes|zes)$").expect("valid regex"));
 
 /// Unicode word segmentation with identifier boundaries and English stop words/singular forms.
-pub fn tokenize(text: &str) -> Vec<String> {
+pub(crate) fn tokenize(text: &str) -> Vec<String> {
     let composed = ComposingNormalizerBorrowed::new_nfc().normalize(text);
     let split = LOWER_UPPER.replace_all(&composed, "$1 $2");
     let split = UPPER_RUN.replace_all(&split, "$1 $2");
