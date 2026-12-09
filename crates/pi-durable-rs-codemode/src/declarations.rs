@@ -225,7 +225,7 @@ fn describe_fields(schema: &Value, root: &CodemodeJsonSchema, depth: usize) -> O
             .into_iter()
             .map(|(name, field)| (name.clone(), field))
             .collect(),
-        // `Object.entries` of an array: its indices.
+        // An array of properties is keyed by index.
         Some(Value::Array(items)) => items
             .iter()
             .enumerate()

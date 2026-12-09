@@ -278,7 +278,7 @@ fn optional_prompt_cache_key_mode(description: &str) -> Property {
 const TEMPERATURE_DESCRIPTION: &str =
     "Whether the model accepts the temperature request field. When false, temperature is omitted.";
 
-/// `supportsTemperatureProperty(catalogNote?)`.
+/// The `supportsTemperature` property, with `catalog_note` after its description.
 fn supports_temperature_property(catalog_note: Option<&str>) -> Property {
     let description = match catalog_note {
         Some(note) => format!("{TEMPERATURE_DESCRIPTION} {note}"),

@@ -1,5 +1,3 @@
-//! The two tables are one test per row, named after the row's language.
-
 use serde_json::{Value, json};
 
 use super::{SearchDocument, rank_documents, tokenize, tool_search_text};
@@ -35,7 +33,6 @@ mod tokenize {
         );
     }
 
-    // "segments Unicode words in %s", one test per row.
     fn segments_unicode_words_in(text: &str, expected: &[&str]) {
         assert_eq!(tokenize(text), strings(expected));
     }
@@ -141,7 +138,6 @@ mod rankdocuments {
         );
     }
 
-    // "matches Unicode queries against %s", one test per row.
     fn matches_unicode_queries_against(text: &str, query: &str) {
         let mut documents = documents();
         documents.push(doc("localized", text, None));

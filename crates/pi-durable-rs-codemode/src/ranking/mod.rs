@@ -170,7 +170,7 @@ fn index_document(document: &SearchDocument) -> IndexedDocument {
     for term in tokenize(&document.text) {
         *text_counts.entry(term).or_insert(0) += 1;
     }
-    // JavaScript's `split("__")` scans from the left; its last segment is `split(..).last()`, not `rsplit`.
+    // Split from the left: the last segment of `a___b` is `_b`, where `rsplit` would give `b`.
     let last_segment = document.name.split("__").last().unwrap_or("");
     let local_name_terms: IndexSet<String> = tokenize(last_segment).into_iter().collect();
     IndexedDocument {
@@ -230,7 +230,7 @@ pub(crate) fn tokenize(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `Array.from(wordSegmenter.segment(text), (segment) => (segment.isWordLike ? segment.segment : ""))`.
+/// The segments of `text` between Unicode word boundaries: a word-like segment as it is, any other as `""`.
 fn segment_words(text: &str) -> Vec<&str> {
     let segmenter = WordSegmenter::new_dictionary(WordBreakInvariantOptions::default());
     let mut words = Vec::new();
@@ -271,7 +271,7 @@ fn normalize_name(name: &str) -> String {
         if matches!(character, 'a'..='z' | '0'..='9' | '_' | '$') {
             normalized.push(character);
         } else {
-            // The regex has no `u` flag, so it replaces each UTF-16 code unit.
+            // One `_` per UTF-16 code unit, so a character outside the Basic Multilingual Plane becomes `__`, as in pi.
             for _ in 0..character.len_utf16() {
                 normalized.push('_');
             }

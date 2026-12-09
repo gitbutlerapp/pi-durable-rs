@@ -610,3 +610,25 @@ mod offeredtoolsline {
         assert_eq!(offered_tools_line(&[]), None);
     }
 }
+
+mod firstsentence {
+    use super::*;
+
+    #[test]
+    fn ends_at_a_period_followed_by_whitespace() {
+        assert_eq!(first_sentence("List issues. Paginated."), "List issues.");
+    }
+
+    #[test]
+    fn ends_at_an_abbreviation_too() {
+        assert_eq!(
+            first_sentence("Search issues, e.g. by label."),
+            "Search issues, e.g."
+        );
+    }
+
+    #[test]
+    fn ends_at_the_first_line() {
+        assert_eq!(first_sentence("List issues\nPaginated."), "List issues");
+    }
+}

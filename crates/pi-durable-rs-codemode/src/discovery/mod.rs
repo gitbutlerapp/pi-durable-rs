@@ -165,7 +165,7 @@ pub fn codemode_section(catalog: &DiscoveryCatalog<'_>, budget: usize) -> Option
     let mut namespaces: Vec<&DiscoveryNamespace<'_>> = catalog.namespaces.iter().collect();
     namespaces.sort_by(|a, b| locale_compare(a.name, b.name));
     let mut ungrouped: Vec<SectionEntry<'_>> = Vec::new();
-    // Like a `Map` built from pairs: a repeated name keeps its first place.
+    // A namespace name declared twice keeps its first place.
     let mut groups: IndexMap<&str, Vec<SectionEntry<'_>>> = namespaces
         .iter()
         .map(|namespace| (namespace.name, Vec::new()))
@@ -284,7 +284,7 @@ fn select_declarations<'a>(groups: Vec<Vec<&SectionEntry<'a>>>, budget: usize) -
     let mut queues: Vec<VecDeque<&SectionEntry<'a>>> = groups
         .into_iter()
         .map(|mut entries| {
-            // A stable sort, as `Array.prototype.sort`.
+            // Stable, so tools of equal cost keep their catalog order.
             entries.sort_by_key(|entry| entry.cost);
             entries.into()
         })
@@ -315,7 +315,7 @@ fn search_tools(catalog: &DiscoveryCatalog<'_>, args: &[Value]) -> Result<Value,
     let Some(Value::String(query)) = args.first() else {
         return Err(DiscoveryError::SearchQuery);
     };
-    // `options?.limit`: a primitive or null has no properties.
+    // Options that are not an object set nothing.
     let options = args.get(1).and_then(Value::as_object);
     let limit = match options.and_then(|options| options.get("limit")) {
         None | Some(Value::Null) => DEFAULT_SEARCH_LIMIT,
@@ -431,7 +431,7 @@ pub fn search_catalog<'c, 'a>(
     let documents: Vec<SearchDocument> = pool
         .iter()
         .map(|tool| {
-            // Of namespaces with one name, the last one counts, as in a `Map` built from pairs.
+            // Of namespaces declared under one name, the last one counts.
             let namespace = match (within, tool.namespace) {
                 (None, Some(name)) => catalog
                     .namespaces
@@ -900,7 +900,8 @@ fn brief(tool: &DiscoveryTool<'_>) -> String {
     )
 }
 
-/// The first sentence: up to the first period followed by whitespace, or the first line. "e.g." does not end it.
+/// The first sentence: up to the first period followed by whitespace or the end, or the first line. An abbreviation
+/// ends it too: `Search issues, e.g. by label.` gives `Search issues, e.g.`
 fn first_sentence(text: &str) -> &str {
     let mut end = 0;
     let mut chars = text.char_indices().peekable();
