@@ -3484,15 +3484,22 @@ mod compaction_live_status {
         let late = chat.root.watch(&context(), None).await.unwrap();
         let compactions = late.value().docs["pi.live"].to_value()["compactions"].clone();
         late.stop().await;
-        assert!(compactions[0]["retry"]["at"].is_number());
+        let retry = &compactions[0]["retry"];
+        assert!(retry["from"].is_number());
+        assert!(retry["at"].is_number());
         let mut expected = json!([{
             "taskId": id,
             "trigger": "manual",
             "blocking": false,
             "attempt": 1,
-            "retry": { "at": compactions[0]["retry"]["at"].clone(), "error": "overloaded" },
+            "retry": { "from": retry["from"].clone(), "at": retry["at"].clone(), "error": "overloaded" },
         }]);
         assert_eq!(compactions, expected);
+        // The backoff's length, so a late joiner shows how much of it has passed.
+        assert_eq!(
+            retry["at"].as_f64().unwrap() - retry["from"].as_f64().unwrap(),
+            60_000.0
+        );
         chat.harness.abort_task(id, &context()).await.unwrap();
         wait_for(
             || {
@@ -5764,7 +5771,7 @@ mod pi_live_migrations {
         assert_match_object(
             &stored().await,
             &json!({
-                "version": 3,
+                "version": 4,
                 "value": {
                     "compactions": [{ "trigger": "threshold", "attempt": 3 }],
                     "compactionFailure": { "trigger": "manual" },
@@ -5836,6 +5843,65 @@ mod pi_live_migrations {
         assert_eq!(
             read(&session, conversation_id).await.unwrap()["run"]["turns"],
             json!(3)
+        );
+        session.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn gives_a_version_3_pending_retry_its_start_from_as_its_at() {
+        let storage = Arc::new(MemoryStorage::new());
+        let session = create_session(storage.clone(), None);
+        let live_v3 = live_at(3);
+        let conversation_id = create(&session).await;
+        let commit = |values: Value| {
+            let live_v3 = live_v3.clone();
+            let session = &session;
+            async move {
+                session
+                    .commit(
+                        Box::new(move |tx: &dyn Tx| {
+                            async move { set_fields(tx, &live_v3, conversation_id, values).await }
+                                .boxed()
+                        }),
+                        &context(),
+                        None,
+                    )
+                    .await
+                    .unwrap();
+            }
+        };
+        commit(json!({
+            "run": { "taskId": 9, "inputs": [4], "turns": 1 },
+            "generation": { "attempt": 2, "retry": { "at": 61_000, "error": "overloaded" } },
+            "compactions": [
+                { "taskId": 7, "trigger": "manual", "blocking": false, "attempt": 1,
+                  "retry": { "at": 5_000, "error": "busy" } },
+                { "taskId": 8, "trigger": "threshold", "blocking": false, "attempt": 1 },
+            ],
+        }))
+        .await;
+        assert_eq!(
+            read(&session, conversation_id).await,
+            Some(json!({
+                "run": { "taskId": 9, "inputs": [4], "turns": 1 },
+                "generation": { "attempt": 2, "retry": { "from": 61_000, "at": 61_000, "error": "overloaded" } },
+                "compactions": [
+                    {
+                        "taskId": 7,
+                        "trigger": "manual",
+                        "blocking": false,
+                        "attempt": 1,
+                        "retry": { "from": 5_000, "at": 5_000, "error": "busy" },
+                    },
+                    { "taskId": 8, "trigger": "threshold", "blocking": false, "attempt": 1 },
+                ],
+            }))
+        );
+        // A generation without a backoff is left as it was.
+        commit(json!({ "generation": { "attempt": 1 } })).await;
+        assert_eq!(
+            read(&session, conversation_id).await.unwrap()["generation"],
+            json!({ "attempt": 1 })
         );
         session.close(&context()).await.unwrap();
     }

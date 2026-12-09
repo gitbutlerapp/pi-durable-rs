@@ -2596,7 +2596,7 @@ pub(crate) mod tests {
                 assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
                 assert_eq!(
                     entries.last().unwrap(),
-                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":69}],"data":{"reason":"manual","durationMs":13},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":70}],"data":{"reason":"manual","durationMs":14},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
                 );
                 session_id
             })

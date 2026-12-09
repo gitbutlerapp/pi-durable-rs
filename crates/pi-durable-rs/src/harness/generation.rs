@@ -1378,8 +1378,9 @@ async fn interrupted(
     };
     let policy = runtime.settings().retry;
     let retry = policy.enabled && attempt <= policy.max_retries;
+    let from = runtime.now()?;
     let until = if retry {
-        runtime.now()? + retry_delay_ms(&retry_policy(&policy), attempt)
+        from + retry_delay_ms(&retry_policy(&policy), attempt)
     } else {
         0.0
     };
@@ -1416,7 +1417,7 @@ async fn interrupted(
                         set(
                             &live,
                             "generation",
-                            json!({ "attempt": attempt, "retry": { "at": until, "error": text } }),
+                            json!({ "attempt": attempt, "retry": { "from": from, "at": until, "error": text } }),
                         )?;
                         let next = GenerationCheckpoint::Retry {
                             attempt,
@@ -2170,8 +2171,9 @@ async fn classify(
         && is_retryable_assistant_error(&message)
         && policy.enabled
         && attempt <= policy.max_retries;
+    let from = runtime.now()?;
     let until = if retry {
-        runtime.now()? + retry_delay_ms(&retry_policy(&policy), attempt)
+        from + retry_delay_ms(&retry_policy(&policy), attempt)
     } else {
         0.0
     };
@@ -2193,7 +2195,7 @@ async fn classify(
                         set(
                             &live,
                             "generation",
-                            json!({ "attempt": attempt, "retry": { "at": until, "error": error } }),
+                            json!({ "attempt": attempt, "retry": { "from": from, "at": until, "error": error } }),
                         )?;
                         let checkpoint = GenerationCheckpoint::Retry {
                             attempt,

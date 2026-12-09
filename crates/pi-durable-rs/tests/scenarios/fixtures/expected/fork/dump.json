@@ -214,7 +214,7 @@
      "document_id": 17,
      "seq": 14,
      "kind": "base",
-     "version": 3,
+     "version": 4,
      "content": {
       "$json": {}
      }
@@ -261,7 +261,7 @@
      "document_id": 2,
      "seq": 9,
      "kind": "base",
-     "version": 3,
+     "version": 4,
      "content": {
       "$json": {}
      }

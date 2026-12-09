@@ -906,17 +906,16 @@ fn assert_run_failure(
     );
 }
 
-/// `generation` of a `pi.live` value with a retry, its `at` checked by `at`.
-fn assert_retry(generation: &JsonValue, at: Option<f64>, error: &str) {
+/// `generation` of a `pi.live` value with a retry, its `from` and `at` checked by `times`.
+fn assert_retry(generation: &JsonValue, times: Option<(f64, f64)>, error: &str) {
     let mut generation = generation.clone();
-    let retry_at = generation["retry"]
-        .as_object_mut()
-        .unwrap()
-        .remove("at")
-        .expect("a retry time");
-    assert!(retry_at.is_number());
-    if let Some(at) = at {
-        assert_eq!(retry_at.as_f64(), Some(at));
+    let retry = generation["retry"].as_object_mut().unwrap();
+    let from = retry.remove("from").expect("a retry start");
+    let at = retry.remove("at").expect("a retry time");
+    assert!(from.is_number());
+    assert!(at.is_number());
+    if let Some(times) = times {
+        assert_eq!((from.as_f64(), at.as_f64()), (Some(times.0), Some(times.1)));
     }
     assert_eq!(
         generation,
@@ -1020,7 +1019,7 @@ mod a_generation_interrupted_while_the_model_answers_11139 {
         assert_eq!(record.restarts, None);
         assert_retry(
             &live(opened.harness.as_ref()).await["generation"],
-            Some(now + 60_000.0),
+            Some((now, now + 60_000.0)),
             "The host stopped while the model was answering, on attempt 1",
         );
         assert_eq!(

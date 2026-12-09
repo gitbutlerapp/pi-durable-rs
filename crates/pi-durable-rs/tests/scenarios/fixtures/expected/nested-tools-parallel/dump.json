@@ -186,7 +186,7 @@
      "document_id": 2,
      "seq": 22,
      "kind": "base",
-     "version": 3,
+     "version": 4,
      "content": {
       "$json": {}
      }

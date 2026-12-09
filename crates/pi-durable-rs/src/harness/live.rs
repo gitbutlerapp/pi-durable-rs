@@ -103,9 +103,11 @@ pub struct NestedToolSummary {
     pub error: Option<String>,
 }
 
-/// A durable backoff: when the next attempt runs, and the error that caused it.
+/// A durable backoff: when it was scheduled (the scheduling commit's `now`), when the next attempt runs, and the error
+/// that caused it. `from` lets a client that joins during the backoff show how much of it has passed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LiveRetry {
+    pub from: f64,
     pub at: f64,
     pub error: String,
 }
@@ -250,15 +252,17 @@ pub struct LiveState {
     pub run_failure: Option<RunFailure>,
 }
 
-/// `pi.live`, v3: conversation scope, history `latest`, fork `initial`.
+/// `pi.live`, v4: conversation scope, history `latest`, fork `initial`.
 pub static LIVE_DOC: LazyLock<ConversationDocToken<LiveState>> = LazyLock::new(|| {
     define_doc(DocDefinition {
         common: CommonDocDefinition {
             kind: "pi.live".to_owned(),
-            version: 3,
+            version: 4,
             // Version 1 named a compaction's trigger `reason`, in `compactions` and `compactionFailure`. Versions 1
             // and 2 (as builds before `run.turns` stored it) may lack `run.turns`: a run in flight across the upgrade
             // counts its turns from 0. Version 2 already names the trigger `trigger`, so renaming leaves it alone.
+            // Versions 1 to 3 stored a retry backoff without its start `from`: a pending one gets `from = at`, a
+            // backoff of unknown length shown as due.
             migrate: Some(Arc::new(|value, _from_version| Ok(migrate_live(&value)))),
             // REMINDER: a complete base whenever nothing runs: no generation and no running tool slot.
             // That holds while idle, in the commit handing a generation over to its tool round, and between tools,
@@ -291,8 +295,8 @@ fn any_running(slots: Option<&Json>) -> bool {
     })
 }
 
-/// `migrate` of `pi.live`: `{ ...value, run, compactions, compactionFailure }`, each replaced where present, so the
-/// keys keep their positions.
+/// `migrate` of `pi.live`: `{ ...value, run, generation, compactions, compactionFailure }`, each replaced where
+/// present, so the keys keep their positions.
 fn migrate_live(value: &Json) -> Json {
     let Some(members) = value.as_object() else {
         return value.clone();
@@ -309,10 +313,18 @@ fn migrate_live(value: &Json) -> Json {
         fields.insert("turns".to_owned(), turns);
         *run = Json::object(fields);
     }
+    if let Some(generation) = live.get_mut("generation") {
+        *generation = start_retry(generation);
+    }
     if let Some(compactions) = live.get_mut("compactions")
         && let Some(items) = compactions.as_array()
     {
-        *compactions = Json::array(items.iter().map(rename_reason).collect());
+        *compactions = Json::array(
+            items
+                .iter()
+                .map(|status| start_retry(&rename_reason(status)))
+                .collect(),
+        );
     }
     if let Some(failure) = live.get_mut("compactionFailure") {
         *failure = rename_reason(failure);
@@ -338,6 +350,27 @@ fn rename_reason(value: &Json) -> Json {
             })
             .collect(),
     )
+}
+
+/// A generation or compaction status whose pending retry, stored before version 4, gets `from = at`: `{ ...value,
+/// retry: { from: retry.at, ...retry } }`.
+fn start_retry(value: &Json) -> Json {
+    let Some(members) = value.as_object() else {
+        return value.clone();
+    };
+    let Some(retry) = members.get("retry").and_then(Json::as_object) else {
+        return value.clone();
+    };
+    let mut started = JsonObject::new();
+    if let Some(at) = retry.get("at") {
+        started.insert("from".to_owned(), at.clone());
+    }
+    for (key, field) in retry {
+        started.insert(key.clone(), field.clone());
+    }
+    let mut members = members.clone();
+    members.insert("retry".to_owned(), Json::object(started));
+    Json::object(members)
 }
 
 /// How the progress throttles commit a partial answer and running tool output into `pi.live`: deferred, so storage
@@ -1153,7 +1186,7 @@ mod tests {
     fn live_state_round_trips_its_stored_json() {
         let stored = json!({
             "run": { "taskId": 1, "inputs": [2], "turns": 0, "yield": { "answer": 3, "tasks": [4] } },
-            "generation": { "attempt": 1, "retry": { "at": 5, "error": "e" }, "deferred": { "pollAt": 6 } },
+            "generation": { "attempt": 1, "retry": { "from": 4, "at": 5, "error": "e" }, "deferred": { "pollAt": 6 } },
             "tools": [{ "callId": "a", "name": "t", "status": "sleeping", "details": null, "taskId": 7 }],
             "runFailure": { "taskId": 1, "inputs": [], "reason": "nothing_to_answer" },
         });

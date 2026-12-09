@@ -350,6 +350,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
         && is_retryable_assistant_error(&message)
         && policy.enabled
         && attempt <= policy.max_retries;
+    let from = runtime.now()?;
     let until = if retry {
         let policy = RetryPolicy {
             enabled: policy.enabled,
@@ -357,7 +358,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
             base_delay_ms: policy.base_delay_ms,
             max_agent_delay_ms: policy.max_agent_delay_ms,
         };
-        runtime.now()? + retry_delay_ms(&policy, attempt)
+        from + retry_delay_ms(&policy, attempt)
     } else {
         0.0
     };
@@ -389,6 +390,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
                     if retry {
                         if let Some(status) = compaction_status(&live, runtime.task_id())? {
                             let retry = LiveRetry {
+                                from,
                                 at: until,
                                 error: message.error_message.clone().unwrap_or_default(),
                             };

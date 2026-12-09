@@ -494,7 +494,7 @@ mod generation_recovery {
             current,
             json!({
                 "run": { "taskId": task_id, "inputs": [id], "turns": 0, "first": current["run"]["first"] },
-                "generation": { "attempt": 1, "retry": { "at": 61_000, "error": "503 Service Unavailable" } },
+                "generation": { "attempt": 1, "retry": { "from": 1_000, "at": 61_000, "error": "503 Service Unavailable" } },
             })
         );
         assert!(current["run"]["first"].is_number());
