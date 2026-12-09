@@ -118,8 +118,7 @@ mod input_entries {
     }
 
     #[tokio::test]
-    async fn rejects_an_input_entry_whose_kind_is_not_a_non_empty_string_or_starts_with_pi_writing_nothing()
-     {
+    async fn rejects_an_input_entry_whose_kind_is_not_a_non_empty_string_writing_nothing() {
         let setup = setup();
         let (harness, root) = open(&setup).await;
         let before = entries(root.as_ref()).await.len();
@@ -128,7 +127,7 @@ mod input_entries {
             serde_json::from_value::<SubmissionDraft>(input_as("x", json!({ "kind": 123 })))
                 .is_err()
         );
-        for kind in ["", "pi.user", "pi.compaction"] {
+        for kind in [""] {
             let rejected = try_submit(root.as_ref(), input_as("x", json!({ "kind": kind }))).await;
             let error = rejected.err().expect("a rejection");
             assert!(
@@ -148,6 +147,24 @@ mod input_entries {
                 .map(|entry| entry.kind.clone()),
             Some("pi.reset".to_owned())
         );
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn places_an_input_as_a_pi_entry_kind_the_prefix_is_pi_core_s_by_convention_not_checked()
+    {
+        let setup = setup();
+        setup.faux.set_responses(vec![answer("hi").into()]);
+        let (harness, root) = open(&setup).await;
+        let entry = json!({ "kind": "pi.harness.input", "data": { "author": "ann" } });
+        let settled = wait(&submit(root.as_ref(), input_as("hi", entry)).await).await;
+        let all = entries(root.as_ref()).await;
+        let placed = all
+            .iter()
+            .find(|record| record.kind == "pi.harness.input")
+            .unwrap();
+        assert_eq!(placed.data, Some(json!({ "author": "ann" })));
+        assert_match_object(&settled, &json!({ "status": "done", "entry": placed.id }));
         harness.close(&context()).await.unwrap();
     }
 

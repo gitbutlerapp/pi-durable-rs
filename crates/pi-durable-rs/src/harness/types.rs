@@ -142,7 +142,7 @@ pub struct InputSubmissionDraft {
     /// take back, such as another agent's message. `Submission.abort()` withdraws it either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_abort: Option<OnAbort>,
-    /// Place the input as this entry; default `pi.user` without data. The kind must not start with `pi.`.
+    /// Place the input as this entry; default `pi.user` without data. `pi.` kinds are reserved for pi core.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<InputEntry>,
 }

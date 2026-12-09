@@ -49,6 +49,7 @@ use crate::harness::prompt::{
     ReportSection, plan_system_entries, render_sections, replay_sections,
 };
 use crate::harness::provider::ensure_provider_session_id;
+use crate::harness::registry::BUILTIN_TASKS;
 use crate::harness::scheduler::{RuntimeHookApi, ended_by_crashes, hook_api};
 use crate::harness::tool::{
     TOOL_TASK, ToolResultMeta, ToolTaskInput, append_tool_result, harness_error,
@@ -2582,14 +2583,14 @@ fn prepare_hook_tasks(
     for request in requests {
         let checked = (|| {
             let name = request.task.name().to_owned();
-            if name.starts_with("pi.") {
+            let Some(installed) = registry.task(&name) else {
+                return Err(error(format!("Task {name} is not installed")));
+            };
+            if BUILTIN_TASKS.iter().any(|builtin| builtin.same(&installed)) {
                 return Err(error(format!(
                     "A hook cannot start the built-in task {name}"
                 )));
             }
-            let Some(installed) = registry.task(&name) else {
-                return Err(error(format!("Task {name} is not installed")));
-            };
             let input = request.input.clone();
             let definition = installed.definition;
             let checkpoint = definition.initial_json(&input)?;

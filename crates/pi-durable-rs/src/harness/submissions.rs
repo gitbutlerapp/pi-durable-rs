@@ -518,14 +518,13 @@ impl TypeName for SubmissionType {
     }
 }
 
-/// Reject an input entry an untyped caller got wrong: its kind must be a non-empty string outside the `pi.` prefix.
+/// Reject an input entry an untyped caller got wrong: its kind must be a non-empty string. `pi.` kinds are pi core's by
+/// convention, not checked.
 fn check_input_entry(entry: &InputEntry) -> Result<(), AbortReason> {
     let kind = &entry.kind;
-    if kind.is_empty() || kind.starts_with("pi.") {
+    if kind.is_empty() {
         return Err(AbortReason::error(TypeError {
-            message: format!(
-                "An input entry's kind must be a non-empty string not starting with \"pi.\", got {kind}"
-            ),
+            message: format!("An input entry's kind must be a non-empty string, got {kind}"),
         }));
     }
     Ok(())
@@ -847,24 +846,22 @@ mod tests {
     }
 
     #[test]
-    fn input_entries_need_a_kind_outside_pi() {
-        for kind in ["", "pi.user"] {
+    fn input_entries_need_a_non_empty_kind() {
+        let entry = InputEntry {
+            kind: String::new(),
+            data: None,
+        };
+        assert_eq!(
+            message(check_input_entry(&entry).unwrap_err()),
+            "An input entry's kind must be a non-empty string, got "
+        );
+        for kind in ["app.note", "pi.harness.input"] {
             let entry = InputEntry {
                 kind: kind.to_owned(),
                 data: None,
             };
-            assert_eq!(
-                message(check_input_entry(&entry).unwrap_err()),
-                format!(
-                    "An input entry's kind must be a non-empty string not starting with \"pi.\", got {kind}"
-                )
-            );
+            assert!(check_input_entry(&entry).is_ok());
         }
-        let entry = InputEntry {
-            kind: "app.note".to_owned(),
-            data: None,
-        };
-        assert!(check_input_entry(&entry).is_ok());
     }
 
     #[test]
