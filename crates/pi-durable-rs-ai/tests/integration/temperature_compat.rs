@@ -43,7 +43,7 @@ async fn capture_payload(model: &Model, options: SimpleStreamOptions) -> Value {
     payload.expect("Expected payload to be captured before request failure")
 }
 
-mod temperature_compatibility_across_apis {
+mod openai_codex_responses_temperature {
     use super::*;
 
     #[tokio::test]

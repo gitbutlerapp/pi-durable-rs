@@ -97,8 +97,8 @@ fn system_message(draft: &EntryDraft) -> &pi_durable_rs_ai::types::SystemMessage
 
 /// Plan against the current context, append the plan, and check that replay then yields `desired`'s values: after a
 /// head cut (a baseline) in `desired`'s order, otherwise with the sections shown before keeping their places and the new
-/// ones after them. The planned entry as a list (none or one).
-async fn apply(conversation: &dyn Conversation, desired: &[(&str, &str)]) -> Vec<JsonValue> {
+/// ones after them. The planned entry, if any.
+async fn apply(conversation: &dyn Conversation, desired: &[(&str, &str)]) -> Option<JsonValue> {
     let (view, draft) = plan_and_append(conversation, desired, &[]).await;
     let replayed = pi_durable_rs::harness::prompt::replay_sections(
         &conversation
@@ -126,9 +126,7 @@ async fn apply(conversation: &dyn Conversation, desired: &[(&str, &str)]) -> Vec
             kept.iter().collect::<Vec<_>>()[..]
         );
     }
-    let Some(draft) = draft else {
-        return Vec::new();
-    };
+    let draft = draft?;
     let message = system_message(&draft);
     assert_match_object(
         &serde_json::to_value(message).unwrap(),
@@ -144,10 +142,10 @@ async fn apply(conversation: &dyn Conversation, desired: &[(&str, &str)]) -> Vec
             .collect::<Vec<_>>()
     });
     let sections = serde_json::to_value(message.sections.as_ref().unwrap()).unwrap();
-    vec![match omit {
+    Some(match omit {
         None => json!({ "sections": sections }),
         Some(omit) => json!({ "sections": sections, "omit": omit }),
-    }]
+    })
 }
 
 async fn root() -> Arc<dyn Conversation> {
@@ -419,7 +417,7 @@ mod system_prompt_preparation {
         let conversation = root().await;
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("b", "2"), ("c", "3")]).await,
-            [json!({ "sections": { "a": "1", "b": "2", "c": "3" } })]
+            Some(json!({ "sections": { "a": "1", "b": "2", "c": "3" } }))
         );
         assert_eq!(
             apply(
@@ -427,19 +425,19 @@ mod system_prompt_preparation {
                 &[("a", "1"), ("b", "20"), ("c", "3"), ("d", "4")]
             )
             .await,
-            [json!({ "sections": { "b": "20", "d": "4" } })]
+            Some(json!({ "sections": { "b": "20", "d": "4" } }))
         );
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("c", "3"), ("d", "4")]).await,
-            [json!({ "sections": { "b": null } })]
+            Some(json!({ "sections": { "b": null } }))
         );
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("c", "3"), ("d", "4")]).await,
-            Vec::<JsonValue>::new()
+            None
         );
         assert_eq!(
             apply(&*conversation, &[]).await,
-            [json!({ "sections": { "a": null, "c": null, "d": null } })]
+            Some(json!({ "sections": { "a": null, "c": null, "d": null } }))
         );
     }
 
@@ -449,34 +447,31 @@ mod system_prompt_preparation {
         let conversation = root().await;
         apply(&*conversation, &[("a", "1"), ("b", "2")]).await;
         // The same values in another order: nothing to send.
-        assert_eq!(
-            apply(&*conversation, &[("b", "2"), ("a", "1")]).await,
-            Vec::<JsonValue>::new()
-        );
+        assert_eq!(apply(&*conversation, &[("b", "2"), ("a", "1")]).await, None);
         assert_eq!(shown_order(&*conversation).await, ["a", "b"]);
         // A section new before an existing one appends: one key, no removals.
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("x", "9"), ("b", "2")]).await,
-            [json!({ "sections": { "x": "9" } })]
+            Some(json!({ "sections": { "x": "9" } }))
         );
         assert_eq!(shown_order(&*conversation).await, ["a", "b", "x"]);
         let readded = root().await;
         apply(&*readded, &[("a", "1"), ("b", "2"), ("c", "3")]).await;
         assert_eq!(
             apply(&*readded, &[("a", "1"), ("c", "3")]).await,
-            [json!({ "sections": { "b": null } })]
+            Some(json!({ "sections": { "b": null } }))
         );
         // Coming back, it appends after `c`.
         assert_eq!(
             apply(&*readded, &[("a", "1"), ("b", "2"), ("c", "3")]).await,
-            [json!({ "sections": { "b": "2" } })]
+            Some(json!({ "sections": { "b": "2" } }))
         );
         assert_eq!(shown_order(&*readded).await, ["a", "c", "b"]);
         // The next baseline restores the desired order.
         marker(&*readded, DraftHead::SelfEntry).await;
         assert_eq!(
             apply(&*readded, &[("a", "1"), ("b", "2"), ("c", "3")]).await,
-            [json!({ "sections": { "a": "1", "b": "2", "c": "3" } })]
+            Some(json!({ "sections": { "a": "1", "b": "2", "c": "3" } }))
         );
         assert_eq!(shown_order(&*readded).await, ["a", "b", "c"]);
     }
@@ -503,20 +498,20 @@ mod system_prompt_preparation {
         marker(&*conversation, DraftHead::Entry(delta)).await;
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("b", "20")]).await,
-            [json!({ "sections": { "a": "1", "b": "20" }, "omit": [delta] })]
+            Some(json!({ "sections": { "a": "1", "b": "20" }, "omit": [delta] }))
         );
         let baseline = last_system_id(&*conversation).await;
         // A system entry follows the marker now, so later changes are ordinary patches.
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("b", "21")]).await,
-            [json!({ "sections": { "b": "21" } })]
+            Some(json!({ "sections": { "b": "21" } }))
         );
         let after = last_system_id(&*conversation).await;
         // A second marker keeps deltas from both sides of the first one.
         marker(&*conversation, DraftHead::Entry(delta)).await;
         assert_eq!(
             apply(&*conversation, &[("a", "1"), ("b", "21")]).await,
-            [json!({ "sections": { "a": "1", "b": "21" }, "omit": [delta, baseline, after] })]
+            Some(json!({ "sections": { "a": "1", "b": "21" }, "omit": [delta, baseline, after] }))
         );
     }
 
@@ -528,14 +523,14 @@ mod system_prompt_preparation {
         marker(&*conversation, DraftHead::Entry(baseline)).await;
         assert_eq!(
             apply(&*conversation, &[("a", "1")]).await,
-            [json!({ "sections": { "a": "1" }, "omit": [baseline] })]
+            Some(json!({ "sections": { "a": "1" }, "omit": [baseline] }))
         );
         marker(&*conversation, DraftHead::SelfEntry).await;
         assert_eq!(
             apply(&*conversation, &[]).await,
-            [json!({ "sections": {} })]
+            Some(json!({ "sections": {} }))
         );
-        assert_eq!(apply(&*conversation, &[]).await, Vec::<JsonValue>::new());
+        assert_eq!(apply(&*conversation, &[]).await, None);
     }
 }
 
@@ -568,12 +563,12 @@ mod tool_loadout_preparation {
 
     /// Plan tools only, append the plan, check that replay offers `tools`' declarations (after a head cut, a baseline,
     /// in `tools`' order; otherwise the ones offered before and unchanged keeping their places, the rest after them),
-    /// and return the planned entry's changes as a list (none or one).
+    /// and return the planned entry's changes, if any.
     async fn apply_tools(
         conversation: &dyn Conversation,
         tools: &[Tool],
         sections: &[(&str, &str)],
-    ) -> Vec<JsonValue> {
+    ) -> Option<JsonValue> {
         let (view, draft) = plan_and_append(conversation, sections, tools).await;
         let offered = get_current_tools(
             &conversation
@@ -598,9 +593,7 @@ mod tool_loadout_preparation {
                 .collect();
             assert_eq!(names(&offered)[..unchanged.len()], names(&unchanged)[..]);
         }
-        let Some(draft) = draft else {
-            return Vec::new();
-        };
+        let draft = draft?;
         let message = system_message(&draft);
         let mut changes = serde_json::Map::new();
         if let Some(removed) = &message.tools_removed {
@@ -621,7 +614,7 @@ mod tool_loadout_preparation {
                 serde_json::to_value(sections).unwrap(),
             );
         }
-        vec![JsonValue::Object(changes)]
+        Some(JsonValue::Object(changes))
     }
 
     #[tokio::test]
@@ -634,41 +627,41 @@ mod tool_loadout_preparation {
         );
         assert_eq!(
             apply_tools(&*conversation, &[a.clone(), b.clone()], &[]).await,
-            [json!({ "added": ["a", "b"] })]
+            Some(json!({ "added": ["a", "b"] }))
         );
         assert_eq!(
             apply_tools(&*conversation, &[a.clone(), b.clone()], &[]).await,
-            Vec::<JsonValue>::new()
+            None
         );
         assert_eq!(
             apply_tools(&*conversation, &[a.clone(), b.clone(), c.clone()], &[]).await,
-            [json!({ "added": ["c"] })]
+            Some(json!({ "added": ["c"] }))
         );
         assert_eq!(
             apply_tools(&*conversation, &[a.clone(), c.clone()], &[]).await,
-            [json!({ "removed": ["b"] })]
+            Some(json!({ "removed": ["b"] }))
         );
         // A changed declaration is removed and re-added: it moves to the end, the others stay.
         let a2 = declaration("a", Some("changed"));
         assert_eq!(
             apply_tools(&*conversation, &[a2.clone(), c.clone()], &[]).await,
-            [json!({ "removed": ["a"], "added": ["a"] })]
+            Some(json!({ "removed": ["a"], "added": ["a"] }))
         );
         assert_eq!(offered_order(&*conversation).await, ["c", "a"]);
         // The same declarations in another order: nothing to send.
         assert_eq!(
             apply_tools(&*conversation, &[a2.clone(), c.clone()], &[]).await,
-            Vec::<JsonValue>::new()
+            None
         );
         // A tool new before an offered one appends: one addition, no removals.
         assert_eq!(
             apply_tools(&*conversation, &[b.clone(), a2.clone(), c.clone()], &[]).await,
-            [json!({ "added": ["b"] })]
+            Some(json!({ "added": ["b"] }))
         );
         assert_eq!(offered_order(&*conversation).await, ["c", "a", "b"]);
         assert_eq!(
             apply_tools(&*conversation, &[], &[]).await,
-            [json!({ "removed": ["c", "a", "b"] })]
+            Some(json!({ "removed": ["c", "a", "b"] }))
         );
     }
 
@@ -688,7 +681,7 @@ mod tool_loadout_preparation {
                 &[("x", "1"), ("y", "2")]
             )
             .await,
-            [json!({ "added": ["a"], "sections": { "x": "1", "y": "2" } })]
+            Some(json!({ "added": ["a"], "sections": { "x": "1", "y": "2" } }))
         );
         let id = conversation.id();
         let kept = commit(&*conversation, move |tx| {
@@ -709,7 +702,7 @@ mod tool_loadout_preparation {
                 &[("y", "2"), ("x", "1")]
             )
             .await,
-            [json!({ "added": ["b"] })]
+            Some(json!({ "added": ["b"] }))
         );
         // A section and a tool change share one entry.
         assert_eq!(
@@ -719,7 +712,7 @@ mod tool_loadout_preparation {
                 &[("y", "2"), ("x", "10")]
             )
             .await,
-            [json!({ "added": ["c"], "sections": { "x": "10" } })]
+            Some(json!({ "added": ["c"], "sections": { "x": "10" } }))
         );
         // A tool order change alone sends nothing either.
         assert_eq!(
@@ -729,7 +722,7 @@ mod tool_loadout_preparation {
                 &[("y", "2"), ("x", "10")]
             )
             .await,
-            Vec::<JsonValue>::new()
+            None
         );
         // A head keeping the deltas that declared `b` and `c` (offered as a, b, c): the baseline omits them and
         // declares every tool in the desired order.
@@ -741,7 +734,7 @@ mod tool_loadout_preparation {
                 &[("y", "2"), ("x", "10")]
             )
             .await,
-            [json!({ "added": ["c", "b", "a"], "sections": { "y": "2", "x": "10" } })]
+            Some(json!({ "added": ["c", "b", "a"], "sections": { "y": "2", "x": "10" } }))
         );
         assert_eq!(offered_order(&*conversation).await, ["c", "b", "a"]);
         // After a head that cuts everything, the same.
@@ -753,7 +746,7 @@ mod tool_loadout_preparation {
                 &[("y", "2"), ("x", "10")]
             )
             .await,
-            [json!({ "added": ["c", "b", "a"], "sections": { "y": "2", "x": "10" } })]
+            Some(json!({ "added": ["c", "b", "a"], "sections": { "y": "2", "x": "10" } }))
         );
     }
 }
