@@ -1062,8 +1062,8 @@ impl<'a> TypeWriter<'a> {
     }
 
     /// The schema's type by its `type` keyword, `type` standing in for the schema's own. `identity` is the schema
-    /// object, or `None` when `type` is an entry of the schema's `type` array: upstream renders an entry from a copy of
-    /// the schema, a new object that no declared type is drawn from, and an answer must name the same types.
+    /// object, or `None` when `type` is an entry of the schema's `type` array: such an entry is never a declared type's
+    /// schema, so a titled type is written out again rather than named.
     fn typed(
         &mut self,
         schema: &'a Map<String, Value>,

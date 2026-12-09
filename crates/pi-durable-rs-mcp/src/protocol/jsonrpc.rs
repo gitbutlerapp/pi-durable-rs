@@ -4,10 +4,8 @@
 //! - Error codes are `i64`: JSON-RPC requires integers. A response guard still accepts any number, and a fractional
 //!   code is truncated when the typed error is built.
 //! - The error classes are structs with `thiserror` messages; `name()` returns the JavaScript `error.name`.
-//! - `js_string` is `String(value)` for wire JSON.
 
 use pi_durable_rs_js::DropDeep;
-pub use pi_durable_rs_js::js_string;
 use serde::de::Deserializer;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};

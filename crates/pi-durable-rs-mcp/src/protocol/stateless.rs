@@ -9,11 +9,12 @@
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::protocol::jsonrpc::{JSON_RPC_ERROR_CODES, McpError, is_object, js_string};
+use crate::protocol::jsonrpc::{JSON_RPC_ERROR_CODES, McpError, is_object};
 use crate::protocol::types::{
     ClientCapabilities, DiscoverResult, Implementation, InputRequest, LoggingLevel,
     ServerCapabilities, SubscriptionFilter,
 };
+use pi_durable_rs_js::js_string;
 
 /// Error code of a request whose `Mcp-*` headers do not match its body (MCP 2026-07-28).
 pub const HEADER_MISMATCH_ERROR_CODE: i64 = -32020;

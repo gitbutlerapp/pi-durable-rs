@@ -125,7 +125,7 @@ pub fn en_us(keyword: &str, params: &Map<String, Value>) -> String {
 
 /// A value in a template literal (`${value}`).
 fn js_text(value: &Value) -> String {
-    crate::checks::js_string(value)
+    pi_durable_rs_js::js_string(value)
 }
 
 struct RawError {

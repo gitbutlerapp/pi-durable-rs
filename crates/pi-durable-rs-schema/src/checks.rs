@@ -13,7 +13,7 @@
 //!   exceeded") where JavaScript throws a RangeError; the native stack grows as needed instead of overflowing, which
 //!   would abort the process.
 
-pub use pi_durable_rs_js::js_string;
+use pi_durable_rs_js::js_string;
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, OnceLock, Weak};

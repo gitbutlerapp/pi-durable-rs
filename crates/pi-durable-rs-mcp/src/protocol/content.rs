@@ -13,8 +13,8 @@ use pi_durable_rs_js::DropDeep;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::protocol::jsonrpc::js_string;
 use crate::protocol::types::{f64_member, js_truthy, json_object, object_member, str_member};
+use pi_durable_rs_js::js_string;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

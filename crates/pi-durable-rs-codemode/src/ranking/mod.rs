@@ -271,7 +271,7 @@ fn normalize_name(name: &str) -> String {
         if matches!(character, 'a'..='z' | '0'..='9' | '_' | '$') {
             normalized.push(character);
         } else {
-            // One `_` per UTF-16 code unit, so a character outside the Basic Multilingual Plane becomes `__`, as in pi.
+            // One `_` per UTF-16 code unit, so a character outside the Basic Multilingual Plane becomes `__`.
             for _ in 0..character.len_utf16() {
                 normalized.push('_');
             }

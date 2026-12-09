@@ -613,9 +613,9 @@ fn number(value: &Value) -> f64 {
         Value::Bool(flag) => f64::from(u8::from(*flag)),
         Value::Null => 0.0,
         Value::Array(items) if items.is_empty() => 0.0,
-        Value::Array(items) if items.len() == 1 => number(&Value::String(
-            crate::protocol::jsonrpc::js_string(&items[0]),
-        )),
+        Value::Array(items) if items.len() == 1 => {
+            number(&Value::String(pi_durable_rs_js::js_string(&items[0])))
+        }
         Value::Array(_) | Value::Object(_) => f64::NAN,
     }
 }

@@ -47,7 +47,7 @@ use crate::protocol::jsonrpc::{
     JSON_RPC_ERROR_CODES, JsonRpcErrorObject, JsonRpcErrorResponse, JsonRpcId, JsonRpcMessage,
     JsonRpcNotification, JsonRpcRequest, JsonRpcResponse, JsonRpcSuccessResponse, JsonRpcVersion,
     McpAbortError, McpConnectionClosedError, McpError, McpTimeoutError, is_json_rpc_id, is_object,
-    js_string, normalize_own_request_id,
+    normalize_own_request_id,
 };
 use crate::protocol::stateless::{
     HEADER_MISMATCH_ERROR_CODE, STATELESS_ERROR_CODES, StatelessRequestMeta, StatelessResult,
@@ -66,6 +66,7 @@ use crate::transports::transport::{
     McpTransport, McpTransportError, McpTransportSendOptions, McpTransportUnsubscribe,
     set_timeout_duration,
 };
+use pi_durable_rs_js::js_string;
 
 const DEFAULT_REQUEST_TIMEOUT_MS: f64 = 30_000.0;
 const MAX_LIST_PAGES: usize = 1_000;

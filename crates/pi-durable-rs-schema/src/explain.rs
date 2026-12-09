@@ -18,12 +18,13 @@ use serde_json::Value;
 use crate::annotations::new_annotations;
 use crate::checks::{
     NEVER, TYPE_CHECKS, code_points, const_check, contains_check, deeper, enum_check, is_multiple,
-    is_object, js_string, strict_equal, unique_check,
+    is_object, strict_equal, unique_check,
 };
 use crate::compiler::Compiler;
 use crate::resolver::is_schema_object;
 use crate::shared::{js_entries, js_keys, js_order, shared_regex};
 use crate::types::{CompileError, Draft, SchemaObject, ValidationError};
+use pi_durable_rs_js::js_string;
 
 /// The errors of a `$ref` target for one value, with the path they were found at.
 struct Known {
