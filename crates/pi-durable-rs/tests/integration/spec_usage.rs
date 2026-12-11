@@ -927,6 +927,7 @@ fn examples() -> Examples {
                         Some(ExecuteToolOptions {
                             key: Some(key.to_owned()),
                             progress: None,
+                            namespace: None,
                         })
                     };
                     let a = api

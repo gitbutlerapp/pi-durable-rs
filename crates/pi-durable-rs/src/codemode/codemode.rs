@@ -63,7 +63,7 @@ use pi_durable_rs_codemode::{
     CODEMODE_SOURCE_GRAMMAR, CodemodeDeclaredGlobal, CodemodeDeclaredTool, CodemodeErrorKind,
     CodemodeHostCall, CodemodeOutcome, CodemodeResult, CodemodeRun, CodemodeRunOptions,
     CodemodeSandbox, CodemodeSandboxBase, CodemodeSandboxError, parse_codemode_source,
-    to_codemode_identifier,
+    pending_namespace_of, to_codemode_identifier,
 };
 use pi_durable_rs_js::{AbortController, AbortReason, utf16_len, utf16_slice};
 use pi_durable_rs_schema::builders::{obj, str};
@@ -86,6 +86,7 @@ use crate::documents::define_doc;
 use crate::env::{ExecutionEnv, FileContent};
 use crate::errors::error_message;
 use crate::harness::define::{define_extension, define_tool, section};
+use crate::harness::namespaces::pending_namespaces;
 use crate::harness::tool::{NESTED_CALL_DOC, NestedCallState, ToolTaskInput};
 use crate::harness::types::{
     CommitValue, ExecuteToolOptions, Extension, NestedToolExecutionResult, ToolCaller,
@@ -99,23 +100,19 @@ use crate::types::{
 
 /// Version of everything in this module that turns stored results into what a script sees: result mapping, globals,
 /// start data. Bump it when that changes, so a call started before an upgrade is not replayed by different code.
-pub const CODEMODE_MODULE_VERSION: f64 = 2.0;
+pub const CODEMODE_MODULE_VERSION: f64 = 3.0;
 
 pub const CODEMODE_TOOL_NAME: &str = "codemode";
 
-/// One tool as the script sees it: `tools.<jsName>`.
-///
-/// `structured`: the tool declares `structuredOutputSchema`, so an error result with a value resolves with it.
-/// `hidden`: an internal tool of this extension (`pi.codemode.*`), which scripts reach only through a global such as
-/// `models.classify()`; never in `tools`, `ALL_TOOLS`, or tool search.
+/// One tool as the script sees it: `tools.<jsName>`. `hidden`: an internal tool of this extension (`pi.codemode.*`),
+/// which scripts reach only through a global such as `models.classify()`; never in `tools`, `ALL_TOOLS`, or tool
+/// search.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DeclaredTool {
     name: String,
     js_name: String,
     description: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    structured: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hidden: Option<bool>,
 }
@@ -138,6 +135,8 @@ struct Start {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     deadline: Option<f64>,
     tools: Vec<DeclaredTool>,
+    /// Namespaces whose tools may still arrive (`ToolNamespace::pending`): the script calls their tools by name.
+    pending_namespaces: Vec<String>,
     globals: Vec<StartGlobal>,
     /// `max_output_tokens` of the script's options line, or the default.
     max_output_tokens: f64,
@@ -860,13 +859,13 @@ impl CodemodeCall {
                 name: tool.name.clone(),
                 js_name: to_codemode_identifier(&tool.name),
                 description: sample_of(tool),
-                structured: tool.structured_output_schema.as_ref().map(|_| true),
                 hidden: tool
                     .name
                     .starts_with(CODEMODE_INTERNAL_PREFIX)
                     .then_some(true),
             })
             .collect();
+        let pending = pending_namespaces(&agent.extensions);
         let mut models: Vec<&str> = Vec::new();
         if self.options.models != Some(false) {
             models.extend(CATALOG_GLOBALS);
@@ -934,6 +933,7 @@ impl CodemodeCall {
                                 seed,
                                 deadline: timeout.map(|timeout| now + timeout),
                                 tools,
+                                pending_namespaces: pending,
                                 globals,
                                 max_output_tokens,
                                 store: values,
@@ -1086,6 +1086,7 @@ impl CodemodeCall {
                             })
                             .collect(),
                     ),
+                    pending_namespaces: Some(start.pending_namespaces.clone()),
                     store: Some(start.store.clone()),
                     signal: Some(self.controller.signal().clone()),
                     timeout_ms: remaining,
@@ -1847,6 +1848,14 @@ impl CodemodeCall {
         let halted = self.halted.clone();
         let run = self.run.clone();
         let model = call.name.starts_with(CODEMODE_INTERNAL_PREFIX);
+        // A tool the script started without is a pending namespace's, which may still arrive.
+        let start = self.start();
+        let declared = start.tools.iter().any(|tool| tool.name == call.name);
+        let namespace = if declared {
+            None
+        } else {
+            pending_namespace_of(&call.name, &start.pending_namespaces).map(str::to_owned)
+        };
         async move {
             let permit = if model {
                 let permit = slots
@@ -1869,6 +1878,7 @@ impl CodemodeCall {
                     Some(ExecuteToolOptions {
                         key: Some(format!("c{}", call.id)),
                         progress: None,
+                        namespace,
                     }),
                 )
                 .await;
@@ -1887,12 +1897,8 @@ impl CodemodeCall {
         if call.name == GENERATE_IMAGES_TOOL {
             self.generated_images += count_images(result.structured_output.as_ref());
         }
-        let structured = self
-            .start()
-            .tools
-            .iter()
-            .find(|tool| tool.name == call.name)
-            .is_some_and(|tool| tool.structured == Some(true));
+        // From the result: a pending namespace's tool was not declared when the script started.
+        let structured = result.structured;
         // A structured tool's preview may be cut even though its value for scripts is complete.
         if !structured && !result.diagnostics.is_empty() && !self.stopped() {
             self.note_truncation(call, &result.diagnostics);

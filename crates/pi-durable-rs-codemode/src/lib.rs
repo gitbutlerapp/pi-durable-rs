@@ -5,7 +5,7 @@
 
 pub mod declarations;
 pub mod discovery;
-pub mod identifier;
+pub mod names;
 pub mod portable;
 mod ranking;
 pub mod runtime;
@@ -19,7 +19,7 @@ pub use declarations::{
     render_tool_output_type, render_tool_sample, render_tool_signature, resolve_schema_ref,
     schema_to_type,
 };
-pub use identifier::to_codemode_identifier;
+pub use names::{comparable_name, find_tool_named, pending_namespace_of, to_codemode_identifier};
 pub use runtime::execution::{CodemodeSandboxBase, CodemodeSandboxError};
 pub use runtime::host::CodemodeSandbox;
 pub use runtime::prelude_source::{

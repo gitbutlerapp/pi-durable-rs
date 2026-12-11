@@ -359,6 +359,7 @@ fn options(key: Option<&str>) -> Option<ExecuteToolOptions> {
     Some(ExecuteToolOptions {
         key: key.map(str::to_owned),
         progress: None,
+        namespace: None,
     })
 }
 
@@ -2202,6 +2203,7 @@ mod nested_tool_calls {
         Some(ExecuteToolOptions {
             key: None,
             progress: Some(false),
+            namespace: None,
         })
     }
 
@@ -2985,7 +2987,7 @@ mod tool_task_version_1_and_2_records {
         );
         harness.resume().unwrap();
         let settled = harness.wait_for_task(id, &context()).await.unwrap();
-        assert_eq!(settled.version, 4);
+        assert_eq!(settled.version, 5);
         assert_match_object(&settled.input, &json!({ "kind": "model", "callId": "c1" }));
         assert_match_object(
             &as_json(&settled.state)["outcome"],
@@ -3013,7 +3015,7 @@ mod tool_task_version_1_and_2_records {
         let OpenedChat { harness, root } = open_sqlite(&path, &setup).await;
         harness.resume().unwrap();
         let settled = harness.wait_for_task(id, &context()).await.unwrap();
-        assert_eq!(settled.version, 4);
+        assert_eq!(settled.version, 5);
         assert_match_object(
             &as_json(&settled.state)["outcome"],
             &json!({ "status": "failed", "result": { "kind": "model" } }),
@@ -3035,7 +3037,7 @@ mod tool_task_version_1_and_2_records {
     }
 
     #[tokio::test]
-    async fn reserves_a_stored_version_2_task_under_version_4_and_runs_it_as_a_model_issued_call() {
+    async fn reserves_a_stored_version_2_task_under_version_5_and_runs_it_as_a_model_issued_call() {
         let setup = chat_setup(RegisterFauxProviderOptions::default());
         let echo = echo_tool();
         add_tool(&setup.registry, echo.registration.clone(), None);
@@ -3051,7 +3053,7 @@ mod tool_task_version_1_and_2_records {
         );
         harness.resume().unwrap();
         let settled = harness.wait_for_task(id, &context()).await.unwrap();
-        assert_eq!(settled.version, 4);
+        assert_eq!(settled.version, 5);
         any_numbers(&settled.input, &["assistant"]);
         assert_eq!(
             settled.input,

@@ -503,6 +503,9 @@ pub struct CodemodeRunOptions {
     pub seed: u32,
     pub tools: Option<Vec<CodemodeDeclaredTool>>,
     pub globals: Option<Vec<CodemodeDeclaredGlobal>>,
+    /// Namespaces whose tools may arrive while the script runs, as `CodemodeExecuteOptions::pending_namespaces`; their
+    /// calls go to `on_call`.
+    pub pending_namespaces: Option<Vec<String>>,
     pub store: Option<Map<String, Value>>,
     pub signal: Option<AbortSignal>,
     /// Deadline of this run in ms. Default: none (not the sandbox's default).
@@ -542,9 +545,24 @@ pub trait CodemodeRun: Send + Sync {
     ) -> Result<(), CodemodeDeliverError>;
 }
 
+/// `executePending(name, args, context)`: runs a call to a pending namespace's tool. `args` is what the script passed,
+/// after a JSON round trip (`None` for `undefined`).
+pub type CodemodeExecutePending =
+    Arc<dyn Fn(String, Option<Value>, CodemodeToolContext) -> CodemodeToolFuture + Send + Sync>;
+
 #[derive(Clone, Default)]
 pub struct CodemodeExecuteOptions {
     pub signal: Option<AbortSignal>,
+    /// Namespaces whose tools may arrive while the script runs, such as those of an MCP server that is still
+    /// connecting. A member under one that the script's tools lack (`tools.mcp__docs__search`, `tools.mcp__docs.search`,
+    /// `tools.mcp.docs.search` or `tools.MCP.Docs.Search` for `mcp__docs`; the namespace's segments compared as
+    /// `comparable_name`s) calls `execute_pending` with the namespace's name and the rest as written
+    /// (`mcp__docs__search`, `mcp__docs__Search`) instead of throwing that it does not exist. Under nested pending
+    /// namespaces the longest wins (`pending_namespace_of`).
+    pub pending_namespaces: Option<Vec<String>>,
+    /// Runs a call to a pending namespace's tool: the host waits for the namespace's tools if need be, then runs the tool
+    /// the name names among them (`find_tool_named`), or fails the call. Without it, such calls fail as unknown tools.
+    pub execute_pending: Option<CodemodeExecutePending>,
     /// Overrides the sandbox default for this execution.
     pub timeout_ms: Option<f64>,
     /// Values the script reads with `load(key)`. Must be JSON-serializable. The script's own

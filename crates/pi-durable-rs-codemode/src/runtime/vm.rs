@@ -533,8 +533,15 @@ pub fn start_vm(options: StartVmOptions) -> Result<VmSession, QuickJSError> {
             )?;
             let store = vm
                 .new_string(&pi_durable_rs_js::to_string(&data.store).expect("store serializes"))?;
-            let api =
-                vm.call_function(&prelude, &undefined, &[&bridge, &tools, &globals, &store])?;
+            let pending = vm.new_string(
+                &pi_durable_rs_js::to_string(&data.pending_namespaces)
+                    .expect("pending namespaces serialize"),
+            )?;
+            let api = vm.call_function(
+                &prelude,
+                &undefined,
+                &[&bridge, &tools, &globals, &store, &pending],
+            )?;
             Ok(vm.escape(api))
         })?;
         let settle = api.get_prop(&mut vm, "settle")?;
@@ -615,7 +622,7 @@ mod tests {
 
     #[test]
     fn prelude_hash_is_typescripts() {
-        assert_eq!(prelude_hash(), "a26db9b9");
+        assert_eq!(prelude_hash(), "2b8d5cf1");
     }
 
     #[test]
@@ -631,6 +638,7 @@ mod tests {
                     code: "return [Date.now(), Math.random(), new Date().toISOString()]".to_owned(),
                     tools: Vec::new(),
                     globals: Vec::new(),
+                    pending_namespaces: Vec::new(),
                     memory_limit_bytes: Some(64 * 1024 * 1024),
                     store: serde_json::Map::new(),
                     deterministic: Some(crate::runtime::protocol::VmDeterministic {
@@ -655,7 +663,7 @@ mod tests {
             json!([
                 {
                     "type": "started",
-                    "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 524288, heap 67108864, budget none"
+                    "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 524288, heap 67108864, budget none"
                 },
                 {
                     "type": "done",

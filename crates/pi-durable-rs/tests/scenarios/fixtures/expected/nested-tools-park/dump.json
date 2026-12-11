@@ -814,7 +814,7 @@
        "id": 12,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "model",
         "assistant": 11,
@@ -850,7 +850,7 @@
        "id": 14,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "nested",
         "parent": 12,
@@ -895,7 +895,7 @@
        "id": 16,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "nested",
         "parent": 12,

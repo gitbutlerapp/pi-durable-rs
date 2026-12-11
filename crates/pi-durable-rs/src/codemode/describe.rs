@@ -8,7 +8,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
-use indexmap::IndexMap;
 use pi_durable_rs_codemode::discovery::{
     CODEMODE_DESCRIPTION, DiscoveryCatalog, DiscoveryNamespace, DiscoveryTool, offered_tools_line,
 };
@@ -18,6 +17,7 @@ use pi_durable_rs_codemode::{
 use serde_json::json;
 
 use crate::codemode::models::{CODEMODE_INTERNAL_PREFIX, MODELS_DESCRIPTION};
+use crate::harness::namespaces::declared_namespaces;
 use crate::harness::types::{Agent, AsToolRegistration, Extension, ToolNamespace};
 
 /// Default token budget of the tool declarations in the `codemode` section: none, so the section lists namespaces and
@@ -98,6 +98,7 @@ fn discovery_namespace(namespace: &ToolNamespace) -> DiscoveryNamespace<'_> {
         description: Some(&namespace.description),
         instructions: namespace.instructions.as_deref(),
         aliases: Vec::new(),
+        pending: namespace.pending,
     }
 }
 
@@ -124,24 +125,6 @@ pub fn namespaces_of<T: AsToolRegistration>(
             }
         }
     }
-    namespaces
-}
-
-/// The namespaces the extensions declare, theirs and their tools' own, by name (the first declaration of a name wins),
-/// sorted by name.
-pub fn declared_namespaces<T: AsToolRegistration>(
-    extensions: &[Arc<Extension<T>>],
-) -> Vec<&ToolNamespace> {
-    let mut by_name: IndexMap<&str, &ToolNamespace> = IndexMap::new();
-    for extension in extensions {
-        let tools = extension.tools.iter().flatten();
-        let own = tools.filter_map(|tool| tool.registration().namespace.as_ref());
-        for namespace in extension.namespace.iter().chain(own) {
-            by_name.entry(&namespace.name).or_insert(namespace);
-        }
-    }
-    let mut namespaces: Vec<&ToolNamespace> = by_name.into_values().collect();
-    namespaces.sort_by(|a, b| pi_durable_rs_js::locale_compare(&a.name, &b.name));
     namespaces
 }
 

@@ -1058,7 +1058,7 @@
        "id": 12,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "model",
         "assistant": 11,
@@ -1124,7 +1124,7 @@
        "id": 16,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "model",
         "assistant": 15,
@@ -1190,7 +1190,7 @@
        "id": 20,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "model",
         "assistant": 19,
@@ -1256,7 +1256,7 @@
        "id": 24,
        "conversationId": 1,
        "kind": "pi.tool",
-       "version": 4,
+       "version": 5,
        "input": {
         "kind": "model",
         "assistant": 23,

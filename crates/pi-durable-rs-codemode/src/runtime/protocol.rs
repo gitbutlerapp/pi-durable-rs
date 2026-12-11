@@ -50,6 +50,8 @@ pub struct VmStartData {
     /// `jsName` is the identifier the script uses; `description` is listed in `ALL_TOOLS`.
     pub tools: Vec<VmStartTool>,
     pub globals: Vec<VmStartGlobal>,
+    /// Namespaces whose tools may arrive while the script runs: their undeclared members call by name.
+    pub pending_namespaces: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_limit_bytes: Option<u64>,
     /// Snapshot for `load()`: key to JSON text.

@@ -9,6 +9,7 @@ pub mod harness;
 pub mod inbox;
 pub mod json;
 pub mod live;
+pub mod namespaces;
 pub mod parks;
 pub mod partial_changes;
 pub mod prompt;

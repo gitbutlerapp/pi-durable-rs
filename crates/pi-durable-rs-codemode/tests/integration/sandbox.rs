@@ -888,6 +888,111 @@ mod worker_backend {
         }
 
         #[tokio::test]
+        async fn calls_a_pending_namespaces_tools_by_name_however_the_script_spells_them() {
+            let sandbox = create_sandbox(vec![
+                tool("mcp__radius__members_list", |_| Ok(Some(json!("members")))),
+                tool("mcp__docs__list", |_| Ok(Some(json!("listed")))),
+            ]);
+            let called = Arc::new(Mutex::new(Vec::<String>::new()));
+            let pending = || CodemodeExecuteOptions {
+                pending_namespaces: Some(vec![
+                    "mcp__docs".to_owned(),
+                    "mcp__docs__deep".to_owned(),
+                ]),
+                execute_pending: Some(Arc::new({
+                    let called = Arc::clone(&called);
+                    move |name: String, args, _| {
+                        called.lock().unwrap().push(name.clone());
+                        Box::pin(async move { Ok(Some(json!({ "name": name, "args": args }))) })
+                    }
+                })),
+                ..Default::default()
+            };
+            let result = execute_with(
+                &sandbox,
+                r#"
+				return [
+					await tools.mcp__docs__search({ q: 1 }),
+					await tools.mcp__docs.search({ q: 2 }),
+					await tools.mcp.docs.search({ q: 3 }),
+					await tools.MCP.Docs.Search({ q: 4 }),
+					await tools.MCP__Docs__Search({ q: 5 }),
+					// A tool already there wins over a pending call, also spelled otherwise.
+					await tools.mcp.docs.List(),
+					await tools.MCP.Radius.members_list(),
+					// The longest pending namespace, and names below a pending tool's.
+					await tools.mcp.docs.deep.x({ q: 6 }),
+					await tools.mcp.docs.a.b({ q: 7 }),
+					"mcp__docs__search" in tools,
+				];
+			"#,
+                pending(),
+            )
+            .await;
+            assert_match(
+                &result,
+                json!({
+                    "ok": true,
+                    "value": [
+                        { "name": "mcp__docs__search", "args": { "q": 1 } },
+                        { "name": "mcp__docs__search", "args": { "q": 2 } },
+                        { "name": "mcp__docs__search", "args": { "q": 3 } },
+                        // The namespace's name, the rest as written: the host matches it to a tool.
+                        { "name": "mcp__docs__Search", "args": { "q": 4 } },
+                        { "name": "mcp__docs__Search", "args": { "q": 5 } },
+                        "listed",
+                        "members",
+                        { "name": "mcp__docs__deep__x", "args": { "q": 6 } },
+                        { "name": "mcp__docs__a__b", "args": { "q": 7 } },
+                        false,
+                    ],
+                }),
+            );
+            assert_eq!(called.lock().unwrap().len(), 7);
+            let namespace = execute_with(
+                &sandbox,
+                "return await tools.mcp__docs__deep({});",
+                pending(),
+            )
+            .await;
+            assert_match(
+                &namespace,
+                json!({ "ok": true, "value": { "name": "mcp__docs__deep" } }),
+            );
+            let mcp = execute_with(&sandbox, "return await tools.mcp({});", pending()).await;
+            assert!(
+                error(&mcp)
+                    .message
+                    .contains("tools.mcp is a namespace, not a tool")
+            );
+            let other = execute_with(&sandbox, "return tools.mcp__other__search;", pending()).await;
+            assert!(
+                error(&other)
+                    .message
+                    .contains("tools.mcp__other__search does not exist.")
+            );
+            let without = execute(&sandbox, "return tools.mcp__docs__search;").await;
+            assert!(
+                error(&without)
+                    .message
+                    .contains("tools.mcp__docs__search does not exist.")
+            );
+        }
+
+        #[tokio::test]
+        async fn matches_a_namespaces_members_in_any_spelling_once_its_tools_are_there() {
+            let sandbox = create_sandbox(vec![tool("mcp__docs__search", |_| {
+                Ok(Some(json!("found")))
+            })]);
+            let result = execute(
+                &sandbox,
+                "return [await tools.MCP.Docs.Search(), await tools.mcp.DOCS.search()];",
+            )
+            .await;
+            assert_match(&result, json!({ "ok": true, "value": ["found", "found"] }));
+        }
+
+        #[tokio::test]
         async fn supports_register_and_unregister_between_executions() {
             let sandbox = create_sandbox(vec![]);
             sandbox.register_tool(echo()).unwrap();
@@ -1968,6 +2073,7 @@ mod deep_values {
                             description: None,
                         }]),
                         globals: None,
+                        pending_namespaces: None,
                         store: None,
                         signal: None,
                         // No deadline: a real-time one could end the run before its call on a loaded machine.

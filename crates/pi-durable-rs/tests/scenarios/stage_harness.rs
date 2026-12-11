@@ -1990,6 +1990,7 @@ async fn execute(
                     let options = call.key.as_ref().map(|key| ExecuteToolOptions {
                         key: Some(key.clone()),
                         progress: None,
+                        namespace: None,
                     });
                     let args = call.args.clone().unwrap_or_else(|| json!({}));
                     let api = api.clone();
@@ -2286,6 +2287,7 @@ fn mcp_server_extension(
         },
         name: namespace,
         instructions,
+        pending: false,
     });
     extension.tools = Some(registrations);
     define_extension(extension)

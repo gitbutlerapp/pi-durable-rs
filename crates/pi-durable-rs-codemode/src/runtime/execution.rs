@@ -47,7 +47,7 @@ use pi_durable_rs_js::{AbortController, AbortSignal};
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, watch};
 
-use crate::identifier::to_codemode_identifier;
+use crate::names::{pending_namespace_of, to_codemode_identifier};
 use crate::runtime::protocol::{
     HostToWorkerMessage, VmDeterministic, VmStartData, VmStartGlobal, VmStartTool, WorkerDone,
     WorkerToHostMessage, is_worker_to_host_message,
@@ -55,10 +55,10 @@ use crate::runtime::protocol::{
 use crate::types::{
     CodemodeCall, CodemodeCallStatus, CodemodeDeclaredGlobal, CodemodeDeclaredTool,
     CodemodeDeliverError, CodemodeDuring, CodemodeError, CodemodeErrorKind, CodemodeExecuteOptions,
-    CodemodeHostCall, CodemodeHostCallTarget, CodemodeOutcome, CodemodeOutputItem, CodemodeResult,
-    CodemodeResultErr, CodemodeResultOk, CodemodeRun, CodemodeRunOptions,
-    CodemodeSandboxBaseOptions, CodemodeStoreWrites, CodemodeTool, CodemodeToolContext, False,
-    True,
+    CodemodeExecutePending, CodemodeHostCall, CodemodeHostCallTarget, CodemodeOutcome,
+    CodemodeOutputItem, CodemodeResult, CodemodeResultErr, CodemodeResultOk, CodemodeRun,
+    CodemodeRunOptions, CodemodeSandboxBaseOptions, CodemodeStoreWrites, CodemodeTool,
+    CodemodeToolContext, False, True,
 };
 
 const DEFAULT_TIMEOUT_MS: f64 = 300_000.0;
@@ -343,17 +343,19 @@ struct Control {
     on_idle: Option<Box<dyn FnMut(u64, u64) + Send>>,
 }
 
-/// Run the script's calls; unused when `control` is set.
+/// Run the script's calls (a pending namespace's through `pending`); unused when `control` is set.
 #[derive(Default)]
 struct Executors {
     tools: HashMap<String, CodemodeTool>,
     globals: HashMap<String, CodemodeTool>,
+    pending: Option<CodemodeExecutePending>,
 }
 
 struct ExecutionOptions {
     code: String,
     tools: Vec<CodemodeDeclaredTool>,
     globals: Vec<CodemodeDeclaredGlobal>,
+    pending_namespaces: Vec<String>,
     executors: Executors,
     timeout_ms: f64,
     signal: Option<AbortSignal>,
@@ -389,6 +391,7 @@ struct ExecutionState {
 struct Execution {
     state: Mutex<ExecutionState>,
     executors: Executors,
+    pending_namespaces: Vec<String>,
     control: Mutex<Option<Control>>,
     has_control: bool,
     signal: Option<AbortSignal>,
@@ -406,6 +409,7 @@ impl Execution {
             code,
             tools,
             globals,
+            pending_namespaces,
             executors,
             timeout_ms,
             signal,
@@ -428,6 +432,7 @@ impl Execution {
                 finished: false,
             }),
             executors,
+            pending_namespaces: pending_namespaces.clone(),
             has_control: control.is_some(),
             control: Mutex::new(control),
             signal: signal.clone(),
@@ -497,6 +502,7 @@ impl Execution {
                     spread: global.spread == Some(true),
                 })
                 .collect(),
+            pending_namespaces,
             memory_limit_bytes,
             store,
             deterministic,
@@ -891,15 +897,13 @@ impl Execution {
             self.executors.globals.get(&name)
         }
         .cloned();
+        // A tool the script started without, under a pending namespace: the host waits for it.
+        let late = (is_tool && pending_namespace_of(&name, &self.pending_namespaces).is_some())
+            .then(|| self.executors.pending.clone())
+            .flatten();
         let execution = Arc::clone(self);
         self.runtime.spawn(async move {
             let outcome: Result<Option<Value>, String> = async {
-                let tool = tool.ok_or_else(|| {
-                    format!(
-                        "Unknown {} \"{name}\"",
-                        if is_tool { "tool" } else { "global" }
-                    )
-                })?;
                 let args = match &args {
                     Some(args) => Some(parse_json(args).map_err(|error| match error {
                         ParseError::Overflow(StackOverflow) => STACK_OVERFLOW.to_owned(),
@@ -907,9 +911,18 @@ impl Execution {
                     })?),
                     None => None,
                 };
-                (tool.execute)(args, CodemodeToolContext { signal })
-                    .await
-                    .map_err(|error| error.message)
+                let context = CodemodeToolContext { signal };
+                let result = if let Some(tool) = tool {
+                    (tool.execute)(args, context).await
+                } else if let Some(late) = late {
+                    late(name.clone(), args, context).await
+                } else {
+                    return Err(format!(
+                        "Unknown {} \"{name}\"",
+                        if is_tool { "tool" } else { "global" }
+                    ));
+                };
+                result.map_err(|error| error.message)
             }
             .await;
             // `JSON.stringify` of the result throws inside the call's `try` in TypeScript: the call fails.
@@ -1179,6 +1192,7 @@ impl CodemodeSandboxBase {
                     spread: global.spread,
                 })
                 .collect(),
+            pending_namespaces: options.pending_namespaces.unwrap_or_default(),
             executors: Executors {
                 tools: tools
                     .into_iter()
@@ -1189,6 +1203,7 @@ impl CodemodeSandboxBase {
                     .iter()
                     .map(|global| (global.name.clone(), global.clone()))
                     .collect(),
+                pending: options.execute_pending,
             },
             timeout_ms: options.timeout_ms.unwrap_or(self.timeout_ms),
             signal: options.signal,
@@ -1253,6 +1268,7 @@ impl CodemodeSandboxBase {
             code: code.to_owned(),
             tools,
             globals,
+            pending_namespaces: options.pending_namespaces.unwrap_or_default(),
             executors: Executors::default(),
             timeout_ms: options.timeout_ms.unwrap_or(f64::INFINITY),
             signal: options.signal,

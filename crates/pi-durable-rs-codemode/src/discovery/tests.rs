@@ -103,12 +103,14 @@ mod discover {
                     description: Some("GitHub"),
                     instructions: Some("Repositories are owner/name."),
                     aliases: Vec::new(),
+                    pending: false,
                 },
                 DiscoveryNamespace {
                     name: "billing",
                     description: Some("Invoices"),
                     instructions: None,
                     aliases: vec!["money"],
+                    pending: false,
                 },
             ],
             tools: vec![
@@ -474,6 +476,7 @@ mod codemodesection {
                     description: Some("GitHub server"),
                     instructions: Some("Long usage guide."),
                     aliases: Vec::new(),
+                    pending: false,
                 },
                 namespace("mcp__docs"),
             ],
@@ -561,6 +564,105 @@ mod codemodesection {
         assert_eq!(lines.len(), 1000);
         assert_eq!(lines[0], "- ns0");
         assert_eq!(lines[999], "- ns999");
+    }
+
+    #[test]
+    fn marks_a_pending_namespace_without_tools_as_connecting_in_the_section_api_and_searches() {
+        let note = "connecting: its tools are not listed yet; a call to one by name waits for it";
+        let fixture = fixture();
+        let pending = DiscoveryCatalog {
+            tools: vec![tool(
+                "mcp__docs__search",
+                Some("mcp__docs"),
+                "Search.",
+                Some(&fixture.input),
+                Some(&fixture.output),
+            )],
+            namespaces: vec![
+                DiscoveryNamespace {
+                    name: "mcp__blender",
+                    description: Some("Blender"),
+                    pending: true,
+                    ..DiscoveryNamespace::default()
+                },
+                // Pending with a tool already there: not marked.
+                DiscoveryNamespace {
+                    name: "mcp__docs",
+                    pending: true,
+                    ..DiscoveryNamespace::default()
+                },
+            ],
+        };
+        let section = codemode_section(&pending, 0, &HashSet::new()).unwrap_or_default();
+        assert!(
+            section.contains(&format!("- mcp__blender ({note}): Blender")),
+            "{section}"
+        );
+        assert!(
+            section.split('\n').any(|line| line == "- mcp__docs"),
+            "{section}"
+        );
+        assert_eq!(
+            api(&pending, vec![json!("mcp__blender")]),
+            format!("// mcp__blender ({note})")
+        );
+        assert!(api(&pending, vec![json!({ "query": "search" })]).contains(
+            "// not searched, still connecting: mcp__blender; look again in a later script, or call a tool by name"
+        ));
+    }
+
+    #[test]
+    fn names_the_namespaces_a_lookup_reads_not_those_a_search_across_namespaces_would() {
+        let fixture = fixture();
+        let catalog = catalog(&fixture);
+        let named = |global: DiscoveryGlobal, args: Vec<Value>| -> Vec<&str> {
+            named_namespaces(&catalog, global, &args)
+                .into_iter()
+                .map(|namespace| namespace.name)
+                .collect()
+        };
+        assert_eq!(
+            named(
+                DiscoveryGlobal::Api,
+                vec![
+                    json!("docs"),
+                    json!("mcp__docs__search"),
+                    json!({ "query": "q" })
+                ]
+            ),
+            ["mcp__docs"]
+        );
+        assert_eq!(
+            named(
+                DiscoveryGlobal::Api,
+                vec![json!({ "query": "q", "namespace": "github" })]
+            ),
+            ["mcp__github"]
+        );
+        assert_eq!(
+            named(DiscoveryGlobal::Api, vec![json!("Docs.Search")]),
+            ["mcp__docs"]
+        );
+        assert!(named(DiscoveryGlobal::Api, vec![json!("search the docs")]).is_empty());
+        assert!(named(DiscoveryGlobal::SearchTools, vec![json!("q")]).is_empty());
+        assert_eq!(
+            named(
+                DiscoveryGlobal::SearchTools,
+                vec![json!("q"), json!({ "namespace": "docs" })]
+            ),
+            ["mcp__docs"]
+        );
+        assert_eq!(
+            named(
+                DiscoveryGlobal::DescribeTool,
+                vec![json!("mcp__docs__search")]
+            ),
+            ["mcp__docs"]
+        );
+        assert_eq!(
+            named(DiscoveryGlobal::DescribeNamespace, vec![json!("GitHub")]),
+            ["mcp__github"]
+        );
     }
 
     #[test]

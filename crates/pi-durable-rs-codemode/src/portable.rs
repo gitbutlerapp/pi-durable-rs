@@ -1,6 +1,8 @@
 //! What a host that runs no sandbox of its own uses: the identifier mapping and the types.
 
-pub use crate::identifier::to_codemode_identifier;
+pub use crate::names::{
+    comparable_name, find_tool_named, pending_namespace_of, to_codemode_identifier,
+};
 pub use crate::runtime::execution::CodemodeSandboxBase;
 pub use crate::runtime::prelude_source::{
     MAX_OUTPUT_CHARS, MAX_OUTPUT_ITEMS, MAX_STORE_TOTAL_CHARS, MAX_STORE_VALUE_CHARS,

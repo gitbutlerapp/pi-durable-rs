@@ -63,6 +63,7 @@ fn github() -> ToolNamespace {
         name: "mcp__github".to_owned(),
         description: "GitHub MCP server".to_owned(),
         instructions: Some("Pass repositories as owner/name.".to_owned()),
+        pending: false,
     }
 }
 
@@ -177,6 +178,7 @@ mod code_mode_description_and_section {
             name: "mcp__slack".to_owned(),
             description: "Slack MCP server".to_owned(),
             instructions: None,
+            pending: false,
         };
         let issues = tool(
             "list_issues",
@@ -202,6 +204,7 @@ mod code_mode_description_and_section {
                 name: "mcp".to_owned(),
                 description: "MCP".to_owned(),
                 instructions: None,
+                pending: false,
             }),
         )];
         let map = namespaces_of(&extensions);

@@ -22,7 +22,7 @@ use crate::declarations::{
     CodemodeToolDeclaration, RenderToolSignatureOptions, describe_tool_output, is_identifier,
     render_tool_sample, resolve_schema_ref,
 };
-use crate::identifier::to_codemode_identifier;
+use crate::names::to_codemode_identifier;
 use crate::ranking::{SearchDocument, rank_documents, tool_search_text};
 use crate::types::CodemodeJsonSchema;
 
@@ -33,13 +33,16 @@ pub struct DiscoveryTool<'a> {
     pub namespace: Option<&'a str>,
 }
 
-/// A namespace in a [`DiscoveryCatalog`]. `aliases` are other names scripts may look it up by.
+/// A namespace in a [`DiscoveryCatalog`]. `aliases` are other names scripts may look it up by. `pending`: its tools may
+/// still arrive (an MCP server connecting), so a script may call them before they are listed
+/// (`CodemodeExecuteOptions::pending_namespaces`); while the catalog has none of them, it is listed as connecting.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiscoveryNamespace<'a> {
     pub name: &'a str,
     pub description: Option<&'a str>,
     pub instructions: Option<&'a str>,
     pub aliases: Vec<&'a str>,
+    pub pending: bool,
 }
 
 /// What the discovery globals answer from: the tools a script can call and the namespaces they belong to.
@@ -140,6 +143,10 @@ pub const CODEMODE_DESCRIPTION: &str = r#"Run JavaScript in a sandbox: the input
 Before first use, `return await api(...)` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or `{ query: "what you want to do", namespace? }` to search. Ask for everything you need in one call; "…" marks text cut short.
 Also: `console.log()`, `image(dataUrlOrImageBlock)`, `exit()`, `store(key, value)`/`load(key)` across calls, an optional first line `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`."#;
 
+/// How a pending namespace without listed tools is marked where it is listed: what a script can do about it.
+const PENDING_NOTE: &str =
+    "connecting: its tools are not listed yet; a call to one by name waits for it";
+
 /// Characters per token when estimating the cost of a declaration in the `codemode` section.
 const CHARS_PER_TOKEN: usize = 4;
 
@@ -228,15 +235,22 @@ pub fn codemode_section(
                 .to_owned(),
         );
     }
-    // Each description also takes a ": " separator.
-    let names: usize = namespaces
+    let heads: Vec<String> = namespaces
         .iter()
-        .map(|namespace| utf16_len(namespace.name) + 3)
-        .sum();
+        .map(|namespace| {
+            if is_connecting(namespace, groups[namespace.name].len()) {
+                format!("{} ({PENDING_NOTE})", namespace.name)
+            } else {
+                namespace.name.to_owned()
+            }
+        })
+        .collect();
+    // Each description also takes a ": " separator.
+    let names: usize = heads.iter().map(|head| utf16_len(head) + 3).sum();
     // Saturating: a share below zero drops every description, as a share of zero does.
     let per_line =
         (NAMESPACE_LINES_CHARS.saturating_sub(names) / namespaces.len().max(1)).saturating_sub(2);
-    for namespace in &namespaces {
+    for (namespace, head) in namespaces.iter().zip(&heads) {
         let whole = collapse_whitespace(trim(namespace.description.unwrap_or("")));
         let summary = if utf16_len(&whole) <= per_line {
             whole
@@ -249,13 +263,74 @@ pub fn codemode_section(
             String::new()
         };
         lines.push(if summary.is_empty() {
-            format!("- {}", namespace.name)
+            format!("- {head}")
         } else {
-            format!("- {}: {summary}", namespace.name)
+            format!("- {head}: {summary}")
         });
         lines.extend(declarations(&groups[namespace.name]));
     }
     Some(lines.join("\n"))
+}
+
+/// Whether a namespace shows as connecting: it is pending and none of its `tools` are there yet.
+fn is_connecting(namespace: &DiscoveryNamespace<'_>, tools: usize) -> bool {
+    namespace.pending && tools == 0
+}
+
+/// The namespaces a discovery call names, for a host to wait for those still pending before it answers: a namespace or
+/// a namespace's tool by name (`api("blender")`, `api("blender.render")`, `describeTool("mcp__blender__render")`), or
+/// the namespace of a search within one. A search across namespaces names none: it answers from what is there, listing
+/// the connecting namespaces it could not search.
+pub fn named_namespaces<'c, 'a>(
+    catalog: &'c DiscoveryCatalog<'a>,
+    global: DiscoveryGlobal,
+    args: &[Value],
+) -> Vec<&'c DiscoveryNamespace<'a>> {
+    let mut named: Vec<&'c DiscoveryNamespace<'a>> = Vec::new();
+    let mut by_name = |name: Option<&Value>| {
+        let Some(Value::String(name)) = name else {
+            return;
+        };
+        let wanted = loose_name(name);
+        for namespace in &catalog.namespaces {
+            let matches = std::iter::once(&namespace.name)
+                .chain(&namespace.aliases)
+                .map(|alias| loose_name(alias))
+                .any(|alias| {
+                    wanted == alias
+                        || wanted
+                            .strip_prefix(alias.as_str())
+                            .is_some_and(|rest| rest.starts_with("__"))
+                });
+            if matches && !named.iter().any(|seen| std::ptr::eq(*seen, namespace)) {
+                named.push(namespace);
+            }
+        }
+    };
+    match global {
+        DiscoveryGlobal::Api => {
+            for arg in args.iter().flat_map(|arg| match arg {
+                Value::Array(items) => items.as_slice(),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Object(_) => std::slice::from_ref(arg),
+            }) {
+                match arg {
+                    Value::Object(arg) => by_name(arg.get("namespace")),
+                    _ => by_name(Some(arg)),
+                }
+            }
+        }
+        DiscoveryGlobal::SearchTools => {
+            if let Some(Value::Object(options)) = args.get(1) {
+                by_name(options.get("namespace"));
+            }
+        }
+        DiscoveryGlobal::DescribeTool | DiscoveryGlobal::DescribeNamespace => by_name(args.first()),
+    }
+    named
 }
 
 /// What the tools the model is offered resolve to in scripts, in one line, for hosts whose tool declarations do not
@@ -781,6 +856,9 @@ impl<'c, 'a> Answer<'c, 'a> {
             } else {
                 format!("// nothing matches \"{query}\"{place}")
             });
+            if !no_namespace {
+                self.unsearched(within.as_deref());
+            }
             return;
         }
         let mut lines = vec![format!("// best matches for \"{query}\"{place}")];
@@ -799,6 +877,27 @@ impl<'c, 'a> Answer<'c, 'a> {
             lines.push("// full signatures: api(\"<name>\")".to_owned());
         }
         self.blocks.push(lines.join("\n"));
+        self.unsearched(within.as_deref());
+    }
+
+    /// The connecting namespaces a search could not search, among `within` or all.
+    fn unsearched(&mut self, within: Option<&[&DiscoveryNamespace<'a>]>) {
+        let catalog = self.catalog;
+        let connecting: Vec<&str> = match within {
+            Some(within) => within.to_vec(),
+            None => catalog.namespaces.iter().collect(),
+        }
+        .into_iter()
+        .filter(|namespace| is_connecting(namespace, tools_of(catalog, namespace).count()))
+        .map(|namespace| namespace.name)
+        .collect();
+        if connecting.is_empty() {
+            return;
+        }
+        self.line(format!(
+            "// not searched, still connecting: {}; look again in a later script, or call a tool by name",
+            connecting.join(", ")
+        ));
     }
 
     /// `// <namespace>` and its instructions, the first time the answer mentions the namespace; else empty. Long
@@ -810,22 +909,30 @@ impl<'c, 'a> Answer<'c, 'a> {
         if !self.headers.insert(name.to_owned()) {
             return String::new();
         }
-        let instructions = self
+        let namespace = self
             .catalog
             .namespaces
             .iter()
-            .find(|namespace| namespace.name == name)
-            .and_then(|namespace| namespace.instructions);
-        let text = instructions
+            .find(|namespace| namespace.name == name);
+        let connecting = namespace.is_some_and(|namespace| {
+            is_connecting(namespace, tools_of(self.catalog, namespace).count())
+        });
+        let title = if connecting {
+            format!("// {name} ({PENDING_NOTE})")
+        } else {
+            format!("// {name}")
+        };
+        let text = namespace
+            .and_then(|namespace| namespace.instructions)
             .map(|instructions| trim(&collapse_whitespace(instructions)).to_owned())
             .unwrap_or_default();
         if text.is_empty() {
-            return format!("// {name}");
+            return title;
         }
         if utf16_len(&text) > INSTRUCTIONS_CHARS {
-            return format!("// {name} (instructions: describeNamespace(\"{name}\"))");
+            return format!("{title} (instructions: describeNamespace(\"{name}\"))");
         }
-        format!("// {name}\n// {}", comment(&text))
+        format!("{title}\n// {}", comment(&text))
     }
 
     fn text(self) -> String {

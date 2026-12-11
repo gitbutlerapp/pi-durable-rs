@@ -630,6 +630,7 @@ mod parking_nested_calls {
                                     Some(ExecuteToolOptions {
                                         key: Some("ci".to_owned()),
                                         progress: None,
+                                        namespace: None,
                                     }),
                                 )
                                 .await?;

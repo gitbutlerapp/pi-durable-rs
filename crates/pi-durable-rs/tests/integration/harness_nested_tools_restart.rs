@@ -995,6 +995,7 @@ mod nested_tool_calls_across_a_restart {
                                     Some(pi_durable_rs::harness::types::ExecuteToolOptions {
                                         key: Some("slow".to_owned()),
                                         progress: None,
+                                        namespace: None,
                                     }),
                                 )
                                 .await?;
@@ -1094,6 +1095,7 @@ mod nested_tool_calls_across_a_restart {
                                         Some(pi_durable_rs::harness::types::ExecuteToolOptions {
                                             key: Some("named".to_owned()),
                                             progress: None,
+                                            namespace: None,
                                         }),
                                     )
                                     .await?;

@@ -205,6 +205,7 @@ fn keyed(key: &str) -> Option<ExecuteToolOptions> {
     Some(ExecuteToolOptions {
         key: Some(key.to_owned()),
         progress: None,
+        namespace: None,
     })
 }
 

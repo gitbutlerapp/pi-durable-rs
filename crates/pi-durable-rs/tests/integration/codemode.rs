@@ -25,9 +25,9 @@ use pi_durable_rs::harness::define::{define_extension, define_tool};
 use pi_durable_rs::harness::harness::harness_impl;
 use pi_durable_rs::harness::tool::TOOL_TASK;
 use pi_durable_rs::harness::types::{
-    Conversation, ConversationCreateOptions, Extension, Harness, SubmissionDraft, ToolDiagnostic,
-    ToolDiagnosticSeverity, ToolExecutionResult, ToolHooks, ToolNamespace, ToolOutputLimits,
-    ToolRegistration, ToolReplay, ToolReturn,
+    Conversation, ConversationCreateOptions, Extension, Harness, SubmissionDraft,
+    TaskInspectionState, ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionResult, ToolHooks,
+    ToolNamespace, ToolOutputLimits, ToolRegistration, ToolReplay, ToolReturn,
 };
 use pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable_rs::tools::read::create_read_tool;
@@ -57,7 +57,7 @@ use crate::harness_support::{add_hooks, add_tool};
 use crate::session_support::{
     ControlledStorage, Publications, assert_match_object, context, plain_error,
 };
-use crate::task_support::{Deferred, Promise, aborted, deferred};
+use crate::task_support::{Deferred, Promise, aborted, deferred, eventually};
 
 /// A tool's `execute`.
 type Execute = pi_durable_rs::harness::types::ToolExecute;
@@ -2476,6 +2476,154 @@ mod durable_code_mode_output_and_tool_search {
         assert!(ran.text.contains(r#"["later ran",true]"#), "{}", ran.text);
     }
 
+    /// Waits until the nested call to `name` sleeps, waiting for its tool.
+    async fn parked_nested_call(harness: &Arc<dyn Harness>, name: &'static str) {
+        let harness = harness.clone();
+        eventually(move || -> BoxFuture<'static, bool> {
+            let harness = harness.clone();
+            async move {
+                let inspection = harness.inspect(&context()).await.unwrap();
+                inspection.tasks.iter().any(|task| {
+                    matches!(task.state, TaskInspectionState::Sleeping { .. })
+                        && task.record.input["kind"] == "nested"
+                        && task.record.input["call"]["name"] == name
+                })
+            }
+            .boxed()
+        })
+        .await;
+    }
+
+    fn namespace_extension(
+        namespace: &ToolNamespace,
+        tools: Vec<ToolRegistration>,
+    ) -> Arc<Extension> {
+        let mut extension = Extension::new(namespace.name.clone());
+        extension.namespace = Some(namespace.clone());
+        extension.tools = (!tools.is_empty()).then_some(tools);
+        Arc::new(define_extension(extension))
+    }
+
+    #[tokio::test]
+    async fn waits_for_a_pending_namespaces_tool_runs_it_once_installed_and_fails_one_the_namespace_never_brings()
+     {
+        let chat = codemode_chat(Vec::new());
+        chat.holds.set_block(false);
+        let docs = ToolNamespace {
+            name: "docs".to_owned(),
+            description: "Docs".to_owned(),
+            instructions: None,
+            pending: true,
+        };
+        chat.setup
+            .registry
+            .install(namespace_extension(&docs, Vec::new()))
+            .unwrap();
+        chat.setup.faux.set_responses(vec![
+            // Spelled differently: the call names the namespace and the rest as written, which resolves once installed.
+            script(
+                r#"return [await tools.Docs.Search({ text: "a" }), await tools.docs__missing({}).catch((error) => error.message)];"#,
+            ),
+            done(),
+        ]);
+        // Hooks see the call under the tool's name, not as the script spelled it.
+        let hooked: Arc<Mutex<Vec<String>>> = Arc::default();
+        let seen = hooked.clone();
+        add_hooks(
+            &chat.setup.registry,
+            &TOOL_TASK,
+            ToolHooks {
+                before_tool: Some(Arc::new(move |hook_call, _api, _context| {
+                    if hook_call.parent.is_some() {
+                        seen.lock().push(hook_call.call.name.clone());
+                    }
+                    async { Ok(None) }.boxed()
+                })),
+                ..ToolHooks::default()
+            },
+            None,
+        );
+        let (opened, _directory) = open_sqlite_chat(&chat, OpenChatOptions::default()).await;
+        let submission = opened.root.submit(input("go"), &context()).await.unwrap();
+        parked_nested_call(&opened.harness, "docs__Search").await;
+        let search = tool(
+            "docs__search",
+            Arc::new(|args, _, _| {
+                let text = args
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                async move { Ok(ToolReturn::Result(text_result(format!("found {text}")))) }.boxed()
+            }),
+            ToolReplay::Unsafe,
+        );
+        chat.setup
+            .registry
+            .install(namespace_extension(&docs, vec![search.clone()]))
+            .unwrap();
+        parked_nested_call(&opened.harness, "docs__missing").await;
+        let connected = ToolNamespace {
+            pending: false,
+            ..docs.clone()
+        };
+        chat.setup
+            .registry
+            .install(namespace_extension(&connected, vec![search]))
+            .unwrap();
+        submission.wait(&context()).await.unwrap();
+        assert_eq!(
+            result_text(opened.root.as_ref()).await,
+            result_text_of(
+                r#"["found a","Tool docs__missing is not available: docs has no such tool. Its tools: docs__search"]"#,
+                false
+            )
+        );
+        assert_eq!(*hooked.lock(), ["docs__search"]);
+        opened.harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn fails_a_call_to_a_namespace_still_connecting_after_a_minute_saying_so() {
+        let chat = codemode_chat(Vec::new());
+        chat.holds.set_block(false);
+        let now = Arc::new(Mutex::new(chat.setup.now()));
+        let clock = now.clone();
+        chat.setup.set_now(move || *clock.lock());
+        let blender = ToolNamespace {
+            name: "blender".to_owned(),
+            description: "Blender".to_owned(),
+            instructions: None,
+            pending: true,
+        };
+        chat.setup
+            .registry
+            .install(namespace_extension(&blender, Vec::new()))
+            .unwrap();
+        chat.setup.faux.set_responses(vec![
+            script(r#"return await tools.blender.render({}).catch((error) => error.message);"#),
+            done(),
+        ]);
+        let (opened, _directory) = open_sqlite_chat(&chat, OpenChatOptions::default()).await;
+        let submission = opened.root.submit(input("go"), &context()).await.unwrap();
+        parked_nested_call(&opened.harness, "blender__render").await;
+        *now.lock() += 61_000.0;
+        // Any registry change wakes the parked call to look again.
+        chat.setup
+            .registry
+            .install(Arc::new(define_extension(Extension::new("other"))))
+            .unwrap();
+        submission.wait(&context()).await.unwrap();
+        assert_eq!(
+            result_text(opened.root.as_ref()).await,
+            result_text_of(
+                "Tool blender__render is not available: blender is still connecting after a minute",
+                false
+            )
+        );
+        opened.harness.close(&context()).await.unwrap();
+    }
+
     #[tokio::test]
     async fn reports_a_failed_script_with_its_error_and_the_calls_already_made() {
         let ran = run_script(
@@ -2502,6 +2650,7 @@ mod durable_code_mode_output_and_tool_search {
             name: "github".to_owned(),
             description: "GitHub MCP server".to_owned(),
             instructions: Some("Pass the repository as owner/name.".to_owned()),
+            pending: false,
         });
         github.tools = Some(vec![tool(
             "list_issues",
@@ -2521,6 +2670,7 @@ mod durable_code_mode_output_and_tool_search {
             name: "linear".to_owned(),
             description: "Linear: sign in first.".to_owned(),
             instructions: None,
+            pending: false,
         });
         chat.setup
             .registry

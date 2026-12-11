@@ -21,6 +21,7 @@ use pi_durable_rs_chord::output::{
     ProgressOnError, ProgressWaiter, ProgressWrite, Retain, bound_output, utf8_byte_length,
 };
 use pi_durable_rs_chord::watch::{PlainError, Spawn};
+use pi_durable_rs_codemode::find_tool_named;
 use pi_durable_rs_js::AbortReason;
 use pi_durable_rs_schema::formats::FORMATS;
 use pi_durable_rs_schema::types::{CompileOptions, UnresolvedRefs};
@@ -39,6 +40,7 @@ use crate::harness::live::{
     clear_progress, cut_off_count, cut_off_too_often, find_slot, finish_slot, remove_nested_slots,
     salvageable, tool_slot,
 };
+use crate::harness::namespaces::pending_namespaces;
 use crate::harness::parks::{BaseParks, ParkCarrier, park_error};
 use crate::harness::scheduler::{close_signal, too_deep_to_copy};
 use crate::harness::types::{
@@ -88,6 +90,10 @@ pub enum ToolTaskInput {
         /// `false`: commit no running output, details, or diagnostics to the slot; the result still gets them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         progress: Option<bool>,
+        /// The call names a tool of this namespace that may still arrive (`ExecuteToolOptions::namespace`): it
+        /// resolves among the namespace's tools by `find_tool_named`, and waits while the namespace is pending.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        namespace: Option<String>,
     },
 }
 
@@ -128,7 +134,8 @@ pub enum ToolTaskCheckpoint {
     Call,
     /// Durable intent: the final arguments and the replay policy recorded before execution, and for a run after a
     /// park, why it woke and what it parked with. `execute()` runs in the phase that commits it; this phase is
-    /// reached only by recovery.
+    /// reached only by recovery. `tool`: the tool the call resolved to, when it is not the name the call was made
+    /// with (a namespace's tool the call spelled otherwise), so later phases run that tool.
     Execute {
         arguments: JsonMap,
         replay: ToolReplay,
@@ -140,6 +147,8 @@ pub enum ToolTaskCheckpoint {
             skip_serializing_if = "Option::is_none"
         )]
         checkpoint: Option<JsonValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
     /// The call is parked: the `sleeping` or `waiting` state holds this checkpoint.
     Parked {
@@ -151,7 +160,21 @@ pub enum ToolTaskCheckpoint {
             skip_serializing_if = "Option::is_none"
         )]
         checkpoint: Option<JsonValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
+}
+
+impl ToolTaskCheckpoint {
+    /// The name the call runs under, when it is not the one it was made with.
+    fn resolved_tool(&self) -> Option<&str> {
+        match self {
+            ToolTaskCheckpoint::Call => None,
+            ToolTaskCheckpoint::Execute { tool, .. } | ToolTaskCheckpoint::Parked { tool, .. } => {
+                tool.as_deref()
+            }
+        }
+    }
 }
 
 /// A model-issued call's result is its transcript entry; a nested call's result is in its caller's `NestedCallDoc`,
@@ -244,7 +267,7 @@ type Running = RunningTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskResult>;
 type Content = Vec<TextOrImageContent>;
 type Next = NextTaskState<ToolTaskCheckpoint, ToolTaskResult>;
 
-/// Built-in tool task (`pi.tool`, v4): resolves the called tool among its phase agent's tools, validates, runs
+/// Built-in tool task (`pi.tool`, v5): resolves the called tool among its phase agent's tools, validates, runs
 /// `beforeTool`, records intent, executes, runs `afterTool`, and settles the result, all in one `call` handler so
 /// nothing separates resolution from settlement. A call that parks runs again in `parked`, which resolves the tool,
 /// records intent, and executes in one handler too. `execute` is reached only by recovery and applies the replay
@@ -267,12 +290,13 @@ pub static TOOL_TASK: LazyLock<Task<ToolTaskInput, ToolTaskCheckpoint, ToolTaskR
         );
         define_task(TaskDefinition {
             name: "pi.tool".into(),
-            version: 4,
+            version: 5,
             initial: Arc::new(|_| Ok(ToolTaskCheckpoint::Call)),
             phases,
             abort: Arc::new(|task, runtime, context| abort_phase(task, runtime, context).boxed()),
             // Version 1 had only model-issued calls, without `kind`; version 3 added `unoffered`, absent in version 2
-            // inputs; version 4 added `parked` and the optional fields of `execute`, absent in older checkpoints.
+            // inputs; version 4 added `parked` and the optional fields of `execute`, absent in older checkpoints;
+            // version 5 added the nested input's `namespace` and the checkpoints' `tool`, absent in older ones.
             migrate: Some(Arc::new(migrate)),
             hooks: None,
         })
@@ -301,30 +325,44 @@ fn migrate(
 }
 
 async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {
-    let call = read_call(&runtime, &task.input, &context)
+    let made = read_call(&runtime, &task.input, &context)
         .returned()
         .await?;
     if cut_off_too_often(task.restarts, || runtime.settings().restart_limit) {
-        return end_cut_off(&runtime, &task, &call, &context)
+        return end_cut_off(&runtime, &task, &made, &context)
             .returned()
             .await;
     }
     let tool = if is_unoffered(&task.input) {
         None
     } else {
-        resolve_tool(&runtime, &task.input, &call.call.name, &context)
+        resolve_tool(&runtime, &task.input, &made.call.name, &context)
             .returned()
             .await?
     };
     let Some(tool) = tool else {
-        let error = harness_error(
-            "tool_unavailable",
-            &format!("Tool {} is not available", call.call.name),
-        );
-        return reject(&runtime, &task.input, &call, None, error, &context)
+        match missing_tool(&runtime, &task.input, &made.call.name, &context)
             .returned()
-            .await;
+            .await?
+        {
+            MissingTool::Wait { until } => {
+                let sleep = GateSleep {
+                    until: Some(until),
+                    signals: None,
+                };
+                return park_at_gate(&runtime, &task.input, &made, None, sleep, &context)
+                    .returned()
+                    .await;
+            }
+            MissingTool::Unavailable { message } => {
+                let error = harness_error("tool_unavailable", &message);
+                return reject(&runtime, &task.input, &made, None, error, &context)
+                    .returned()
+                    .await;
+            }
+        }
     };
+    let call = resolved_call(made, Some(&tool.name), &context);
     let checked = match prepare(&tool, call_arguments(&task.input, &call.call)) {
         Err(error) => Checked::Invalid { error },
         Ok(args) => {
@@ -424,7 +462,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
             .await;
     }
     if let Some(sleep) = sleep {
-        return park_at_gate(&runtime, &task.input, &call, &tool, sleep, &context)
+        return park_at_gate(&runtime, &task.input, &call, Some(&tool), sleep, &context)
             .returned()
             .await;
     }
@@ -451,6 +489,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
             replay: tool.replay.unwrap_or(ToolReplay::Unsafe),
             wake: None,
             checkpoint: None,
+            tool: renamed(&task.input, &call),
         },
         &context,
     )
@@ -476,21 +515,28 @@ async fn parked_phase(
     runtime: Runtime,
     context: Context,
 ) -> Result<(), AbortReason> {
-    let (args, checkpoint, wake) = match &task.state {
+    let (args, checkpoint, resolved, wake) = match &task.state {
         TaskState::Running {
             checkpoint:
                 ToolTaskCheckpoint::Parked {
                     arguments,
                     checkpoint,
+                    tool,
                     ..
                 },
             wake,
-        } => (arguments.clone(), checkpoint.clone(), wake.clone()),
+        } => (
+            arguments.clone(),
+            checkpoint.clone(),
+            tool.clone(),
+            wake.clone(),
+        ),
         _ => return Err(plain_error("The parked phase runs at a parked checkpoint")),
     };
-    let call = read_call(&runtime, &task.input, &context)
+    let made = read_call(&runtime, &task.input, &context)
         .returned()
         .await?;
+    let call = resolved_call(made, resolved.as_deref(), &context);
     if cut_off_too_often(task.restarts, || runtime.settings().restart_limit) {
         return end_cut_off(&runtime, &task, &call, &context)
             .returned()
@@ -530,6 +576,7 @@ async fn parked_phase(
         replay: tool.replay.unwrap_or(ToolReplay::Unsafe),
         wake: wake.clone(),
         checkpoint: checkpoint.clone(),
+        tool: resolved,
     };
     commit_intent(&runtime, intent, &context).returned().await?;
     run(
@@ -554,22 +601,30 @@ async fn execute_phase(
     runtime: Runtime,
     context: Context,
 ) -> Result<(), AbortReason> {
-    let (args, replay, wake, checkpoint) = match task.state.checkpoint() {
+    let (args, replay, wake, checkpoint, resolved) = match task.state.checkpoint() {
         Some(ToolTaskCheckpoint::Execute {
             arguments,
             replay,
             wake,
             checkpoint,
-        }) => (arguments.clone(), *replay, wake.clone(), checkpoint.clone()),
+            tool,
+        }) => (
+            arguments.clone(),
+            *replay,
+            wake.clone(),
+            checkpoint.clone(),
+            tool.clone(),
+        ),
         _ => {
             return Err(plain_error(
                 "The execute phase runs at an execute checkpoint",
             ));
         }
     };
-    let call = read_call(&runtime, &task.input, &context)
+    let made = read_call(&runtime, &task.input, &context)
         .returned()
         .await?;
+    let call = resolved_call(made, resolved.as_deref(), &context);
     // Also before an interruption result: its `afterTool` hooks may be what cut the task off.
     if cut_off_too_often(task.restarts, || runtime.settings().restart_limit) {
         return end_cut_off(&runtime, &task, &call, &context)
@@ -673,10 +728,14 @@ async fn execute_phase(
 }
 
 async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {
-    let call = read_call(&runtime, &task.input, &context)
+    let checkpoint = task.state.checkpoint().cloned();
+    let resolved = checkpoint
+        .as_ref()
+        .and_then(ToolTaskCheckpoint::resolved_tool);
+    let made = read_call(&runtime, &task.input, &context)
         .returned()
         .await?;
-    let checkpoint = task.state.checkpoint().cloned();
+    let call = resolved_call(made, resolved, &context);
     let name = &call.call.name;
     // Abandoned after a restart (`TaskOptions.abandonOnRestart`): say whether the call may have run. An unoffered call
     // could not run in any case, and its result says so.
@@ -770,7 +829,7 @@ async fn park_at_gate(
     runtime: &Runtime,
     input: &ToolTaskInput,
     call: &ToolHookCall,
-    tool: &ToolRegistration,
+    tool: Option<&ToolRegistration>,
     GateSleep { until, signals }: GateSleep,
     context: &Context,
 ) -> Result<(), AbortReason> {
@@ -810,7 +869,7 @@ async fn park_at_gate(
                 error_message(&error)
             ),
         );
-        return reject(runtime, input, call, Some(tool), invalid, context)
+        return reject(runtime, input, call, tool, invalid, context)
             .returned()
             .await;
     }
@@ -849,9 +908,11 @@ async fn commit_intent(
 ) -> Result<(), AbortReason> {
     let task_id = runtime.task_id();
     let conversation_id = runtime.conversation_id();
-    let arguments = match &intent {
-        ToolTaskCheckpoint::Execute { arguments, .. } => arguments.clone(),
-        _ => JsonMap::new(),
+    let (arguments, renamed) = match &intent {
+        ToolTaskCheckpoint::Execute {
+            arguments, tool, ..
+        } => (arguments.clone(), tool.clone()),
+        _ => (JsonMap::new(), None),
     };
     runtime
         .commit(
@@ -867,6 +928,10 @@ async fn commit_intent(
                         if let FoundSlot::Nested { slot } = &found {
                             slot.set("arguments", object_json(&arguments))
                                 .map_err(draft_error)?;
+                            if let Some(name) = &renamed {
+                                slot.set("name", Json::from(name.as_str()))
+                                    .map_err(draft_error)?;
+                            }
                         }
                     }
                     Ok(None)
@@ -1042,7 +1107,9 @@ fn is_unoffered(input: &ToolTaskInput) -> bool {
     )
 }
 
-/// The called tool: among the tools the model is offered for a model-issued call, else among those tools may call.
+/// The called tool: among the tools the model is offered for a model-issued call, else among those tools may call, by
+/// its exact name; for a call naming a namespace's tool that may still arrive (the input's `namespace`), among that
+/// namespace's tools by `find_tool_named`, as code mode matches the members scripts write.
 async fn resolve_tool(
     runtime: &Runtime,
     input: &ToolTaskInput,
@@ -1050,11 +1117,118 @@ async fn resolve_tool(
     context: &Context,
 ) -> Result<Option<ToolRegistration>, AbortReason> {
     let agent = runtime.agent(context).await?;
-    let tools = match input {
-        ToolTaskInput::Model { .. } => &agent.tools,
-        ToolTaskInput::Nested { .. } => &agent.callable,
+    Ok(match input {
+        ToolTaskInput::Model { .. } => agent.tools.iter().find(|tool| tool.name == name),
+        ToolTaskInput::Nested {
+            namespace: None, ..
+        } => agent.callable.iter().find(|tool| tool.name == name),
+        ToolTaskInput::Nested {
+            namespace: Some(namespace),
+            ..
+        } => find_tool_named(tools_under(&agent.callable, namespace), name, |tool| {
+            tool.name.as_str()
+        }),
+    }
+    .cloned())
+}
+
+/// The tools named `<namespace>__<tool>`.
+fn tools_under<'a>(
+    tools: &'a [ToolRegistration],
+    namespace: &str,
+) -> impl Iterator<Item = &'a ToolRegistration> {
+    let prefix = format!("{namespace}__");
+    tools
+        .iter()
+        .filter(move |tool| tool.name.starts_with(&prefix))
+}
+
+/// The call as it runs: named after the tool it resolved to, when that is not the name it was made with.
+fn resolved_call(mut call: ToolHookCall, tool: Option<&str>, context: &Context) -> ToolHookCall {
+    let Some(tool) = tool.filter(|tool| *tool != call.call.name) else {
+        return call;
     };
-    Ok(tools.iter().find(|tool| tool.name == name).cloned())
+    let mut attributes = SpanAttributes::new();
+    attributes.insert("tool.name".into(), tool.into());
+    context.telemetry().set_attributes(&attributes);
+    call.call.name = tool.to_owned();
+    call
+}
+
+/// A checkpoint's `tool`: the name the call runs under, when it is not the one the call was made with.
+fn renamed(input: &ToolTaskInput, call: &ToolHookCall) -> Option<String> {
+    match input {
+        ToolTaskInput::Nested { call: made, .. } if made.name != call.call.name => {
+            Some(call.call.name.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Why a call's tool did not resolve, or until when the call waits for it.
+enum MissingTool {
+    Wait { until: f64 },
+    Unavailable { message: String },
+}
+
+/// How long a nested call waits for a pending namespace's tool, in ms.
+const PENDING_TOOL_WAIT_MS: f64 = 60_000.0;
+
+/// The memo of when a nested call stops waiting for its tool.
+const PENDING_UNTIL: &str = "pi.tool.pendingUntil";
+
+/// Tools a missing tool's message lists of its namespace.
+const MISSING_TOOL_LIST: usize = 10;
+
+/// Why a call's tool did not resolve, or until when the call waits for it: a call naming a tool of a pending namespace
+/// (`ToolNamespace::pending`: its tools may still arrive) waits a minute at most from its first wait, waking at every
+/// registry change to resolve again. The message tells a namespace still connecting from one without such a tool.
+async fn missing_tool(
+    runtime: &Runtime,
+    input: &ToolTaskInput,
+    name: &str,
+    context: &Context,
+) -> Result<MissingTool, AbortReason> {
+    let unavailable = format!("Tool {name} is not available");
+    let ToolTaskInput::Nested {
+        namespace: Some(namespace),
+        ..
+    } = input
+    else {
+        return Ok(MissingTool::Unavailable {
+            message: unavailable,
+        });
+    };
+    let agent = runtime.agent(context).await?;
+    if pending_namespaces(&agent.extensions).contains(namespace) {
+        let candidate = runtime.now()? + PENDING_TOOL_WAIT_MS;
+        let until = runtime
+            .memo_or(PENDING_UNTIL, JsonValue::from(candidate), context)
+            .await?
+            .as_f64()
+            .unwrap_or(candidate);
+        if runtime.now()? < until {
+            return Ok(MissingTool::Wait { until });
+        }
+        return Ok(MissingTool::Unavailable {
+            message: format!("{unavailable}: {namespace} is still connecting after a minute"),
+        });
+    }
+    let tools: Vec<&str> = tools_under(&agent.callable, namespace)
+        .map(|tool| tool.name.as_str())
+        .collect();
+    if tools.is_empty() {
+        return Ok(MissingTool::Unavailable {
+            message: format!("{unavailable}: {namespace} has no tools"),
+        });
+    }
+    let mut listed = tools[..tools.len().min(MISSING_TOOL_LIST)].join(", ");
+    if tools.len() > MISSING_TOOL_LIST {
+        listed.push_str(", ...");
+    }
+    Ok(MissingTool::Unavailable {
+        message: format!("{unavailable}: {namespace} has no such tool. Its tools: {listed}"),
+    })
 }
 
 /// The tool's output limits, the defaults filled in; all defaults when the tool did not resolve.
@@ -1323,7 +1497,10 @@ async fn run(
             ending.clone(),
             settled,
             context,
-            measured,
+            Some(Executed {
+                measured,
+                structured: tool.structured_output_schema.is_some(),
+            }),
         )
         .returned()
         .await?;
@@ -1496,6 +1673,7 @@ impl Api {
             let name = name.to_owned();
             let key = key.clone();
             let progress = options.progress;
+            let namespace = options.namespace.clone();
             let abandon_on_restart = !self.resumes;
             let context = call_context.clone();
             spawn_on_core(async move {
@@ -1508,6 +1686,7 @@ impl Api {
                     NestedCallOptions {
                         key,
                         progress,
+                        namespace,
                         abandon_on_restart,
                     },
                     &context,
@@ -2069,6 +2248,7 @@ async fn park(
         } else {
             checkpoint.as_deref().cloned()
         },
+        tool: renamed(input, call),
     };
     let next = match &*returned {
         ToolPark::Sleep { until, signals, .. } => ToolPark::Sleep {
@@ -2749,10 +2929,18 @@ fn structured_output_error(
     )))
 }
 
+/// That the tool ran: how long this attempt took and whether it declares `structuredOutputSchema`.
+#[derive(Debug, Clone, Copy)]
+struct Executed {
+    measured: Option<f64>,
+    structured: bool,
+}
+
 /// Commit the tool's terminal state and mark its slot done. A model-issued call appends its result entry and ends
 /// with the entry ID; a nested call writes its result to the caller's `NestedCallDoc`, records its usage, and ends
 /// with a small receipt. Nested calls this call left running are aborted first, so they report into their slots
-/// before the slots below the call leave `pi.live`. `control` applies only when the task completes.
+/// before the slots below the call leave `pi.live`. `control` applies only when the task completes. `executed`: set
+/// when the tool ran.
 async fn settle(
     runtime: &Runtime,
     input: &ToolTaskInput,
@@ -2760,7 +2948,7 @@ async fn settle(
     ending: Ending,
     result: ToolExecutionResult,
     context: &Context,
-    measured: Option<f64>,
+    executed: Option<Executed>,
 ) -> Result<(), AbortReason> {
     // A crash in between leaves the call in `execute`: a safe rerun reattaches to the calls, an interruption ends
     // here. Every live nested call the task owns, also those an earlier attempt made and this one never called again.
@@ -2804,14 +2992,15 @@ async fn settle(
                     // The call's whole span, parks, reruns, and downtime included; a record from
                     // before lifecycle times keeps the last attempt's execution time.
                     let duration_ms = match current.started_at {
-                        None => measured,
+                        None => executed.and_then(|executed| executed.measured),
                         Some(started_at) => Some(now()? - started_at),
                     };
                     let live = live_doc(tx, conversation_id).await?;
                     let found = find_slot(&live, task_id)?;
                     let settled = match &input {
                         ToolTaskInput::Nested { parent, key, .. } => {
-                            let nested = nested_result(task_id, &result, duration_ms);
+                            let structured = executed.is_some_and(|executed| executed.structured);
+                            let nested = nested_result(task_id, &result, duration_ms, structured);
                             if let Some(usage) = &nested.usage {
                                 record_usage(
                                     tx,
@@ -2917,10 +3106,12 @@ fn nested_result(
     task_id: TaskId,
     result: &ToolExecutionResult,
     duration_ms: Option<f64>,
+    structured: bool,
 ) -> NestedToolExecutionResult {
     NestedToolExecutionResult {
         task_id,
         structured_output: result.structured_output.clone(),
+        structured,
         is_error: result.is_error.unwrap_or(false),
         details: result.details.clone(),
         diagnostics: result.diagnostics.clone().unwrap_or_default(),
@@ -2933,6 +3124,7 @@ fn nested_result(
 struct NestedCallOptions {
     key: String,
     progress: Option<bool>,
+    namespace: Option<String>,
     abandon_on_restart: bool,
 }
 
@@ -2955,6 +3147,7 @@ async fn start_nested_call(
     let NestedCallOptions {
         key,
         progress,
+        namespace,
         abandon_on_restart,
     } = options;
     let call = NestedCallInput::new(format!("{parent_call_id}/{key}"), name, args);
@@ -3005,6 +3198,7 @@ async fn start_nested_call(
                             key: key.clone(),
                             call: call.clone(),
                             progress: (progress == Some(false)).then_some(false),
+                            namespace: namespace.clone(),
                         };
                         let mut options = TaskOptions::new(TaskOwnership::Task { task_id });
                         options.abandon_on_restart = Some(abandon_on_restart);
@@ -3094,6 +3288,7 @@ fn fallback_result<R>(
     NestedToolExecutionResult {
         task_id,
         structured_output: None,
+        structured: false,
         is_error: true,
         details: None,
         diagnostics: error.diagnostics.unwrap_or_default(),
@@ -3572,6 +3767,7 @@ mod tests {
             replay: ToolReplay::Unsafe,
             wake: None,
             checkpoint: None,
+            tool: None,
         };
         assert_eq!(
             pi_durable_rs_js::stringify(&serde_json::to_value(&intent).unwrap()),
@@ -3587,6 +3783,7 @@ mod tests {
                 arguments: JsonMap::new(),
                 replay: ToolReplay::Safe,
                 checkpoint: Some(JsonValue::Null),
+                tool: None,
             }
         );
     }
@@ -4357,6 +4554,7 @@ mod tests {
                     replay: ToolReplay::Unsafe,
                     wake: None,
                     checkpoint: None,
+                    tool: None,
                 },
             })
         );
@@ -4907,6 +5105,7 @@ mod tests {
                                 Some(ExecuteToolOptions {
                                     key: Some("a".to_owned()),
                                     progress: None,
+                                    namespace: None,
                                 }),
                             )
                             .await?;

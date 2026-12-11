@@ -520,6 +520,9 @@ pub struct NestedToolExecutionResult {
         skip_serializing_if = "Option::is_none"
     )]
     pub structured_output: Option<JsonValue>,
+    /// The tool ran and declares `structuredOutputSchema`: `structured_output` is its value, not its output.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub structured: bool,
     pub is_error: bool,
     #[serde(
         default,
@@ -627,10 +630,18 @@ pub struct ToolTaskOptions {
 }
 
 /// The options of `ToolExecutionApi::execute_tool` and `execute_tool_started` (`wait` is which method).
+///
+/// `namespace`: the call names a tool of this namespace (`<namespace>__<tool>`) that may still arrive, as code mode
+/// calls a pending namespace's tools. The name resolves among the namespace's tools, the one of that exact name, else
+/// the only one that differs from it only in case and punctuation; the call runs, and hooks see it, under the tool's
+/// name. While the namespace is pending (`ToolNamespace::pending`) and the tool is missing, the call parks until a
+/// registry change brings it, a minute at most from its first wait; then it fails `tool_unavailable`, saying whether
+/// the namespace is still connecting or has no such tool.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExecuteToolOptions {
     pub key: Option<String>,
     pub progress: Option<bool>,
+    pub namespace: Option<String>,
 }
 
 /// Operations available to one tool invocation. A wrapper can wrap it in its own implementation. Every operation
@@ -1039,13 +1050,19 @@ impl<T: AsToolRegistration> Clone for Wrap<T> {
 
 /// A named group of tools for code mode: the extension that brings the tools declares it. `description` is one line,
 /// shown in the `codemode` prompt section; `instructions` is the longer how-to, returned only by
-/// `describeNamespace()`; `searchTools()` searches both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `describeNamespace()`; `searchTools()` searches both. `pending`: its tools may still arrive (an MCP server
+/// connecting). A script may call `<name>__<tool>` before it is registered (`ExecuteToolOptions::namespace`): the
+/// nested call waits for it, a minute at most, and runs once it is there; once the namespace is no longer pending (the
+/// first declaration of its name decides), a tool still missing fails as unavailable. The namespace's tools must be
+/// named `<name>__<tool>`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolNamespace {
     pub name: String,
     pub description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 /// Named bundle of code; installed in a registry and selected by conversations by name.
@@ -1054,6 +1071,9 @@ pub struct Extension<T: AsToolRegistration = ToolRegistration> {
     /// The code-mode namespace of this extension's tools (a tool named by several extensions belongs to the first).
     /// The `codemode` section lists it while the extension is selected, also before it has any tools.
     pub namespace: Option<ToolNamespace>,
+    /// Namespaces it declares besides its own and its tools', such as those of MCP servers whose tools are not there
+    /// yet.
+    pub namespaces: Option<Vec<ToolNamespace>>,
     pub tools: Option<Vec<T>>,
     pub sections: Option<Vec<PromptSection<T>>>,
     pub hooks: Option<Vec<HookRegistration>>,
@@ -1069,6 +1089,7 @@ impl<T: AsToolRegistration> Extension<T> {
         Self {
             name: name.into(),
             namespace: None,
+            namespaces: None,
             tools: None,
             sections: None,
             hooks: None,
@@ -1083,6 +1104,7 @@ impl<T: AsToolRegistration> Clone for Extension<T> {
         Self {
             name: self.name.clone(),
             namespace: self.namespace.clone(),
+            namespaces: self.namespaces.clone(),
             tools: self.tools.clone(),
             sections: self.sections.clone(),
             hooks: self.hooks.clone(),

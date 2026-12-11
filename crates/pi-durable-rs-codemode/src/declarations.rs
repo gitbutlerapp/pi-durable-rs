@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use pi_durable_rs_js::{number_to_string, stringify, utf16_len};
 use serde_json::{Map, Value};
 
-pub use crate::identifier::to_codemode_identifier;
+pub use crate::names::to_codemode_identifier;
 use crate::types::{CodemodeJsonSchema, CodemodeTool};
 
 const INDENT: &str = "  ";

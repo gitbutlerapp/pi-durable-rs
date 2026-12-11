@@ -448,6 +448,7 @@ mod worker_lifetime {
                     seed: 0,
                     tools: None,
                     globals: None,
+                    pending_namespaces: None,
                     store: None,
                     signal: None,
                     timeout_ms: None,

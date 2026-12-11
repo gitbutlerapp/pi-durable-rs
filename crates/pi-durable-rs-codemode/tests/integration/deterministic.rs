@@ -125,6 +125,7 @@ struct StartOptions {
     seed: Option<u32>,
     tools: Option<Vec<CodemodeDeclaredTool>>,
     globals: Option<Vec<CodemodeDeclaredGlobal>>,
+    pending_namespaces: Option<Vec<String>>,
     signal: Option<AbortSignal>,
     answer: Option<Answer>,
 }
@@ -182,6 +183,7 @@ fn start(sandbox: &CodemodeSandboxBase, code: &str, options: StartOptions) -> Re
                         .unwrap_or_else(|| vec![tool("echo"), tool("wait")]),
                 ),
                 globals: options.globals,
+                pending_namespaces: options.pending_namespaces,
                 store: None,
                 signal: options.signal,
                 timeout_ms: Some(20_000.0),
@@ -565,6 +567,25 @@ mod deterministic_runs_worker {
     }
 
     #[tokio::test]
+    async fn hands_a_pending_namespaces_calls_to_on_call_by_their_full_names() {
+        let sandbox = create(Default::default());
+        let recorded = start(
+            &sandbox,
+            "return await tools.mcp.docs.search({ q: 1 });",
+            StartOptions {
+                pending_namespaces: Some(vec!["mcp__docs".to_owned()]),
+                ..Default::default()
+            },
+        );
+        let result = recorded.result().await;
+        assert_match_object(&result, json!({ "ok": true, "value": { "q": 1 } }));
+        assert_eq!(
+            serde_json::to_value(recorded.calls()).unwrap(),
+            json!([{ "id": 1, "target": "tool", "name": "mcp__docs__search", "args": { "q": 1 } }])
+        );
+    }
+
+    #[tokio::test]
     async fn keeps_the_clock_monotonic_and_rejects_a_clock_value_that_is_not_finite() {
         let sandbox = create(Default::default());
         let recorded = start(
@@ -701,6 +722,7 @@ mod deterministic_runs_worker {
                     seed: 1,
                     tools: Some(vec![tool("a-b"), tool("a_b")]),
                     globals: None,
+                    pending_namespaces: None,
                     store: None,
                     signal: None,
                     timeout_ms: None,
@@ -848,6 +870,7 @@ mod deterministic_runs_remote_transport {
                         })
                         .to_vec(),
                     globals: Vec::new(),
+                    pending_namespaces: Vec::new(),
                     memory_limit_bytes: None,
                     store: Map::new(),
                     deterministic: Some(VmDeterministic {
