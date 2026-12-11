@@ -235,10 +235,12 @@ mod provider_retry_classification {
         keeps_a_daily_limit_non_retryable => "429 You have reached today's request limit for this model.",
     );
 
-    #[test]
-    fn a_reached_allowance_does_not_span_lines() {
-        assert!(retryable("429 reached your monthly\nallowance"));
-    }
+    each!(matches;
+        a_reached_allowance_does_not_span_a_line_feed => "429 You've reached your monthly Google\nAI Ultra allowance",
+        a_reached_allowance_does_not_span_a_carriage_return => "429 You've reached your monthly Google\rAI Ultra allowance",
+        a_reached_allowance_does_not_span_a_line_separator => "429 You've reached your monthly Google\u{2028}AI Ultra allowance",
+        a_reached_allowance_does_not_span_a_paragraph_separator => "429 You've reached your monthly Google\u{2029}AI Ultra allowance",
+    );
 
     each!(matches;
         retries_temporary_chatgpt_subscription_errors_usage_unavailable => "subscription_sharing_usage_unavailable: Usage cannot be checked.",
