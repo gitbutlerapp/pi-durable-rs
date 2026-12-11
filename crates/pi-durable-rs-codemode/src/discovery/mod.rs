@@ -286,49 +286,48 @@ pub fn named_namespaces<'c, 'a>(
     global: DiscoveryGlobal,
     args: &[Value],
 ) -> Vec<&'c DiscoveryNamespace<'a>> {
-    let mut named: Vec<&'c DiscoveryNamespace<'a>> = Vec::new();
-    let mut by_name = |name: Option<&Value>| {
-        let Some(Value::String(name)) = name else {
-            return;
-        };
-        let wanted = loose_name(name);
-        for namespace in &catalog.namespaces {
-            let matches = std::iter::once(&namespace.name)
-                .chain(&namespace.aliases)
-                .map(|alias| loose_name(alias))
-                .any(|alias| {
-                    wanted == alias
-                        || wanted
-                            .strip_prefix(alias.as_str())
-                            .is_some_and(|rest| rest.starts_with("__"))
-                });
-            if matches && !named.iter().any(|seen| std::ptr::eq(*seen, namespace)) {
-                named.push(namespace);
-            }
-        }
-    };
-    match global {
-        DiscoveryGlobal::Api => {
-            for arg in args.iter().flat_map(|arg| match arg {
+    let names: Vec<&Value> = match global {
+        DiscoveryGlobal::Api => args
+            .iter()
+            .flat_map(|arg| match arg {
                 Value::Array(items) => items.as_slice(),
                 Value::Null
                 | Value::Bool(_)
                 | Value::Number(_)
                 | Value::String(_)
                 | Value::Object(_) => std::slice::from_ref(arg),
-            }) {
-                match arg {
-                    Value::Object(arg) => by_name(arg.get("namespace")),
-                    _ => by_name(Some(arg)),
-                }
+            })
+            .filter_map(|arg| match arg {
+                Value::Object(arg) => arg.get("namespace"),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => Some(arg),
+            })
+            .collect(),
+        DiscoveryGlobal::SearchTools => match args.get(1) {
+            Some(Value::Object(options)) => options.get("namespace").into_iter().collect(),
+            _ => Vec::new(),
+        },
+        DiscoveryGlobal::DescribeTool | DiscoveryGlobal::DescribeNamespace => {
+            args.first().into_iter().collect()
+        }
+    };
+    let mut named: Vec<&'c DiscoveryNamespace<'a>> = Vec::new();
+    for name in names.into_iter().filter_map(Value::as_str) {
+        let wanted = loose_name(name);
+        for namespace in &catalog.namespaces {
+            let matches = loose_names(namespace).any(|alias| {
+                wanted == alias
+                    || wanted
+                        .strip_prefix(alias.as_str())
+                        .is_some_and(|rest| rest.starts_with("__"))
+            });
+            if matches && !named.iter().any(|seen| std::ptr::eq(*seen, namespace)) {
+                named.push(namespace);
             }
         }
-        DiscoveryGlobal::SearchTools => {
-            if let Some(Value::Object(options)) = args.get(1) {
-                by_name(options.get("namespace"));
-            }
-        }
-        DiscoveryGlobal::DescribeTool | DiscoveryGlobal::DescribeNamespace => by_name(args.first()),
     }
     named
 }
@@ -581,12 +580,15 @@ fn find_namespaces<'c, 'a>(
     catalog
         .namespaces
         .iter()
-        .filter(|namespace| {
-            std::iter::once(&namespace.name)
-                .chain(&namespace.aliases)
-                .any(|alias| loose_name(alias) == wanted)
-        })
+        .filter(|namespace| loose_names(namespace).any(|alias| alias == wanted))
         .collect()
+}
+
+/// A namespace's name and aliases as [`loose_name`]s.
+fn loose_names<'n>(namespace: &'n DiscoveryNamespace<'_>) -> impl Iterator<Item = String> + 'n {
+    std::iter::once(&namespace.name)
+        .chain(&namespace.aliases)
+        .map(|alias| loose_name(alias))
 }
 
 /// Tools a bare name may mean (`get_me` for `mcp__github__get_me`) are listed up to this many.
