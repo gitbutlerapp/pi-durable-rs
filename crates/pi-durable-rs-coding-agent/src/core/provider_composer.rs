@@ -614,13 +614,9 @@ fn is_js_object(value: Option<&Value>) -> bool {
     matches!(value, Some(Value::Object(_) | Value::Array(_)))
 }
 
-fn merge_compat(
-    api: &str,
-    base: Option<&JsonObject>,
-    override_: Option<&JsonObject>,
-) -> Option<JsonObject> {
+fn merge_compat(base: Option<&JsonObject>, override_: Option<&JsonObject>) -> Option<JsonObject> {
     let Some(override_) = override_ else {
-        return compat_for_api(api, base.cloned());
+        return base.cloned();
     };
     let mut merged = base.cloned().unwrap_or_default();
     for (key, value) in override_ {
@@ -641,28 +637,7 @@ fn merge_compat(
             merged.insert(key.to_owned(), Value::Object(nested));
         }
     }
-    compat_for_api(api, Some(merged))
-}
-
-/// APIs that read `supportsTemperature: "effort-none"`. openai-codex-responses never sends temperature.
-const EFFORT_NONE_TEMPERATURE_APIS: [&str; 3] = [
-    "openai-completions",
-    "openai-responses",
-    "azure-openai-responses",
-];
-
-/// models.json compat is API-agnostic, so `supportsTemperature: "effort-none"` can reach APIs that take only a
-/// boolean. They send no OpenAI effort, so the model's default effort applies and temperature is rejected: there it
-/// means false.
-fn compat_for_api(api: &str, compat: Option<JsonObject>) -> Option<JsonObject> {
-    let mut compat = compat?;
-    let effort_none = compat
-        .get("supportsTemperature")
-        .is_some_and(|temperature| temperature == "effort-none");
-    if effort_none && !EFFORT_NONE_TEMPERATURE_APIS.contains(&api) {
-        compat.insert("supportsTemperature".to_owned(), Value::Bool(false));
-    }
-    Some(compat)
+    Some(merged)
 }
 
 fn to_json_object<T: Serialize>(value: Option<&T>) -> Option<JsonObject> {
@@ -817,7 +792,7 @@ fn apply_model_override(model: &Model, override_: &ModelsJsonModelOverride) -> M
             model.sampling_params_by_thinking_level.as_ref(),
             override_.sampling_params_by_thinking_level.as_ref(),
         ),
-        compat: merge_compat(&model.api, model.compat.as_ref(), override_.compat.as_ref()),
+        compat: merge_compat(model.compat.as_ref(), override_.compat.as_ref()),
         ..model.clone()
     }
 }
@@ -890,11 +865,7 @@ fn model_from_json(
         headers: None,
         rank: None,
         label: None,
-        compat: merge_compat(
-            api,
-            provider_config.compat.as_ref(),
-            definition.compat.as_ref(),
-        ),
+        compat: merge_compat(provider_config.compat.as_ref(), definition.compat.as_ref()),
         r#type: None,
     })
 }
@@ -1052,8 +1023,7 @@ fn apply_models_json(
             set_base_url(&mut model, &base_url);
             match &mut model {
                 AnyModel::Chat(chat) => {
-                    chat.compat =
-                        merge_compat(&chat.api, chat.compat.as_ref(), config.compat.as_ref());
+                    chat.compat = merge_compat(chat.compat.as_ref(), config.compat.as_ref());
                 }
                 // Classifier APIs read their own compat fields, such as how a System One service takes images.
                 AnyModel::Classifier(classifier) => {
@@ -2283,51 +2253,6 @@ mod tests {
             error.0,
             "Provider p: \"baseUrl\" is required when \"oauth\" is set."
         );
-    }
-
-    #[test]
-    fn supports_temperature_effort_none_means_false_outside_the_openai_completions_and_responses_apis()
-     {
-        let model = |id: &str, api: &str| {
-            json!({
-                "id": id, "api": api, "reasoning": false, "input": ["text"],
-                "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
-                "contextWindow": 1000, "maxTokens": 100,
-            })
-        };
-        let models = apply_models_json(
-            "demo",
-            &[],
-            Some(&config(json!({
-                "baseUrl": "https://example.com/v1",
-                "apiKey": "DEMO_KEY",
-                "compat": { "supportsTemperature": "effort-none" },
-                "models": [
-                    model("completions-model", "openai-completions"),
-                    model("messages-model", "anthropic-messages"),
-                    model("google-model", "google-generative-ai"),
-                ],
-            }))),
-        )
-        .unwrap();
-        let supports_temperature = |model: &AnyModel| {
-            let AnyModel::Chat(chat) = model else {
-                panic!("a chat model")
-            };
-            chat.compat.as_ref().unwrap()["supportsTemperature"].clone()
-        };
-        let temperatures: Vec<Value> = models.iter().map(supports_temperature).collect();
-        assert_eq!(
-            temperatures,
-            [json!("effort-none"), json!(false), json!(false)]
-        );
-
-        let override_: ModelsJsonModelOverride = pi_durable_rs_js::from_value(
-            json!({ "compat": { "supportsTemperature": "effort-none" } }),
-        )
-        .unwrap();
-        let claude = apply_model_override(&chat("claude", "anthropic-messages"), &override_);
-        assert_eq!(claude.compat.unwrap()["supportsTemperature"], json!(false));
     }
 
     #[test]

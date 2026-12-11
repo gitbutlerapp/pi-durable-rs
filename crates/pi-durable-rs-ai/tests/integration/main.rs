@@ -59,7 +59,6 @@ mod supports_xhigh;
 mod system_message_replay;
 mod telemetry;
 mod telemetry_options;
-mod temperature_compat;
 mod text;
 mod transcript_tool_changes;
 mod transform_messages_cross_model_thinking;
