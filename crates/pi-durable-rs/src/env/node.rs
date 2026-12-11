@@ -2596,6 +2596,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn has_no_file_search() {
+        let root = tempfile::tempdir().unwrap();
+        let Err(error) = env(root.path())
+            .open_file_search(".", None, &BACKGROUND_CONTEXT)
+            .await
+        else {
+            panic!("the Node environment has no file search");
+        };
+        assert_eq!(error.code, FileErrorCode::NotSupported);
+    }
+
+    #[tokio::test]
     async fn reads_writes_and_lists_files() {
         let root = tempfile::tempdir().unwrap();
         let env = env(root.path());

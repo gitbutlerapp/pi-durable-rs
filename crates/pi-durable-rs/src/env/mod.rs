@@ -360,6 +360,78 @@ pub struct FileListing {
     pub truncated: bool,
 }
 
+/// What `FileSystem.openFileSearch` searches.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSearchOptions {
+    /// As `ListFilesOptions.gitignore`; default true. Hidden entries are always searched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gitignore: Option<bool>,
+    /// Names of entries to skip with everything below them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude: Option<Vec<String>>,
+    /// Names of directories that are listed but read only once a query names them (`node_modules/`), such as
+    /// dependencies and caches; `*.ext` matches a suffix (`*.app`). Directories the system hides by a flag (macOS's
+    /// `~/Library`) are deferred too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defer: Option<Vec<String>>,
+    /// Most entries the search holds; default 500 000. The walk reads shallow and visible directories first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_entries: Option<f64>,
+}
+
+/// The options of `FileSearch.query`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSearchQueryOptions {
+    /// Most matches; default 20.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+}
+
+/// One match of a `FileSearch` query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSearchMatch {
+    /// Relative to the searched directory, with `/` separators on every system.
+    pub path: String,
+    /// A symbolic link is not followed and counts as a file.
+    pub dir: bool,
+    /// UTF-16 offsets into `path` of the characters the query matched, ascending, for highlighting; absent for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Vec<u64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSearchResult {
+    /// Best first.
+    pub matches: Vec<FileSearchMatch>,
+    /// Entries the search holds so far.
+    pub scanned: u64,
+    /// The walk is over: later queries see no more entries.
+    pub complete: bool,
+    /// `maxEntries` ended the walk.
+    pub truncated: bool,
+}
+
+/// A fuzzy search below a directory (see `FileSystem.openFileSearch`): its walk runs in the background until it
+/// completes or the search is closed; each query ranks what it found so far.
+#[async_trait]
+pub trait FileSearch: Send + Sync {
+    /// The best `limit` (default 20) entries for `text`: fzf-like matching of the path, files whose name matches first,
+    /// then the best directory named exactly `text` above them. A `text` naming a directory before its last `/`
+    /// (`src/ma`) is matched below that directory, whose part of the tree the walk then reads first; an empty rest lists
+    /// the directory's own entries, directories first. Space-separated words and fzf's `'`, `^`, `$` and `!` apply.
+    async fn query(
+        &self,
+        text: &str,
+        options: Option<FileSearchQueryOptions>,
+        context: &Context,
+    ) -> Result<FileSearchResult, FileError>;
+    async fn close(&self, context: &Context);
+}
+
 /// The options of `FileSystem.readTextLines`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -530,6 +602,21 @@ pub trait FileSystem: Send + Sync {
         Err(FileError::new(
             FileErrorCode::NotSupported,
             "listFiles is not supported",
+            Some(path.to_owned()),
+            None,
+        ))
+    }
+    /// Optional: a fuzzy search for files and directories below a directory, for completion. Fails with `not_supported`
+    /// when the environment cannot search right now (an older remote daemon).
+    async fn open_file_search(
+        &self,
+        path: &str,
+        _options: Option<FileSearchOptions>,
+        _context: &Context,
+    ) -> Result<Box<dyn FileSearch>, FileError> {
+        Err(FileError::new(
+            FileErrorCode::NotSupported,
+            "openFileSearch is not supported",
             Some(path.to_owned()),
             None,
         ))
@@ -760,5 +847,29 @@ mod tests {
         );
         assert_eq!(error.to_string(), "Invalid line range");
         assert_eq!(error.name(), "FileError");
+    }
+
+    #[test]
+    fn a_file_search_match_has_marks_only_when_the_query_matched_characters() {
+        let unmarked = FileSearchMatch {
+            path: "src".to_owned(),
+            dir: true,
+            marks: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&unmarked).unwrap(),
+            serde_json::json!({ "path": "src", "dir": true })
+        );
+        let marked = FileSearchMatch {
+            path: "src/main.rs".to_owned(),
+            dir: false,
+            marks: Some(Vec::from([4, 5])),
+        };
+        let json = serde_json::json!({ "path": "src/main.rs", "dir": false, "marks": [4, 5] });
+        assert_eq!(serde_json::to_value(&marked).unwrap(), json);
+        assert_eq!(
+            serde_json::from_value::<FileSearchMatch>(json).unwrap(),
+            marked
+        );
     }
 }
