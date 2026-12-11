@@ -11,9 +11,10 @@ use pi_durable_rs::harness::harness::harness_impl;
 use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::tool::TOOL_TASK;
 use pi_durable_rs::harness::types::{
-    CommitValue, Extension, Harness, NestedToolExecutionResult, OutputChunk, Scheduling,
-    SubmissionDraft, TaskInspectionState, ToolExecute, ToolExecutionApi, ToolExecutionResult,
-    ToolHooks, ToolRegistration, ToolReplay, ToolReturn, ToolTaskOptions, downcast_commit,
+    CommitValue, Extension, Harness, NestedCallOptions, NestedToolExecutionResult, OutputChunk,
+    Scheduling, SubmissionDraft, TaskInspectionState, ToolExecute, ToolExecutionApi,
+    ToolExecutionResult, ToolHooks, ToolNamespace, ToolPark, ToolRegistration, ToolReplay,
+    ToolReturn, ToolTaskOptions, downcast_commit,
 };
 use pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable_rs::tasks::define_task;
@@ -40,7 +41,7 @@ use crate::chat_support::{
 use crate::harness_support::{add_hooks, add_tool};
 use crate::live_support::{nested_result_of, nested_results, view_history};
 use crate::session_support::{assert_match_object, context};
-use crate::task_support::{aborted, aborted_without_reason, deferred};
+use crate::task_support::{aborted, aborted_without_reason, deferred, eventually};
 
 type JsonTask = Task<JsonValue, JsonValue, JsonValue, ()>;
 
@@ -1337,4 +1338,261 @@ mod nested_tool_calls_across_a_restart {
             .unwrap();
         opened.harness.close(&context()).await.unwrap();
     }
+}
+
+mod nested_namespace_calls_across_a_restart {
+    use super::*;
+
+    fn docs(pending: bool) -> ToolNamespace {
+        ToolNamespace {
+            name: "docs".to_owned(),
+            description: "Docs".to_owned(),
+            instructions: None,
+            pending,
+        }
+    }
+
+    fn install_docs(setup: &ChatSetup, namespace: ToolNamespace, tools: Vec<ToolRegistration>) {
+        let mut extension = Extension::new("docs");
+        extension.namespace = Some(namespace);
+        extension.tools = (!tools.is_empty()).then_some(tools);
+        setup
+            .registry
+            .install(Arc::new(define_extension(extension)))
+            .expect("the extension installs");
+    }
+
+    /// `batch`: calls `docs__Search` in namespace `docs`, a spelling of `docs__search`, and keeps its result.
+    fn batch_searching_docs(
+        result: &Arc<Mutex<Option<NestedToolExecutionResult>>>,
+    ) -> ToolRegistration {
+        let result = result.clone();
+        tool(
+            "batch",
+            execute(move |_args, api, call_context| {
+                let result = result.clone();
+                async move {
+                    let options = NestedCallOptions {
+                        namespace: Some("docs".to_owned()),
+                        ..NestedCallOptions::default()
+                    };
+                    let searched = api
+                        .execute_tool("docs__Search", json!({}), &call_context, Some(options))
+                        .await?;
+                    *result.lock() = Some(searched);
+                    empty()
+                }
+            }),
+            safe(),
+        )
+    }
+
+    /// The names `afterTool` hooks see nested calls under.
+    fn hooked_names(setup: &ChatSetup) -> Arc<Mutex<Vec<String>>> {
+        let names: Arc<Mutex<Vec<String>>> = Arc::default();
+        let seen = names.clone();
+        add_hooks(
+            &setup.registry,
+            &TOOL_TASK,
+            ToolHooks {
+                before_tool: None,
+                after_tool: Some(Arc::new(move |hook_call, _result, _api, _context| {
+                    if hook_call.parent.is_some() {
+                        seen.lock().push(hook_call.call.name.clone());
+                    }
+                    async { Ok(None) }.boxed()
+                })),
+            },
+            None,
+        );
+        names
+    }
+
+    /// The checkpoint of the only nested call.
+    async fn nested_checkpoint(harness: &dyn Harness) -> JsonValue {
+        let tasks = nested_tasks(harness).await;
+        assert_eq!(tasks.len(), 1);
+        as_json(&tasks[0].state)["checkpoint"].clone()
+    }
+
+    #[tokio::test]
+    async fn runs_the_tool_a_namespace_call_resolved_to_when_it_recovers_from_a_crash_in_execute() {
+        let (_directory, path) = sqlite_path();
+        let setup = chat_setup(RegisterFauxProviderOptions::default());
+        let runs: Arc<AtomicUsize> = Arc::default();
+        let running = deferred::<()>();
+        let search = {
+            let (runs, running) = (runs.clone(), running.clone());
+            tool(
+                "docs__search",
+                execute(move |_args, _api, call_context| {
+                    let run = runs.fetch_add(1, Ordering::SeqCst) + 1;
+                    let running = running.clone();
+                    async move {
+                        if run == 1 {
+                            running.resolve(());
+                            aborted::<()>(signal_of(&call_context)).await?;
+                        }
+                        text_output(format!("found on run {run}"))
+                    }
+                }),
+                safe(),
+            )
+        };
+        install_docs(&setup, docs(false), vec![search]);
+        let result: Arc<Mutex<Option<NestedToolExecutionResult>>> = Arc::default();
+        add_tool(&setup.registry, batch_searching_docs(&result), None);
+        let hooked = hooked_names(&setup);
+        setup.faux.set_responses(vec![call("batch"), done()]);
+        let opened = open(&path, &setup).await;
+        let id = opened
+            .root
+            .submit(input("go"), &context())
+            .await
+            .unwrap()
+            .id();
+        running.promise.clone().await.unwrap();
+        opened.harness.close(&context()).await.unwrap();
+
+        let opened = open(&path, &setup).await;
+        assert_match_object(
+            &nested_checkpoint(opened.harness.as_ref()).await,
+            &json!({ "phase": "execute", "tool": "docs__search" }),
+        );
+        opened.harness.resume().unwrap();
+        assert_eq!(wait_submission(opened.harness.as_ref(), id).await, "done");
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            result
+                .lock()
+                .as_ref()
+                .and_then(|result| result.structured_output.clone()),
+            Some(json!("found on run 2"))
+        );
+        assert_eq!(*hooked.lock(), ["docs__search"]);
+        opened.harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn runs_the_tool_a_namespace_call_resolved_to_when_it_wakes_from_a_park_after_a_restart()
+    {
+        let (_directory, path) = sqlite_path();
+        let setup = chat_setup(RegisterFauxProviderOptions::default());
+        let clock = Arc::new(Mutex::new(1_000_000.0));
+        {
+            let clock = clock.clone();
+            setup.set_now(move || *clock.lock());
+        }
+        let search = tool(
+            "docs__search",
+            execute(|_args, api, _call_context| async move {
+                match api.wake() {
+                    None => Ok(ToolReturn::park(ToolPark::Sleep {
+                        checkpoint: None,
+                        until: Some(api.now()? + 500.0),
+                        signals: None,
+                    })),
+                    Some(_) => text_output("found after waking"),
+                }
+            }),
+            safe(),
+        );
+        install_docs(&setup, docs(false), vec![search]);
+        let result: Arc<Mutex<Option<NestedToolExecutionResult>>> = Arc::default();
+        add_tool(&setup.registry, batch_searching_docs(&result), None);
+        let hooked = hooked_names(&setup);
+        setup.faux.set_responses(vec![call("batch"), done()]);
+        let opened = open(&path, &setup).await;
+        let id = opened
+            .root
+            .submit(input("go"), &context())
+            .await
+            .unwrap()
+            .id();
+        sleeping_nested_call(&opened.harness).await;
+        opened.harness.close(&context()).await.unwrap();
+
+        *clock.lock() += 500.0;
+        let opened = open(&path, &setup).await;
+        assert_match_object(
+            &nested_checkpoint(opened.harness.as_ref()).await,
+            &json!({ "phase": "parked", "tool": "docs__search" }),
+        );
+        opened.harness.resume().unwrap();
+        assert_eq!(wait_submission(opened.harness.as_ref(), id).await, "done");
+        assert_eq!(
+            result
+                .lock()
+                .as_ref()
+                .and_then(|result| result.structured_output.clone()),
+            Some(json!("found after waking"))
+        );
+        assert_eq!(*hooked.lock(), ["docs__search"]);
+        opened.harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn keeps_waiting_for_a_pending_namespace_s_tool_a_minute_from_its_first_wait_across_a_restart()
+     {
+        let (_directory, path) = sqlite_path();
+        let setup = chat_setup(RegisterFauxProviderOptions::default());
+        let clock = Arc::new(Mutex::new(1_000_000.0));
+        {
+            let clock = clock.clone();
+            setup.set_now(move || *clock.lock());
+        }
+        install_docs(&setup, docs(true), Vec::new());
+        let result: Arc<Mutex<Option<NestedToolExecutionResult>>> = Arc::default();
+        add_tool(&setup.registry, batch_searching_docs(&result), None);
+        setup.faux.set_responses(vec![call("batch"), done()]);
+        let opened = open(&path, &setup).await;
+        let id = opened
+            .root
+            .submit(input("go"), &context())
+            .await
+            .unwrap()
+            .id();
+        sleeping_nested_call(&opened.harness).await;
+        opened.harness.close(&context()).await.unwrap();
+
+        // Restarted halfway through the wait, the call still stops waiting a minute after its first wait began.
+        *clock.lock() += 30_000.0;
+        let opened = open(&path, &setup).await;
+        opened.harness.resume().unwrap();
+        *clock.lock() += 31_000.0;
+        // Any registry change wakes the parked call to look again.
+        setup
+            .registry
+            .install(Arc::new(define_extension(Extension::new("other"))))
+            .unwrap();
+        assert_eq!(wait_submission(opened.harness.as_ref(), id).await, "done");
+        let messages: Vec<String> = result
+            .lock()
+            .iter()
+            .flat_map(|result| &result.diagnostics)
+            .map(|diagnostic| diagnostic.message.clone())
+            .collect();
+        assert_eq!(
+            messages,
+            ["Tool docs__Search is not available: docs is still connecting after a minute"]
+        );
+        opened.harness.close(&context()).await.unwrap();
+    }
+}
+
+/// Waits until the only nested call sleeps.
+async fn sleeping_nested_call(harness: &Arc<dyn Harness>) {
+    let harness = harness.clone();
+    eventually(move || -> futures::future::BoxFuture<'static, bool> {
+        let harness = harness.clone();
+        async move {
+            let inspection = harness.inspect(&context()).await.unwrap();
+            inspection.tasks.iter().any(|task| {
+                matches!(task.state, TaskInspectionState::Sleeping { .. })
+                    && task.record.input["kind"] == "nested"
+            })
+        }
+        .boxed()
+    })
+    .await;
 }
