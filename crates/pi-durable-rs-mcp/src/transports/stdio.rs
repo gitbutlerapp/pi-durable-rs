@@ -8,7 +8,8 @@
 //!   does. A failed write is reported like the stdin `error` event, and stdin is no longer writable after it.
 //! - Signals go out with `libc::kill` by pid, so the task that waits for the child keeps it. `child.kill` after
 //!   the child was reaped does nothing, as in Node.
-//! - The `process.once("exit")` hook is a `libc::atexit` handler.
+//! - The `process.once("exit")` hook is a `libc::atexit` handler. On Windows `std::process::exit` ends the process
+//!   with `ExitProcess`, which runs no such handler, so there it runs only when `main` returns.
 //! - A spawn error Node emits as the child's `error` event (EACCES, EAGAIN, EMFILE, ENFILE, ENOENT, such as
 //!   `spawn foo ENOENT`) rejects `start()`, and the transport then emits close, as Node's child emits `close` after
 //!   its `error`. Any other spawn error (`spawn ENOEXEC`) Node throws from `spawn`, so `start()` rejects with it and
@@ -41,8 +42,8 @@ const DEFAULT_CLOSE_TIMEOUT_MS: f64 = 2_000.0;
 const STDIN_CLOSE_GRACE_MS: f64 = 500.0;
 const USE_PROCESS_GROUPS: bool = cfg!(unix);
 
-/// Process groups of running servers, killed if the host exits without closing them.
-static LIVE_PROCESS_GROUPS: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+/// Running servers, killed if the host exits without closing them: process group ids, on Windows the servers' pids.
+static LIVE_SERVERS: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 static EXIT_HOOK_INSTALLED: std::sync::Once = std::sync::Once::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,12 +103,45 @@ fn kill_process_tree(child: &ChildHandle, signal: Signal) {
     }
 }
 
-#[cfg(unix)]
-extern "C" fn kill_live_process_groups() {
-    let Some(groups) = LIVE_PROCESS_GROUPS.try_lock() else {
+extern "C" fn kill_live_servers() {
+    let Some(servers) = LIVE_SERVERS.try_lock() else {
         return;
     };
-    for &pid in groups.iter() {
+    if servers.is_empty() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("taskkill");
+        command.args(["/F", "/T"]);
+        for pid in servers.iter() {
+            command.arg("/PID").arg(pid.to_string());
+        }
+        // Once this process exits, a job object it runs in may end the servers, after which taskkill /T no longer
+        // finds what a wrapper such as cmd.exe started, so wait for it. CREATE_NO_WINDOW gives it a console of its
+        // own, so a console close does not end it too.
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000);
+        let Ok(mut taskkill) = command.spawn_blocking() else {
+            return;
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while matches!(taskkill.try_wait(), Ok(None)) {
+            if std::time::Instant::now() >= deadline {
+                let _ = taskkill.kill();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    #[cfg(unix)]
+    for &pid in servers.iter() {
+        let Ok(pid) = libc::pid_t::try_from(pid) else {
+            continue;
+        };
         // SAFETY: kill has no memory effects.
         unsafe {
             libc::kill(-pid, libc::SIGTERM);
@@ -117,10 +151,9 @@ extern "C" fn kill_live_process_groups() {
 
 fn install_exit_hook() {
     EXIT_HOOK_INSTALLED.call_once(|| {
-        #[cfg(unix)]
         // SAFETY: the handler is an `extern "C"` function that lives as long as the process.
         unsafe {
-            libc::atexit(kill_live_process_groups);
+            libc::atexit(kill_live_servers);
         }
     });
 }
@@ -331,16 +364,14 @@ impl McpTransport for StdioTransport {
                 );
             }
         };
+        let live = child.id();
         let handle = ChildHandle {
-            pid: child.id().unwrap_or_default(),
+            pid: live.unwrap_or_default(),
             exited: Arc::new(AtomicBool::new(false)),
         };
-        let group = i32::try_from(handle.pid)
-            .ok()
-            .filter(|_| USE_PROCESS_GROUPS);
-        if let Some(pid) = group {
+        if let Some(pid) = live {
             install_exit_hook();
-            LIVE_PROCESS_GROUPS.lock().insert(pid);
+            LIVE_SERVERS.lock().insert(pid);
         }
         let stdout = child.stdout.take().map(|stdout| {
             tokio::spawn(read_stream(
@@ -392,6 +423,10 @@ impl McpTransport for StdioTransport {
             let wait = async {
                 let _ = child.wait().await;
                 handle.exited.store(true, Ordering::SeqCst);
+                // taskkill /T reaches nothing through an exited pid, which Windows may also give to another process.
+                if !USE_PROCESS_GROUPS && let Some(pid) = live {
+                    LIVE_SERVERS.lock().remove(&pid);
+                }
             };
             let stdout = async {
                 if let Some(task) = stdout {
@@ -409,9 +444,9 @@ impl McpTransport for StdioTransport {
             if USE_PROCESS_GROUPS && !shared.state.lock().closed {
                 kill_process_tree(&handle, Signal::Term);
             }
-            // Not on exit: children of the server can outlive it while still holding its pipes.
-            if let Some(pid) = group {
-                LIVE_PROCESS_GROUPS.lock().remove(&pid);
+            // A group outlives its leader: children of the server can still hold its pipes, so not on exit.
+            if USE_PROCESS_GROUPS && let Some(pid) = live {
+                LIVE_SERVERS.lock().remove(&pid);
             }
             shared.child_close();
         });

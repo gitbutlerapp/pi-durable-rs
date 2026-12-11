@@ -20,6 +20,12 @@ const ESCAPING_LAUNCHER: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/integration/fixtures/escaping-launcher-server.sh"
 );
+const HELPER_SERVER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/integration/fixtures/helper-server.sh"
+);
+/// The file [`exiting_host`] writes the helper's pid to. Without it, that test does nothing.
+const EXITING_HOST_OUTPUT: &str = "PI_MCP_EXITING_HOST_OUTPUT";
 
 fn is_alive(pid: u32) -> bool {
     // SAFETY: kill with signal 0 only checks the process.
@@ -49,6 +55,37 @@ fn pid_after(text: &str, label: &str) -> Option<u32> {
     })
 }
 
+/// A host that starts helper-server.sh, writes `helper <pid>` to the file `EXITING_HOST_OUTPUT` names once the helper's
+/// pid is known, then exits without closing the transport. The test of that runs the test binary with only this test
+/// selected.
+#[tokio::test]
+async fn exiting_host() {
+    use std::sync::Arc;
+
+    use pi_durable_rs_mcp::transports::stdio::{StdioTransport, StdioTransportOptions};
+    use pi_durable_rs_mcp::transports::transport::McpTransport;
+
+    let Ok(output) = std::env::var(EXITING_HOST_OUTPUT) else {
+        return;
+    };
+    let transport = StdioTransport::new(StdioTransportOptions {
+        command: "sh".to_string(),
+        args: Some(vec![HELPER_SERVER.to_string()]),
+        on_stderr: Some(Arc::new(move |chunk: &str| {
+            let Some(helper) = pid_after(chunk, "helper") else {
+                return;
+            };
+            std::fs::write(&output, format!("helper {helper}"))
+                .expect("the host writes its output");
+            std::process::exit(0);
+        })),
+        ..StdioTransportOptions::default()
+    });
+    transport.start().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    panic!("the server did not report its helper");
+}
+
 mod stdiotransport {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -61,8 +98,8 @@ mod stdiotransport {
     use serde_json::json;
 
     use super::{
-        ESCAPING_LAUNCHER, EXITING_PARENT, EXITING_WRAPPER, FIXTURE, STUBBORN, is_alive, pid_after,
-        wait_for,
+        ESCAPING_LAUNCHER, EXITING_HOST_OUTPUT, EXITING_PARENT, EXITING_WRAPPER, FIXTURE, STUBBORN,
+        is_alive, pid_after, wait_for,
     };
     use pi_durable_rs_mcp::client::{ClientState, McpClient, McpClientOptions, McpRequestOptions};
 
@@ -246,6 +283,33 @@ mod stdiotransport {
         if let Err(panic) = outcome {
             std::panic::resume_unwind(panic);
         }
+    }
+
+    #[tokio::test]
+    async fn kills_the_server_s_tree_when_the_host_exits_without_closing_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let output_path = directory.path().join("helper");
+        let status = pi_durable_rs_spawn::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "stdio::exiting_host",
+                "--exact",
+                "--quiet",
+                "--test-threads=1",
+            ])
+            .env(EXITING_HOST_OUTPUT, &output_path)
+            .stdout(pi_durable_rs_spawn::Stdio::null())
+            .status()
+            .await
+            .unwrap();
+        assert!(status.success());
+        let output = std::fs::read_to_string(&output_path).unwrap();
+        let helper = pid_after(&output, "helper").expect("the host reports the helper");
+        let killed = wait_for(|| !is_alive(helper), 2_000).await;
+        // SAFETY: kill has no memory effects.
+        unsafe {
+            libc::kill(helper as libc::pid_t, libc::SIGKILL);
+        }
+        assert!(killed);
     }
 
     #[cfg(unix)]
