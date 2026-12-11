@@ -1,0 +1,37 @@
+{
+ "description": "Code mode: a script calls a tool of a pending namespace that never arrives. The nested call waits at its gate for a minute from its first wait, then fails saying the namespace is still connecting.",
+ "codemode": true,
+ "extensions": [
+  {
+   "name": "blender",
+   "namespace": {
+    "name": "blender",
+    "description": "Blender",
+    "pending": true
+   }
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "return await tools.blender.render({}).catch((error) => error.message);"
+     }
+    }
+   ]
+  },
+  "Blender is not there yet."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Use code mode to render"
+   }
+  }
+ ]
+}

@@ -24,6 +24,7 @@
 //! - A scenario with `database` starts from a copy of that file, as the runner does.
 //! - Gates (`Gates`) as the runner's: a tool's `gate` action and a faux response's `gate` wait until a `release` step
 //!   opens the gate, once the run is idle.
+//! - An `install` step installs its extension in the incarnation's registry once the run is idle, as the runner's.
 //!
 //! - The faux provider records each request and the events streamed for it (`RequestRecorder`), and the storage each
 //!   stored batch with its `commit()` call.
@@ -772,6 +773,8 @@ struct Runner {
 /// One open Harness.
 struct Opened {
     harness: Arc<dyn Harness>,
+    /// The incarnation's registry, which `install` steps change.
+    registry: Arc<dyn pi_durable_rs::harness::types::Registry>,
     root: Arc<dyn Conversation>,
     faux: Faux,
     now: Now,
@@ -1057,6 +1060,7 @@ impl Runner {
             crash_at,
         });
         let registry = self.create_incarnation_registry().await?;
+        let incarnation_registry = registry.clone();
         let inner = pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage(
             &self.path,
             Default::default(),
@@ -1150,6 +1154,7 @@ impl Runner {
         .map_err(harness_error("observeDoc"))?;
         Ok(Opened {
             harness,
+            registry: incarnation_registry,
             root,
             faux,
             now,
@@ -1347,6 +1352,15 @@ impl Runner {
                 let gates = self.state.gates.clone();
                 let name = name.clone();
                 self.caller(move || gates.release(&name)).await;
+            }
+            StepAction::Install(extension) => {
+                self.run_until_idle().await?;
+                let extension =
+                    Arc::new(build_extension(extension, &self.signals, &self.state.gates));
+                let registry = state.registry.clone();
+                self.caller(move || registry.install(extension))
+                    .await
+                    .map_err(|error| Stop::Problem(failed(format!("install: {error}"))))?;
             }
         }
         Ok(())
@@ -1887,6 +1901,7 @@ fn build_extension(
     gates: &Arc<Gates>,
 ) -> Extension {
     let mut extension = Extension::new(spec.name.as_str());
+    extension.namespace = spec.namespace.clone();
     if let Some(sections) = &spec.sections {
         extension.sections = Some(
             sections

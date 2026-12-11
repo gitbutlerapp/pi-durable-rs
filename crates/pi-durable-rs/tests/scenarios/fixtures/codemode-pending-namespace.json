@@ -1,0 +1,117 @@
+{
+ "description": "Code mode: a script calls tools of a pending namespace before they arrive, one spelled otherwise. Each nested call waits at its gate. The namespace's search tool arrives, and the first call runs it under its own name and parks in it for a second. The namespace stops being pending without the second tool, which then fails.",
+ "codemode": true,
+ "extensions": [
+  {
+   "name": "docs",
+   "namespace": {
+    "name": "docs",
+    "description": "Docs",
+    "pending": true
+   }
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "return [await tools.Docs.Search({ text: 'a' }), await tools.docs__missing({}).catch((error) => error.message)];"
+     }
+    }
+   ]
+  },
+  "The script searched the docs."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Use code mode to search the docs"
+   },
+   "as": "search",
+   "wait": false
+  },
+  {
+   "install": {
+    "name": "docs",
+    "namespace": {
+     "name": "docs",
+     "description": "Docs",
+     "pending": true
+    },
+    "tools": [
+     {
+      "name": "docs__search",
+      "description": "Search the docs",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "text"
+       ],
+       "additionalProperties": false
+      },
+      "run": [
+       {
+        "sleep": 1000
+       },
+       {
+        "output": "found it\n"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "advance": 1000
+  },
+  {
+   "install": {
+    "name": "docs",
+    "namespace": {
+     "name": "docs",
+     "description": "Docs",
+     "pending": false
+    },
+    "tools": [
+     {
+      "name": "docs__search",
+      "description": "Search the docs",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "text"
+       ],
+       "additionalProperties": false
+      },
+      "run": [
+       {
+        "sleep": 1000
+       },
+       {
+        "output": "found it\n"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "search"
+  }
+ ]
+}

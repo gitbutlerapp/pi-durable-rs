@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use pi_durable_rs::harness::types::{
     AgentChange, ConversationStreamOptions, HarnessCompactionSettings, HarnessSettings, ModelRef,
     PartialRetryPolicy, QueueMode, SubmissionDraft, ToolCaller, ToolDiagnostic, ToolExecutionMode,
-    ToolExecutionResult, ToolOutputLimits, ToolReplay,
+    ToolExecutionResult, ToolNamespace, ToolOutputLimits, ToolReplay,
 };
 use pi_durable_rs::types::ConversationOwnership;
 use pi_durable_rs_ai::types::{
@@ -331,6 +331,8 @@ pub struct McpError {
 #[serde(deny_unknown_fields)]
 pub struct Extension {
     pub name: String,
+    /// The code-mode namespace of its tools.
+    pub namespace: Option<ToolNamespace>,
     pub sections: Option<Vec<Section>>,
     pub tools: Option<Vec<Tool>>,
 }
@@ -516,6 +518,9 @@ pub enum StepAction {
     Respond(Vec<Response>),
     /// Open a gate once nothing can happen without a timer. It stays open for the rest of the run.
     Release(String),
+    /// Install an extension in the incarnation's registry once nothing can happen without a timer, in place of one
+    /// of the same name, as a provider whose tools arrive late does.
+    Install(Extension),
     /// `harness.resume()`.
     Resume,
 }
@@ -570,6 +575,7 @@ struct RawStep {
     fork: Option<ForkStep>,
     respond: Option<Vec<Response>>,
     release: Option<String>,
+    install: Option<Extension>,
     resume: Option<bool>,
 }
 
@@ -600,6 +606,7 @@ impl TryFrom<RawStep> for Step {
             fork,
             respond,
             release,
+            install,
             resume,
         } = raw;
         let mut actions = Vec::new();
@@ -648,6 +655,7 @@ impl TryFrom<RawStep> for Step {
         actions.extend(fork.map(StepAction::Fork));
         actions.extend(respond.map(StepAction::Respond));
         actions.extend(release.map(StepAction::Release));
+        actions.extend(install.map(StepAction::Install));
         let action = actions.pop().ok_or("a step without an action")?;
         if !actions.is_empty() {
             return Err("a step with more than one action".into());
