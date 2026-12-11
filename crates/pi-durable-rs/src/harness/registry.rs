@@ -17,10 +17,6 @@ use crate::harness::types::{
     RegistryListener, RegistryReader, RegistrySnapshot, ToolRegistration, Unsubscribe,
 };
 
-const SECTION_KEY_SOURCE: &str = "^[a-z][a-z0-9_-]*$";
-static SECTION_KEY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(SECTION_KEY_SOURCE).expect("a valid pattern"));
-
 /// Built-in task definitions every registry holds; they are not an extension and cannot be removed or replaced.
 pub static BUILTIN_TASKS: LazyLock<Vec<AnyTask>> = LazyLock::new(|| {
     vec![
@@ -213,7 +209,13 @@ impl<T: AsToolRegistration> Registry<T> for RegistryImpl<T> {
     }
 }
 
-/// Unique tool names and section keys within one extension; valid, unreserved section keys.
+/// A tagged section's key: its text goes between `<key>` and `</key>`.
+const TAG_KEY_SOURCE: &str = "^[a-z][a-z0-9_-]*$";
+static TAG_KEY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(TAG_KEY_SOURCE).expect("a valid pattern"));
+
+/// Unique tool names and section keys within one extension; section keys non-empty and unreserved, a tagged section's
+/// key a valid tag name.
 fn validate_extension<T: AsToolRegistration>(extension: &Extension<T>) -> Result<(), AbortReason> {
     let mut tools = HashSet::new();
     for tool in extension.tools.iter().flatten() {
@@ -228,10 +230,19 @@ fn validate_extension<T: AsToolRegistration>(extension: &Extension<T>) -> Result
     let mut sections = HashSet::new();
     for section in extension.sections.iter().flatten() {
         let key = &section.key;
-        if !SECTION_KEY.is_match(key) {
+        if key.is_empty() {
             return Err(AbortReason::error(TypeError {
                 message: format!(
-                    "Section key {} must match /{SECTION_KEY_SOURCE}/",
+                    "Extension {} has a section with an empty key",
+                    extension.name
+                ),
+            }));
+        }
+        // The key of a tagged section is its text's tag; an untagged section's key only names it.
+        if section.tag != Some(false) && !TAG_KEY.is_match(key) {
+            return Err(AbortReason::error(TypeError {
+                message: format!(
+                    "Tagged section key {} must match /{TAG_KEY_SOURCE}/",
                     pi_durable_rs_js::stringify(&serde_json::Value::String(key.clone()))
                 ),
             }));
@@ -396,7 +407,18 @@ mod tests {
         assert!(error.downcast_ref::<TypeError>().is_some());
         assert_eq!(
             message(error),
-            "Section key \"Bad\" must match /^[a-z][a-z0-9_-]*$/"
+            "Tagged section key \"Bad\" must match /^[a-z][a-z0-9_-]*$/"
+        );
+        let mut empty = Extension::new("x");
+        empty.sections = Some(vec![PromptSection {
+            tag: Some(false),
+            ..section("")
+        }]);
+        let error = registry.install(Arc::new(empty)).unwrap_err();
+        assert!(error.downcast_ref::<TypeError>().is_some());
+        assert_eq!(
+            message(error),
+            "Extension x has a section with an empty key"
         );
         let mut reserved = Extension::new("x");
         reserved.sections = Some(vec![section("instructions")]);

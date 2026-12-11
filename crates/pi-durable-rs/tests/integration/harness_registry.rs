@@ -284,6 +284,14 @@ mod registry {
                 "must match",
             ),
             (
+                sections(vec![section(
+                    "",
+                    render(""),
+                    Some(SectionOptions { tag: Some(false) }),
+                )]),
+                "empty key",
+            ),
+            (
                 sections(vec![section("instructions", render(""), None)]),
                 "reserved",
             ),
@@ -317,6 +325,24 @@ mod registry {
                 .map(|task| task.definition.version()),
             Some(2)
         );
+    }
+
+    #[test]
+    fn takes_any_non_empty_key_for_an_untagged_section() {
+        let registry = create_registry::<ToolRegistration>();
+        let render: RenderSection<ToolRegistration> =
+            Arc::new(|_, _| async { Ok(Some("<file>…</file>".to_owned())) }.boxed());
+        let mut files = Extension::new("files");
+        files.sections = Some(Vec::from([section(
+            "/repo/AGENTS.md",
+            render,
+            Some(SectionOptions { tag: Some(false) }),
+        )]));
+        let files = Arc::new(define_extension(files));
+        registry.install(files.clone()).unwrap();
+        let installed = registry.snapshot().installed();
+        assert_eq!(installed.len(), 1);
+        assert!(Arc::ptr_eq(&installed[0], &files));
     }
 
     #[test]
