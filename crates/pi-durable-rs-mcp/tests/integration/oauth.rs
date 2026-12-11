@@ -1099,6 +1099,45 @@ mod oauthcallbackserver_pages {
         callback.close().await;
     }
 
+    /// The status line the callback server answers `request` with.
+    async fn status_line(request: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let callback = OAuthCallbackServer::listen(OAuthCallbackServerOptions::default())
+            .await
+            .unwrap();
+        let url = Url::parse(&callback.redirect_url).unwrap();
+        let mut socket =
+            tokio::net::TcpStream::connect((url.host_str().unwrap(), url.port().unwrap()))
+                .await
+                .unwrap();
+        socket.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        socket.read_to_end(&mut answer).await.unwrap();
+        callback.close().await;
+        String::from_utf8_lossy(&answer)
+            .split("\r\n")
+            .next()
+            .unwrap()
+            .to_string()
+    }
+
+    #[tokio::test]
+    async fn answers_400_to_a_request_target_that_is_no_url() {
+        assert_eq!(
+            status_line("GET http://[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await,
+            "HTTP/1.1 400 Bad Request"
+        );
+    }
+
+    #[tokio::test]
+    async fn answers_400_to_a_path_that_is_no_url() {
+        assert_eq!(
+            status_line("GET //[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await,
+            "HTTP/1.1 400 Bad Request"
+        );
+    }
+
     // #11311
     #[tokio::test]
     async fn closes_while_the_browser_keeps_an_unused_connection_open() {

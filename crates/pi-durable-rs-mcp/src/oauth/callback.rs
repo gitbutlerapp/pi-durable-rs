@@ -273,9 +273,10 @@ impl Inner {
                 details: None,
             },
         };
+        // Any local process can send a request target that is no URL.
         let Ok(url) = url::Url::parse(&self.redirect_url).and_then(|base| base.join(raw_url))
         else {
-            return failed(404, "Not found");
+            return failed(400, "Bad request");
         };
         if !self.paths.iter().any(|path| path == url.path()) {
             return failed(404, "Not found");
