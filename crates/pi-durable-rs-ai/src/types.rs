@@ -2123,6 +2123,7 @@ pub trait BaseModel {
     fn cost(&self) -> &ModelCost;
     fn headers(&self) -> Option<&IndexMap<String, String>>;
     /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// One scale across all providers: lookups compare it between models of different providers.
     fn rank(&self) -> Option<f64>;
     /// Short note that model lists show next to the model and search.
     fn label(&self) -> Option<&str>;
@@ -2189,6 +2190,7 @@ pub struct Model {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
     /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// One scale across all providers: lookups compare it between models of different providers.
     /// Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,
@@ -2249,6 +2251,7 @@ pub struct ImageModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
     /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// One scale across all providers: lookups compare it between models of different providers.
     /// Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,
@@ -2279,6 +2282,7 @@ pub struct ClassifierModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
     /// Place among similar matches in model lists and fuzzy model lookups. Lower sorts first; unset is 0.
+    /// One scale across all providers: lookups compare it between models of different providers.
     /// Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,

@@ -341,7 +341,8 @@ pub struct ProviderChatModelConfig {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
-    /// Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0.
+    /// Place among similar matches in model lists and fuzzy lookups, on one scale across all providers.
+    /// Lower sorts first; unset is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,
     /// Short note that model lists show next to the model and search.
@@ -379,7 +380,8 @@ pub struct ProviderImageModelConfig {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
-    /// Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0.
+    /// Place among similar matches in model lists and fuzzy lookups, on one scale across all providers.
+    /// Lower sorts first; unset is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,
     /// Short note that model lists show next to the model and search.
@@ -404,7 +406,8 @@ pub struct ProviderClassifierModelConfig {
     pub cost: ModelCost,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
-    /// Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0.
+    /// Place among similar matches in model lists and fuzzy lookups, on one scale across all providers.
+    /// Lower sorts first; unset is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,
     /// Short note that model lists show next to the model and search.
