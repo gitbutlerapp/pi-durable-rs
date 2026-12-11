@@ -14,7 +14,7 @@ use pi_durable_rs::harness::define::define_tool;
 use pi_durable_rs::harness::live::{LIVE_DOC, LiveState, SlotStatus};
 use pi_durable_rs::harness::tool::TOOL_TASK;
 use pi_durable_rs::harness::types::{
-    CommitValue, ExecuteToolOptions, Harness, SubmissionDraft, ToolExecute, ToolExecutionApi,
+    CommitValue, Harness, NestedCallOptions, SubmissionDraft, ToolExecute, ToolExecutionApi,
     ToolExecutionResult, ToolHooks, ToolPark, ToolRegistration, ToolReplay, ToolReturn,
     ToolTaskOptions, downcast_commit,
 };
@@ -201,8 +201,8 @@ fn string_of(value: Option<JsonValue>) -> String {
     }
 }
 
-fn keyed(key: &str) -> Option<ExecuteToolOptions> {
-    Some(ExecuteToolOptions {
+fn keyed(key: &str) -> Option<NestedCallOptions> {
+    Some(NestedCallOptions {
         key: Some(key.to_owned()),
         progress: None,
         namespace: None,

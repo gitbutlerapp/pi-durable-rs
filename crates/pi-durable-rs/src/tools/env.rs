@@ -74,7 +74,7 @@ pub(crate) mod testing {
         WatchTarget,
     };
     use crate::harness::types::{
-        Agent, CommitValue, ConversationHandle, ExecuteToolOptions, NestedToolCall,
+        Agent, CommitValue, ConversationHandle, NestedCallOptions, NestedToolCall,
         NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
         ToolDiagnostic, ToolExecutionApi, ToolTaskOptions,
     };
@@ -594,7 +594,7 @@ pub(crate) mod testing {
             _name: &'a str,
             _args: JsonValue,
             _context: &'a Context,
-            _options: Option<ExecuteToolOptions>,
+            _options: Option<NestedCallOptions>,
         ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>> {
             Box::pin(async move { unreachable!("the tools never call it") })
         }
@@ -603,7 +603,7 @@ pub(crate) mod testing {
             _name: &'a str,
             _args: JsonValue,
             _context: &'a Context,
-            _options: Option<ExecuteToolOptions>,
+            _options: Option<NestedCallOptions>,
         ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>> {
             Box::pin(async move { unreachable!("the tools never call it") })
         }

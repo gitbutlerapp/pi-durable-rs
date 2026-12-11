@@ -89,7 +89,7 @@ use crate::harness::define::{define_extension, define_tool, section};
 use crate::harness::namespaces::pending_namespaces;
 use crate::harness::tool::{NESTED_CALL_DOC, NestedCallState, ToolTaskInput};
 use crate::harness::types::{
-    CommitValue, ExecuteToolOptions, Extension, NestedToolExecutionResult, ToolCaller,
+    CommitValue, Extension, NestedCallOptions, NestedToolExecutionResult, ToolCaller,
     ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
     ToolOutputLimits, ToolRegistration, ToolReplay, ToolReturn,
 };
@@ -1877,7 +1877,7 @@ impl CodemodeCall {
                     &call.name,
                     args,
                     &context,
-                    Some(ExecuteToolOptions {
+                    Some(NestedCallOptions {
                         key: Some(format!("c{}", call.id)),
                         progress: None,
                         namespace,

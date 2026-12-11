@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use pi_durable_rs::Cursor;
 use pi_durable_rs::env::ExecutionEnv;
 use pi_durable_rs::harness::types::{
-    BeforeToolDecision, CommitValue, ExecuteToolOptions, ExtensionsChange, GateSleep,
-    HarnessModels, HarnessSettingsSource, HookTasks, RootOptions, ToolReplay, ToolReturn,
+    BeforeToolDecision, CommitValue, ExtensionsChange, GateSleep, HarnessModels,
+    HarnessSettingsSource, HookTasks, NestedCallOptions, RootOptions, ToolReplay, ToolReturn,
     ToolsChange, YieldHookResult, downcast_commit,
 };
 use pi_durable_rs::session::session::SessionImpl;
@@ -924,7 +924,7 @@ fn examples() -> Examples {
                 async move {
                     let ResearchArgs { x, y } = parse(args)?;
                     let keyed = |key: &str| {
-                        Some(ExecuteToolOptions {
+                        Some(NestedCallOptions {
                             key: Some(key.to_owned()),
                             progress: None,
                             namespace: None,

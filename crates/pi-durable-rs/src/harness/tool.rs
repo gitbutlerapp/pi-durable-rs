@@ -44,7 +44,7 @@ use crate::harness::namespaces::pending_namespaces;
 use crate::harness::parks::{BaseParks, ParkCarrier, park_error};
 use crate::harness::scheduler::{close_signal, too_deep_to_copy};
 use crate::harness::types::{
-    Agent, CommitValue, ConversationHandle, ExecuteToolOptions, GateSleep, HookApi, JsonMap,
+    Agent, CommitValue, ConversationHandle, GateSleep, HookApi, JsonMap, NestedCallOptions,
     NestedToolCall, NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot,
     RetainedOutput, SettledTask, ToolCallParent, ToolControl, ToolDiagnostic,
     ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult, ToolHookCall, ToolHooks,
@@ -90,7 +90,7 @@ pub enum ToolTaskInput {
         /// `false`: commit no running output, details, or diagnostics to the slot; the result still gets them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         progress: Option<bool>,
-        /// The call names a tool of this namespace that may still arrive (`ExecuteToolOptions::namespace`): it
+        /// The call names a tool of this namespace that may still arrive (`NestedCallOptions::namespace`): it
         /// resolves among the namespace's tools by `find_tool_named`, and waits while the namespace is pending.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         namespace: Option<String>,
@@ -1630,7 +1630,7 @@ impl Api {
         name: &str,
         tool_args: JsonValue,
         call_context: &Context,
-        options: ExecuteToolOptions,
+        options: NestedCallOptions,
     ) -> Result<Arc<NestedCall>, AbortReason> {
         self.refuse_in_cancel()?;
         self.assert_live()?;
@@ -1683,7 +1683,7 @@ impl Api {
                     &parent_call_id,
                     &name,
                     tool_args,
-                    NestedCallOptions {
+                    StartNestedCallOptions {
                         key,
                         progress,
                         namespace,
@@ -2085,7 +2085,7 @@ impl ToolExecutionApi for Api {
         name: &'a str,
         args: JsonValue,
         context: &'a Context,
-        options: Option<ExecuteToolOptions>,
+        options: Option<NestedCallOptions>,
     ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>> {
         start_now(async move {
             let nested = self
@@ -2100,7 +2100,7 @@ impl ToolExecutionApi for Api {
         name: &'a str,
         args: JsonValue,
         context: &'a Context,
-        options: Option<ExecuteToolOptions>,
+        options: Option<NestedCallOptions>,
     ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>> {
         start_now(async move {
             let nested = self
@@ -3121,7 +3121,7 @@ fn nested_result(
 }
 
 /// The options of `startNestedCall()`.
-struct NestedCallOptions {
+struct StartNestedCallOptions {
     key: String,
     progress: Option<bool>,
     namespace: Option<String>,
@@ -3136,7 +3136,7 @@ async fn start_nested_call(
     parent_call_id: &str,
     name: &str,
     args: JsonValue,
-    options: NestedCallOptions,
+    options: StartNestedCallOptions,
     context: &Context,
 ) -> Result<TaskId, AbortReason> {
     // `copyJson(args)` throws for arguments nested deeper than the stack holds.
@@ -3144,7 +3144,7 @@ async fn start_nested_call(
         pi_durable_rs_js::drop_deep(args);
         return Err(AbortReason::error(overflow));
     }
-    let NestedCallOptions {
+    let StartNestedCallOptions {
         key,
         progress,
         namespace,
@@ -4962,7 +4962,7 @@ mod tests {
             Opened, STEPS, entries_text, faux_agent, input, open_harness_with,
         };
         use crate::harness::types::{
-            ExecuteToolOptions, RootOptions, ToolExecutionResult, ToolPark, ToolRegistration,
+            NestedCallOptions, RootOptions, ToolExecutionResult, ToolPark, ToolRegistration,
             ToolReturn, ToolTaskOptions,
         };
         use crate::types::{JoinPolicy, TaskId, TaskOptions, TaskOwnership};
@@ -5102,7 +5102,7 @@ mod tests {
                                 "inner",
                                 json!({}),
                                 &context,
-                                Some(ExecuteToolOptions {
+                                Some(NestedCallOptions {
                                     key: Some("a".to_owned()),
                                     progress: None,
                                     namespace: None,
@@ -6077,7 +6077,7 @@ mod tests {
                             "inner",
                             JsonValue::Object(args),
                             &context,
-                            Some(crate::harness::types::ExecuteToolOptions {
+                            Some(crate::harness::types::NestedCallOptions {
                                 key: Some("k".to_owned()),
                                 ..Default::default()
                             }),

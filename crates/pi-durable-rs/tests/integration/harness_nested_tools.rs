@@ -13,7 +13,7 @@ use pi_durable_rs::harness::harness::harness_impl;
 use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::tool::{NESTED_CALL_DOC, TOOL_TASK};
 use pi_durable_rs::harness::types::{
-    BeforeToolDecision, ExecuteToolOptions, Harness, NestedToolExecutionResult, OutputChunk,
+    BeforeToolDecision, Harness, NestedCallOptions, NestedToolExecutionResult, OutputChunk,
     SubmissionDraft, ToolDiagnostic, ToolExecute, ToolExecutionApi, ToolExecutionResult, ToolHooks,
     ToolRegistration, ToolReplay, ToolReturn,
 };
@@ -355,15 +355,15 @@ fn sqlite_path(prefix: &str) -> (TempDir, PathBuf) {
     (directory, path)
 }
 
-fn options(key: Option<&str>) -> Option<ExecuteToolOptions> {
-    Some(ExecuteToolOptions {
+fn options(key: Option<&str>) -> Option<NestedCallOptions> {
+    Some(NestedCallOptions {
         key: key.map(str::to_owned),
         progress: None,
         namespace: None,
     })
 }
 
-fn keyed(key: &str) -> Option<ExecuteToolOptions> {
+fn keyed(key: &str) -> Option<NestedCallOptions> {
     options(Some(key))
 }
 
@@ -374,7 +374,7 @@ async fn start_call(
     name: &str,
     args: JsonValue,
     call_context: &Context,
-    options: Option<ExecuteToolOptions>,
+    options: Option<NestedCallOptions>,
 ) -> tokio::task::JoinHandle<Result<NestedToolExecutionResult, AbortReason>> {
     let api = api.clone();
     let name = name.to_owned();
@@ -2199,8 +2199,8 @@ mod nested_tool_calls {
         )
     }
 
-    fn quiet() -> Option<ExecuteToolOptions> {
-        Some(ExecuteToolOptions {
+    fn quiet() -> Option<NestedCallOptions> {
+        Some(NestedCallOptions {
             key: None,
             progress: Some(false),
             namespace: None,

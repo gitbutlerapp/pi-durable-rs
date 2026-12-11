@@ -16,7 +16,7 @@ use pi_durable_rs::env::{
     ShellOutputWindow, TextLineReader, WatchTarget,
 };
 use pi_durable_rs::harness::types::{
-    Agent, CommitValue, ConversationHandle, ExecuteToolOptions, ModelRef, NestedToolCall,
+    Agent, CommitValue, ConversationHandle, ModelRef, NestedCallOptions, NestedToolCall,
     NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
     ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolRegistration, ToolReturn,
     ToolTaskOptions,
@@ -276,7 +276,7 @@ impl ToolExecutionApi for FakeApi {
         _name: &'a str,
         _args: JsonValue,
         _context: &'a Context,
-        _options: Option<ExecuteToolOptions>,
+        _options: Option<NestedCallOptions>,
     ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>> {
         Box::pin(async move { unreachable!("the tools never call it") })
     }
@@ -285,7 +285,7 @@ impl ToolExecutionApi for FakeApi {
         _name: &'a str,
         _args: JsonValue,
         _context: &'a Context,
-        _options: Option<ExecuteToolOptions>,
+        _options: Option<NestedCallOptions>,
     ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>> {
         Box::pin(async move { unreachable!("the tools never call it") })
     }

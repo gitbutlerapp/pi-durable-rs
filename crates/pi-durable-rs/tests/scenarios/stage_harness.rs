@@ -54,10 +54,10 @@ use pi_durable_rs::harness::define::{SectionOptions, define_extension, define_to
 use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::registry::create_registry;
 use pi_durable_rs::harness::types::{
-    AgentChange, Conversation, ConversationCreateOptions, ExecuteToolOptions, Extension, Harness,
-    HarnessModels, HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, OutputChunk,
-    RootOptions, Submission, ToolExecutionApi, ToolExecutionResult, ToolNamespace, ToolPark,
-    ToolRegistration, ToolReplay, ToolReturn,
+    AgentChange, Conversation, ConversationCreateOptions, Extension, Harness, HarnessModels,
+    HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, NestedCallOptions,
+    OutputChunk, RootOptions, Submission, ToolExecutionApi, ToolExecutionResult, ToolNamespace,
+    ToolPark, ToolRegistration, ToolReplay, ToolReturn,
 };
 use pi_durable_rs::session::core_thread::CoreHandle;
 use pi_durable_rs::session::core_thread::Returned;
@@ -1987,7 +1987,7 @@ async fn execute(
             Action::Diagnostic(diagnostic) => api.diagnostic(diagnostic.clone())?,
             Action::Call(calls) => {
                 let results = futures::future::join_all(calls.calls().iter().map(|call| {
-                    let options = call.key.as_ref().map(|key| ExecuteToolOptions {
+                    let options = call.key.as_ref().map(|key| NestedCallOptions {
                         key: Some(key.clone()),
                         progress: None,
                         namespace: None,

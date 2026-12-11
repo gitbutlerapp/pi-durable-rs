@@ -992,7 +992,7 @@ mod nested_tool_calls_across_a_restart {
                                     "slow",
                                     json!({}),
                                     &call_context,
-                                    Some(pi_durable_rs::harness::types::ExecuteToolOptions {
+                                    Some(pi_durable_rs::harness::types::NestedCallOptions {
                                         key: Some("slow".to_owned()),
                                         progress: None,
                                         namespace: None,
@@ -1092,7 +1092,7 @@ mod nested_tool_calls_across_a_restart {
                                         "echo",
                                         json!({ "text": "named" }),
                                         &call_context,
-                                        Some(pi_durable_rs::harness::types::ExecuteToolOptions {
+                                        Some(pi_durable_rs::harness::types::NestedCallOptions {
                                             key: Some("named".to_owned()),
                                             progress: None,
                                             namespace: None,

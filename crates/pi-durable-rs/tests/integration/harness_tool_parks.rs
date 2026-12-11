@@ -15,7 +15,7 @@ use pi_durable_rs::harness::define::{define_extension, define_tool, wrap_tool};
 use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::types::OutputChunk;
 use pi_durable_rs::harness::types::{
-    AnyTask, ExecuteToolOptions, Extension, Harness, Submission, SubmissionDraft, ToolCancel,
+    AnyTask, Extension, Harness, NestedCallOptions, Submission, SubmissionDraft, ToolCancel,
     ToolDiagnostic, ToolExecute, ToolExecutionApi, ToolExecutionResult, ToolPark, ToolRegistration,
     ToolReplay, ToolReturn, ToolTaskOptions,
 };
@@ -627,7 +627,7 @@ mod parking_nested_calls {
                                     "ci",
                                     json!({}),
                                     &call_context,
-                                    Some(ExecuteToolOptions {
+                                    Some(NestedCallOptions {
                                         key: Some("ci".to_owned()),
                                         progress: None,
                                         namespace: None,

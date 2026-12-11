@@ -630,17 +630,16 @@ pub struct ToolTaskOptions {
 }
 
 /// The options of `ToolExecutionApi::execute_tool` and `execute_tool_started` (`wait` is which method).
-///
-/// `namespace`: the call names a tool of this namespace (`<namespace>__<tool>`) that may still arrive, as code mode
-/// calls a pending namespace's tools. The name resolves among the namespace's tools, the one of that exact name, else
-/// the only one that differs from it only in case and punctuation; the call runs, and hooks see it, under the tool's
-/// name. While the namespace is pending (`ToolNamespace::pending`) and the tool is missing, the call parks until a
-/// registry change brings it, a minute at most from its first wait; then it fails `tool_unavailable`, saying whether
-/// the namespace is still connecting or has no such tool.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ExecuteToolOptions {
+pub struct NestedCallOptions {
     pub key: Option<String>,
     pub progress: Option<bool>,
+    /// The call names a tool of this namespace (`<namespace>__<tool>`) that may still arrive, as code mode calls a
+    /// pending namespace's tools. The name resolves among the namespace's tools, the one of that exact name, else the
+    /// only one that differs from it only in case and punctuation; the call runs, and hooks see it, under the tool's
+    /// name. While the namespace is pending (`ToolNamespace::pending`) and the tool is missing, the call parks until a
+    /// registry change brings it, a minute at most from its first wait; then it fails `tool_unavailable`, saying
+    /// whether the namespace is still connecting or has no such tool.
     pub namespace: Option<String>,
 }
 
@@ -779,7 +778,7 @@ pub trait ToolExecutionApi:
         name: &'a str,
         args: JsonValue,
         context: &'a Context,
-        options: Option<ExecuteToolOptions>,
+        options: Option<NestedCallOptions>,
     ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>>;
     /// As `execute_tool` (`wait: false`), but returns once the nested call is started or found, with a handle to its
     /// result.
@@ -788,7 +787,7 @@ pub trait ToolExecutionApi:
         name: &'a str,
         args: JsonValue,
         context: &'a Context,
-        options: Option<ExecuteToolOptions>,
+        options: Option<NestedCallOptions>,
     ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>>;
 }
 
@@ -1048,19 +1047,20 @@ impl<T: AsToolRegistration> Clone for Wrap<T> {
     }
 }
 
-/// A named group of tools for code mode: the extension that brings the tools declares it. `description` is one line,
-/// shown in the `codemode` prompt section; `instructions` is the longer how-to, returned only by
-/// `describeNamespace()`; `searchTools()` searches both. `pending`: its tools may still arrive (an MCP server
-/// connecting). A script may call `<name>__<tool>` before it is registered (`ExecuteToolOptions::namespace`): the
-/// nested call waits for it, a minute at most, and runs once it is there; once the namespace is no longer pending (the
-/// first declaration of its name decides), a tool still missing fails as unavailable. The namespace's tools must be
-/// named `<name>__<tool>`.
+/// A named group of tools for code mode: the extension that brings the tools declares it. The namespace's tools must
+/// be named `<name>__<tool>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolNamespace {
     pub name: String,
+    /// One line, shown in the `codemode` prompt section; `searchTools()` searches it.
     pub description: String,
+    /// The longer how-to, returned only by `describeNamespace()`; `searchTools()` searches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    /// Its tools may still arrive (an MCP server connecting). A script may call `<name>__<tool>` before it is
+    /// registered (`NestedCallOptions::namespace`): the nested call waits for it, a minute at most, and runs once it
+    /// is there; once the namespace is no longer pending (the first declaration of its name decides), a tool still
+    /// missing fails as unavailable.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pending: bool,
 }
