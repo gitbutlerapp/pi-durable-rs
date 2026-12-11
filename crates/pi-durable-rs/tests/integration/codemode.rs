@@ -1854,7 +1854,7 @@ mod durable_code_mode {
 
     #[tokio::test]
     async fn refuses_to_resume_when_the_sandbox_s_fingerprint_or_the_code_mode_version_changed() {
-        for field in ["fingerprint", "version"] {
+        for field in ["fingerprint", "version", "version 2 start"] {
             let chat = codemode_chat(Vec::new());
             let restarted = restart(
                 &chat,
@@ -1865,10 +1865,15 @@ mod durable_code_mode {
                         CODEMODE_RUN_DOC.erased(),
                         task,
                         move |run| {
-                            if field == "fingerprint" {
-                                run.at("start")?.set("fingerprint", "another sandbox")
-                            } else {
-                                run.at("start")?.set("version", 0.0)
+                            let start = run.at("start")?;
+                            match field {
+                                "fingerprint" => start.set("fingerprint", "another sandbox"),
+                                "version" => start.set("version", 0.0),
+                                _ => {
+                                    // A start stored before pending namespaces lacks the field.
+                                    start.set("version", 2.0)?;
+                                    start.delete("pendingNamespaces")
+                                }
                             }
                         },
                     )

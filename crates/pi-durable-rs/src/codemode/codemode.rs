@@ -136,6 +136,8 @@ struct Start {
     deadline: Option<f64>,
     tools: Vec<DeclaredTool>,
     /// Namespaces whose tools may still arrive (`ToolNamespace::pending`): the script calls their tools by name.
+    /// Defaults so that a start of an older version reads back and ends at the version check.
+    #[serde(default)]
     pending_namespaces: Vec<String>,
     globals: Vec<StartGlobal>,
     /// `max_output_tokens` of the script's options line, or the default.
