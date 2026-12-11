@@ -59,6 +59,7 @@ fn pid_after(text: &str, label: &str) -> Option<u32> {
 /// pid is known, then exits without closing the transport. The test of that runs the test binary with only this test
 /// selected.
 #[tokio::test]
+#[ignore = "a host that exits, run by kills_the_server_s_tree_when_the_host_exits_without_closing_it"]
 async fn exiting_host() {
     use std::sync::Arc;
 
@@ -293,6 +294,7 @@ mod stdiotransport {
             .args([
                 "stdio::exiting_host",
                 "--exact",
+                "--ignored",
                 "--quiet",
                 "--test-threads=1",
             ])
@@ -301,15 +303,38 @@ mod stdiotransport {
             .status()
             .await
             .unwrap();
-        assert!(status.success());
-        let output = std::fs::read_to_string(&output_path).unwrap();
-        let helper = pid_after(&output, "helper").expect("the host reports the helper");
-        let killed = wait_for(|| !is_alive(helper), 2_000).await;
-        // SAFETY: kill has no memory effects.
-        unsafe {
-            libc::kill(helper as libc::pid_t, libc::SIGKILL);
+        // Read whatever the host wrote, even when it failed, so the cleanup below knows the helper.
+        let helper = std::fs::read_to_string(&output_path)
+            .ok()
+            .and_then(|output| pid_after(&output, "helper"));
+        let result = async {
+            assert!(status.success());
+            let helper = helper.expect("the host reports the helper");
+            assert!(wait_for(|| !is_alive(helper), 2_000).await);
+        };
+        let outcome = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(result)).await;
+        if let Some(helper) = helper {
+            kill_group_of_live(helper);
         }
-        assert!(killed);
+        if let Err(panic) = outcome {
+            std::panic::resume_unwind(panic);
+        }
+    }
+
+    /// SIGKILLs the process group of `pid`, which helper-server.sh's helper shares with its `sh` loop, if `pid` is
+    /// still alive. A pid that is gone may already belong to another process.
+    fn kill_group_of_live(pid: u32) {
+        if !is_alive(pid) {
+            return;
+        }
+        // SAFETY: getpgid and getpgrp have no memory effects.
+        let (group, own_group) = unsafe { (libc::getpgid(pid as libc::pid_t), libc::getpgrp()) };
+        if group > 0 && group != own_group {
+            // SAFETY: kill has no memory effects.
+            unsafe {
+                libc::kill(-group, libc::SIGKILL);
+            }
+        }
     }
 
     #[cfg(unix)]
