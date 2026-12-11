@@ -1,7 +1,8 @@
 //! - The server starts through pi-spawn, which on macOS gives it only its stdio and no socket or pipe another thread is
 //!   making. Windows program lookup (PATHEXT, shebangs, `.cmd` shims) is left out.
-//! - Node's `close` event of the child (it exited and its stdout and stderr ended) is a task that waits for all
-//!   three, then sends on a `watch` channel that `close()` waits for.
+//! - Node's `close` event of the child (it exited and its stdout and stderr ended or were destroyed) is a task that
+//!   waits for all three, then sends on a `watch` channel that `close()` waits for. Destroying stdout and stderr ends
+//!   their reader tasks.
 //! - `child.stdin.write(payload, callback)` and `stdin.end()` are a writer task fed by a channel: writes run in
 //!   order, `send` waits for its own, and dropping the channel ends stdin after the queued writes, as `end()`
 //!   does. A failed write is reported like the stdin `error` event, and stdin is no longer writable after it.
@@ -160,6 +161,8 @@ struct StdioShared {
     state: Mutex<StdioState>,
     /// True once the child's `close` event happened.
     child_closed: watch::Sender<bool>,
+    /// True once `close()` gave up on the child's stdout and stderr, which then stop being read.
+    pipes_destroyed: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -190,6 +193,7 @@ impl StdioTransport {
                 events,
                 state: Mutex::new(StdioState::default()),
                 child_closed: watch::Sender::new(false),
+                pipes_destroyed: watch::Sender::new(false),
             }),
         }
     }
@@ -272,16 +276,21 @@ fn node_throws_from_spawn(error: &std::io::Error) -> bool {
     })
 }
 
-/// Reads a child's stdout or stderr into `read` until it ends; a read error is reported like the stream's
-/// `error` event.
+/// Reads a child's stdout or stderr into `read` until it ends or `close()` destroys the pipes; a read error is
+/// reported like the stream's `error` event.
 async fn read_stream(
     mut stream: impl AsyncRead + Unpin,
     shared: Arc<StdioShared>,
     read: fn(&JsonRpcLineReader, &[u8]),
 ) {
     let mut buffer = vec![0u8; 64 * 1024];
+    let mut destroyed = shared.pipes_destroyed.subscribe();
     loop {
-        match stream.read(&mut buffer).await {
+        let result = tokio::select! {
+            result = stream.read(&mut buffer) => result,
+            _ = destroyed.wait_for(|destroyed| *destroyed) => return,
+        };
+        match result {
             Ok(0) => return,
             Ok(count) => read(&shared.lines, &buffer[..count]),
             Err(error) => {
@@ -478,6 +487,9 @@ impl McpTransport for StdioTransport {
                 () = tokio::time::sleep_until(started + kill_after), if !killed => {
                     killed = true;
                     kill_process_tree(&child, Signal::Kill);
+                    // A process no kill reaches (another process group; on Windows, the child of a server that
+                    // already exited) can hold the pipes open forever, and the child's close waits for them.
+                    self.shared.pipes_destroyed.send_replace(true);
                 }
             }
         }

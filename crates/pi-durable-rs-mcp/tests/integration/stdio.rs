@@ -16,6 +16,10 @@ const EXITING_WRAPPER: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/integration/fixtures/exiting-wrapper-server.sh"
 );
+const ESCAPING_LAUNCHER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/integration/fixtures/escaping-launcher-server.sh"
+);
 
 fn is_alive(pid: u32) -> bool {
     // SAFETY: kill with signal 0 only checks the process.
@@ -57,7 +61,8 @@ mod stdiotransport {
     use serde_json::json;
 
     use super::{
-        EXITING_PARENT, EXITING_WRAPPER, FIXTURE, STUBBORN, is_alive, pid_after, wait_for,
+        ESCAPING_LAUNCHER, EXITING_PARENT, EXITING_WRAPPER, FIXTURE, STUBBORN, is_alive, pid_after,
+        wait_for,
     };
     use pi_durable_rs_mcp::client::{ClientState, McpClient, McpClientOptions, McpRequestOptions};
 
@@ -183,6 +188,55 @@ mod stdiotransport {
             transport.close().await;
             assert!(wait_for(|| !is_alive(helper), 2_000).await);
             assert_eq!(close_events.load(Ordering::SeqCst), 1);
+        };
+        let outcome = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(result)).await;
+        // SAFETY: kill has no memory effects.
+        unsafe {
+            libc::kill(helper as libc::pid_t, libc::SIGKILL);
+        }
+        if let Err(panic) = outcome {
+            std::panic::resume_unwind(panic);
+        }
+    }
+
+    // The helper is outside every kill's reach: it has a process group of its own.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn finishes_closing_at_the_deadline_when_an_unreachable_helper_keeps_the_pipes_open() {
+        let transport = StdioTransport::new(StdioTransportOptions {
+            command: "sh".to_string(),
+            args: Some(vec![ESCAPING_LAUNCHER.to_string()]),
+            close_timeout_ms: Some(100.0),
+            ..StdioTransportOptions::default()
+        });
+        let close_events = Arc::new(AtomicUsize::new(0));
+        let counter = close_events.clone();
+        let _ = transport.on_close(Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        transport.start().await.unwrap();
+        let mut helper = None;
+        wait_for(
+            || {
+                helper = pid_after(&transport.stderr(), "helper");
+                helper.is_some()
+            },
+            2_000,
+        )
+        .await;
+        let helper = helper.expect("the launcher reports its helper");
+        let result = async {
+            let started_at = Instant::now();
+            let closed = tokio::time::timeout(Duration::from_secs(3), transport.close()).await;
+            assert!(closed.is_ok(), "close() is still pending after 3 s");
+            // The deadline: the stdin grace (capped at close_timeout_ms) plus close_timeout_ms.
+            assert!(
+                started_at.elapsed() >= Duration::from_millis(200),
+                "{:?}",
+                started_at.elapsed()
+            );
+            assert_eq!(close_events.load(Ordering::SeqCst), 1);
+            assert!(is_alive(helper));
         };
         let outcome = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(result)).await;
         // SAFETY: kill has no memory effects.
