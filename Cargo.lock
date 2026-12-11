@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-ai"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-chord"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1935,7 +1935,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-codemode"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1961,7 +1961,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-coding-agent"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1990,7 +1990,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-js"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "encoding_rs",
  "pi-durable-rs-js",
@@ -2009,7 +2009,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-mcp"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2042,7 +2042,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-schema"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "icu_normalizer",
  "idna",
@@ -2062,7 +2062,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-spawn"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "command-fds",
  "libc",
@@ -2074,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "pi-durable-rs-telemetry"
-version = "0.2.0+pi.1.9.0"
+version = "0.3.0+pi.1.9.1"
 dependencies = [
  "futures",
  "indexmap",

@@ -1,5 +1,5 @@
 //! - The TypeScript pi reads `name`, `version` and `piConfig` from its package.json. Here they are constants with the
-//!   same values (`@earendil-works/pi-coding-agent`, `1.9.0`, `piConfig.configDir` `.pi`, no `piConfig.name`).
+//!   same values (`@earendil-works/pi-coding-agent`, `1.9.1`, `piConfig.configDir` `.pi`, no `piConfig.name`).
 //! - `normalizePath` throws for an invalid file URL, so [`expand_tilde_path`], [`get_agent_dir`] and the paths under
 //!   it return its [`FileUrlToPathError`].
 //! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.
@@ -18,7 +18,7 @@ pub const APP_NAME: &str = "pi";
 /// `APP_NAME` when `piConfig.name` is set, else `"π"`.
 pub const APP_TITLE: &str = "π";
 pub const CONFIG_DIR_NAME: &str = ".pi";
-pub const VERSION: &str = "1.9.0";
+pub const VERSION: &str = "1.9.1";
 
 // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 /// `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`.
