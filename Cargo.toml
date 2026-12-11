@@ -7,7 +7,7 @@ members = ["crates/*", "examples/*"]
 [workspace.package]
 edition = "2024"
 # Our own version, with the pi release the code follows as build metadata.
-version = "0.1.0+pi.1.8.0"
+version = "0.2.0+pi.1.9.0"
 license = "MIT"
 repository = "https://github.com/davidpdrsn/pi-durable-rs"
 
@@ -15,16 +15,16 @@ repository = "https://github.com/davidpdrsn/pi-durable-rs"
 # is the same. Dev-dependencies may add test-only features, such as tokio's `test-util` and the crates' own
 # `test-hooks`, which then reach only test builds.
 [workspace.dependencies]
-pi-durable-rs = { path = "crates/pi-durable-rs", version = "0.1.0" }
-pi-durable-rs-js = { path = "crates/pi-durable-rs-js", version = "0.1.0" }
-pi-durable-rs-telemetry = { path = "crates/pi-durable-rs-telemetry", version = "0.1.0" }
-pi-durable-rs-schema = { path = "crates/pi-durable-rs-schema", version = "0.1.0" }
-pi-durable-rs-chord = { path = "crates/pi-durable-rs-chord", version = "0.1.0" }
-pi-durable-rs-codemode = { path = "crates/pi-durable-rs-codemode", version = "0.1.0" }
-pi-durable-rs-ai = { path = "crates/pi-durable-rs-ai", version = "0.1.0" }
-pi-durable-rs-coding-agent = { path = "crates/pi-durable-rs-coding-agent", version = "0.1.0" }
-pi-durable-rs-mcp = { path = "crates/pi-durable-rs-mcp", version = "0.1.0" }
-pi-durable-rs-spawn = { path = "crates/pi-durable-rs-spawn", version = "0.1.0" }
+pi-durable-rs = { path = "crates/pi-durable-rs", version = "0.2.0" }
+pi-durable-rs-js = { path = "crates/pi-durable-rs-js", version = "0.2.0" }
+pi-durable-rs-telemetry = { path = "crates/pi-durable-rs-telemetry", version = "0.2.0" }
+pi-durable-rs-schema = { path = "crates/pi-durable-rs-schema", version = "0.2.0" }
+pi-durable-rs-chord = { path = "crates/pi-durable-rs-chord", version = "0.2.0" }
+pi-durable-rs-codemode = { path = "crates/pi-durable-rs-codemode", version = "0.2.0" }
+pi-durable-rs-ai = { path = "crates/pi-durable-rs-ai", version = "0.2.0" }
+pi-durable-rs-coding-agent = { path = "crates/pi-durable-rs-coding-agent", version = "0.2.0" }
+pi-durable-rs-mcp = { path = "crates/pi-durable-rs-mcp", version = "0.2.0" }
+pi-durable-rs-spawn = { path = "crates/pi-durable-rs-spawn", version = "0.2.0" }
 
 async-trait = "0.1"
 base64 = "0.23"
@@ -89,5 +89,5 @@ opt-level = 1
 # The commit of pi (https://github.com/earendil-works/pi) the crates follow, and the newest pi release at or
 # before it.
 [workspace.metadata.pi]
-commit = "8328ca75269bea8032acc31cc13e11b6f9c95340"
-release = "1.8.0"
+commit = "1a6ac0bd5f435e21e35f1f9314ac24765664820d"
+release = "1.9.0"
