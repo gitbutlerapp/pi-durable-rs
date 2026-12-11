@@ -348,6 +348,7 @@ pub fn meta_oauth() -> OAuthAuth {
         name: "Meta (Muse subscription)".into(),
         is_subscription: Some(true),
         login_label: Some("Sign in with Meta".into()),
+        signed_in_label: None,
 
         login: Arc::new(|interaction, _| login_meta(interaction).boxed()),
 

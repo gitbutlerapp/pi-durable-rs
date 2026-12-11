@@ -173,6 +173,7 @@ pub const KNOWN_APIS: &[&str] = &[
     "bedrock-converse-stream",
     "google-generative-ai",
     "google-vertex",
+    "google-interactions",
     "pi-messages",
 ];
 
@@ -200,6 +201,7 @@ pub const KNOWN_PROVIDERS: &[&str] = &[
     "ant-ling",
     "anthropic",
     "google",
+    "google-ai-ultra",
     "google-vertex",
     "openai",
     "azure",

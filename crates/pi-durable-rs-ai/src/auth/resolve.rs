@@ -386,6 +386,7 @@ mod tests {
             name: "Example".into(),
             is_subscription: None,
             login_label: None,
+            signed_in_label: None,
             login: Arc::new(|_, _| async { Err(auth_error("no login")) }.boxed()),
             refresh: Arc::new(move |credential, _| {
                 async move {

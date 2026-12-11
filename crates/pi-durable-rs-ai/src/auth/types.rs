@@ -776,6 +776,9 @@ pub struct OAuthAuth {
     /// Selector label for the OAuth login option, e.g. "Sign in with SuperGrok or X Premium".
     pub login_label: Option<String>,
 
+    /// Text shown after a successful sign-in, e.g. "Google AI Ultra plan connected". Default: "Logged in to <provider>".
+    pub signed_in_label: Option<String>,
+
     pub login: OAuthLoginFn,
 
     /// Exchange the refresh token. Network call; throws on failure
@@ -822,6 +825,7 @@ impl fmt::Debug for OAuthAuth {
             .field("name", &self.name)
             .field("is_subscription", &self.is_subscription)
             .field("login_label", &self.login_label)
+            .field("signed_in_label", &self.signed_in_label)
             .finish_non_exhaustive()
     }
 }

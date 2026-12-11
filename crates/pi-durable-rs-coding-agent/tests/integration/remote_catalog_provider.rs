@@ -661,6 +661,7 @@ mod remote_catalog_provider {
                         name: "Test OAuth".into(),
                         is_subscription: None,
                         login_label: None,
+                        signed_in_label: None,
                         login: Arc::new(|_, _| {
                             async { Err(pi_durable_rs_ai::auth::types::auth_error("not used")) }
                                 .boxed()

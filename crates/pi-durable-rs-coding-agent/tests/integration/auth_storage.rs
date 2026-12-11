@@ -1287,6 +1287,7 @@ mod authstorage {
                     name: "OAuth".to_owned(),
                     is_subscription: None,
                     login_label: None,
+                    signed_in_label: None,
                     login: Arc::new(|_, _| async { Err(auth_error("not used")) }.boxed()),
                     refresh: Arc::new(|mut credential, _| {
                         async move {

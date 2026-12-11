@@ -90,6 +90,7 @@ pub struct LazyOAuthInput {
     pub name: String,
     pub is_subscription: Option<bool>,
     pub login_label: Option<String>,
+    pub signed_in_label: Option<String>,
     pub load: OAuthLoader,
 }
 
@@ -122,6 +123,7 @@ pub fn lazy_oauth(input: LazyOAuthInput) -> OAuthAuth {
         name: input.name,
         is_subscription: input.is_subscription,
         login_label: input.login_label,
+        signed_in_label: input.signed_in_label,
         login: Arc::new(move |interaction, options| {
             let loaded = login_loaded();
             async move { loaded.await?.login(interaction, options).await }.boxed()
@@ -174,6 +176,7 @@ mod tests {
             name: "Example".into(),
             is_subscription: Some(true),
             login_label: None,
+            signed_in_label: None,
             load: Arc::new(move || {
                 counter.fetch_add(1, Ordering::SeqCst);
                 async {
@@ -181,6 +184,7 @@ mod tests {
                         name: "Example".into(),
                         is_subscription: None,
                         login_label: None,
+                        signed_in_label: None,
                         login: Arc::new(|_, _| {
                             async { Err(crate::auth::types::auth_error("no")) }.boxed()
                         }),

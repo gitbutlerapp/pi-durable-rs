@@ -31,6 +31,7 @@ pub fn openai_codex_provider() -> Provider {
                 name: "OpenAI (ChatGPT Plus/Pro)".to_owned(),
                 is_subscription: Some(true),
                 login_label: None,
+                signed_in_label: None,
                 load: Arc::new(|| load_openai_codex_oauth().boxed()),
             })),
         },

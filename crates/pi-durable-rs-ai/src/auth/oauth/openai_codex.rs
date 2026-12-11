@@ -660,6 +660,7 @@ pub fn openai_codex_oauth() -> OAuthAuth {
         name: "OpenAI (ChatGPT Plus/Pro)".into(),
         is_subscription: Some(true),
         login_label: None,
+        signed_in_label: None,
 
         login: Arc::new(|interaction, options| {
             async move {

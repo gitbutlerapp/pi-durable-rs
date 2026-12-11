@@ -228,6 +228,18 @@ mod provider_retry_classification {
         assert!(!retryable(error_message));
     }
 
+    each!(does_not_match;
+        keeps_the_google_ai_ultra_monthly_allowance_non_retryable => "429 You've reached your monthly Google AI Ultra allowance in third-party apps. Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset. Learn more: https://ai.dev/connect",
+        keeps_the_google_ai_ultra_allowance_hint_non_retryable => "429 Rate limit exceeded (usage per month). Monthly Google AI Ultra allowance reached. Use a Gemini API key until then. Learn more: https://ai.dev/connect",
+        keeps_a_model_outside_the_google_ai_ultra_plan_non_retryable => "429 Resource exhausted. gemini-4-hydrogen is not available on the Google AI Ultra plan. Choose another model.",
+        keeps_a_daily_limit_non_retryable => "429 You have reached today's request limit for this model.",
+    );
+
+    #[test]
+    fn a_reached_allowance_does_not_span_lines() {
+        assert!(retryable("429 reached your monthly\nallowance"));
+    }
+
     each!(matches;
         retries_temporary_chatgpt_subscription_errors_usage_unavailable => "subscription_sharing_usage_unavailable: Usage cannot be checked.",
         retries_temporary_chatgpt_subscription_errors_user_unavailable => "subscription_sharing_user_unavailable: User cannot be loaded.",

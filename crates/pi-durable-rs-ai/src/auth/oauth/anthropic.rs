@@ -383,6 +383,7 @@ pub fn anthropic_oauth() -> OAuthAuth {
         name: "Anthropic (Claude Pro/Max)".into(),
         is_subscription: Some(true),
         login_label: None,
+        signed_in_label: None,
 
         login: Arc::new(|interaction, _| {
             async move {

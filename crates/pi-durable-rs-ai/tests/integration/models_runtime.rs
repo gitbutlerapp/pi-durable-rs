@@ -215,6 +215,7 @@ fn test_oauth() -> OAuthAuth {
         name: "Test OAuth".to_owned(),
         is_subscription: None,
         login_label: None,
+        signed_in_label: None,
         login: Arc::new(|_, _| async { Err(auth_error("not used")) }.boxed()),
         refresh: Arc::new(|credential, _| async move { Ok(credential) }.boxed()),
         to_auth: Arc::new(|credential: OAuthCredential| {

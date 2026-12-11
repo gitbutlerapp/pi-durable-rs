@@ -289,6 +289,7 @@ mod extension_provider_model_lifecycle {
                     name: "Native OAuth".into(),
                     is_subscription: None,
                     login_label: None,
+                    signed_in_label: None,
                     login: Arc::new(|_, _| panic!("unused")),
                     refresh: Arc::new(|credential, _| async move { Ok(credential) }.boxed()),
                     to_auth: Arc::new(|credential: OAuthCredentials| {

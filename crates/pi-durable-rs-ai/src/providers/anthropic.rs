@@ -154,6 +154,7 @@ pub fn anthropic_provider() -> Provider {
                 name: "Anthropic (Claude Pro/Max)".to_owned(),
                 is_subscription: Some(true),
                 login_label: None,
+                signed_in_label: None,
                 load: Arc::new(|| load_anthropic_oauth().boxed()),
             })),
         },

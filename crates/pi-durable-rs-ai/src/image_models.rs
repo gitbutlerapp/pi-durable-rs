@@ -12,7 +12,7 @@ use crate::model_catalog::{ModelGroups, flatten_image_model_catalog};
 use crate::types::ImageModel;
 
 /// Every provider's catalog file, sorted by provider id.
-const CATALOG_FILES: [(&str, &str); 43] = [
+const CATALOG_FILES: [(&str, &str); 44] = [
     (
         "amazon-bedrock",
         include_str!("../data/amazon-bedrock.json"),
@@ -37,6 +37,10 @@ const CATALOG_FILES: [(&str, &str); 43] = [
         include_str!("../data/github-copilot.json"),
     ),
     ("google", include_str!("../data/google.json")),
+    (
+        "google-ai-ultra",
+        include_str!("../data/google-ai-ultra.json"),
+    ),
     ("google-vertex", include_str!("../data/google-vertex.json")),
     ("groq", include_str!("../data/groq.json")),
     ("huggingface", include_str!("../data/huggingface.json")),

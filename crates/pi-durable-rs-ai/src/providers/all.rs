@@ -50,6 +50,10 @@ const CATALOG_FILES: &[(&str, &str)] = &[
     ),
     ("google", include_str!("../../data/google.json")),
     (
+        "google-ai-ultra",
+        include_str!("../../data/google-ai-ultra.json"),
+    ),
+    (
         "google-vertex",
         include_str!("../../data/google-vertex.json"),
     ),
@@ -260,7 +264,7 @@ mod tests {
     #[test]
     fn reads_every_generated_catalog() {
         let providers = get_builtin_providers();
-        assert_eq!(providers.len(), 43);
+        assert_eq!(providers.len(), 44);
         assert_eq!(
             providers.first().map(String::as_str),
             Some("amazon-bedrock")
@@ -290,7 +294,7 @@ mod tests {
         let generated_at = get_builtin_model_data_generated_at().unwrap();
         assert_eq!(
             generated_at,
-            DateTime::parse_from_rfc3339("2026-12-11T16:09:59.089Z")
+            DateTime::parse_from_rfc3339("2026-12-11T16:18:37.094Z")
                 .unwrap()
                 .timestamp_millis() as f64
         );

@@ -67,6 +67,13 @@ static NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN: LazyLock<Regex> = LazyLock::n
         // reached, sent as HTTP 429. It resets after hours, not seconds (#11537).
         // (Rust: `(?![0-9])` is the next character or the end.)
         r#""code"\s*:\s*"?1308(?:[^0-9]|$)"#,
+        // Google AI Ultra plan: the monthly allowance shared by all plan models, and a model the plan does not
+        // include (a 429 with a limit of zero). The first is Google's own allowance text; the others are hints
+        // that the plan's error handling adds to Google's text, which may read "429 ... rate limit exceeded".
+        // `.*?` is written with the class JavaScript's `.` matches.
+        r"reached (?:your monthly|today's) [^\n\r\u{2028}\u{2029}]*?(?:allowance|limit)",
+        "Monthly Google AI Ultra allowance reached",
+        "is not available on the Google AI Ultra plan",
     ])
 });
 

@@ -1099,6 +1099,7 @@ fn adapt_oauth(config: &ExtensionOAuthConfig) -> OAuthAuth {
         name: config.name.clone(),
         is_subscription: config.is_subscription,
         login_label: None,
+        signed_in_label: None,
         login: Arc::new(move |callbacks: ProviderAuthInteraction, _options| {
             let notify_auth = callbacks.clone();
             let notify_device = callbacks.clone();

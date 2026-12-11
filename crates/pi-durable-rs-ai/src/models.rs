@@ -3198,6 +3198,7 @@ mod tests {
                     name: "Test OAuth".to_owned(),
                     is_subscription: None,
                     login_label: None,
+                    signed_in_label: None,
                     login: Arc::new(|_, _| {
                         async { Err(crate::auth::types::auth_error("not used")) }.boxed()
                     }),
