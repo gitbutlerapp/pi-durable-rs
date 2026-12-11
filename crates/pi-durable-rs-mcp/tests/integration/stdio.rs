@@ -12,6 +12,10 @@ const EXITING_PARENT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/integration/fixtures/exiting-parent-server.sh"
 );
+const EXITING_WRAPPER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/integration/fixtures/exiting-wrapper-server.sh"
+);
 
 fn is_alive(pid: u32) -> bool {
     // SAFETY: kill with signal 0 only checks the process.
@@ -52,7 +56,9 @@ mod stdiotransport {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{EXITING_PARENT, FIXTURE, STUBBORN, is_alive, pid_after, wait_for};
+    use super::{
+        EXITING_PARENT, EXITING_WRAPPER, FIXTURE, STUBBORN, is_alive, pid_after, wait_for,
+    };
     use pi_durable_rs_mcp::client::{ClientState, McpClient, McpClientOptions, McpRequestOptions};
 
     #[tokio::test]
@@ -177,6 +183,44 @@ mod stdiotransport {
             transport.close().await;
             assert!(wait_for(|| !is_alive(helper), 2_000).await);
             assert_eq!(close_events.load(Ordering::SeqCst), 1);
+        };
+        let outcome = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(result)).await;
+        // SAFETY: kill has no memory effects.
+        unsafe {
+            libc::kill(helper as libc::pid_t, libc::SIGKILL);
+        }
+        if let Err(panic) = outcome {
+            std::panic::resume_unwind(panic);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kills_the_children_of_a_server_that_exited_on_its_own_before_any_close() {
+        let transport = StdioTransport::new(StdioTransportOptions {
+            command: "sh".to_string(),
+            args: Some(vec![EXITING_WRAPPER.to_string()]),
+            ..StdioTransportOptions::default()
+        });
+        let close_events = Arc::new(AtomicUsize::new(0));
+        let counter = close_events.clone();
+        let _ = transport.on_close(Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        transport.start().await.unwrap();
+        let mut helper = None;
+        wait_for(
+            || {
+                helper = pid_after(&transport.stderr(), "helper");
+                helper.is_some()
+            },
+            2_000,
+        )
+        .await;
+        let helper = helper.expect("the server reports its helper");
+        let result = async {
+            assert!(wait_for(|| close_events.load(Ordering::SeqCst) == 1, 2_000).await);
+            assert!(wait_for(|| !is_alive(helper), 2_000).await);
         };
         let outcome = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(result)).await;
         // SAFETY: kill has no memory effects.

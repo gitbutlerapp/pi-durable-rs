@@ -395,6 +395,11 @@ impl McpTransport for StdioTransport {
                 }
             };
             tokio::join!(wait, stdout, stderr);
+            // A server that ended on its own can leave children behind (a wrapper's server, a helper with pipes of
+            // its own); `close()` signals the group only while it knows the child.
+            if USE_PROCESS_GROUPS && !shared.state.lock().closed {
+                kill_process_tree(&handle, Signal::Term);
+            }
             // Not on exit: children of the server can outlive it while still holding its pipes.
             if let Some(pid) = group {
                 LIVE_PROCESS_GROUPS.lock().remove(&pid);
