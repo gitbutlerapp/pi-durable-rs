@@ -1956,19 +1956,16 @@ pub fn anthropic_messages_streams(settings: AnthropicMessagesSettings) -> Provid
     let simple = settings.clone();
     ProviderStreams {
         stream: Arc::new(move |model, context, options| {
-            let claude_code_tool_names = settings.claude_code_tool_names;
-            let options = match (options, claude_code_tool_names) {
-                (None, None) => None,
-                (options, claude_code_tool_names) => {
-                    let mut options = options
-                        .map(AnthropicOptions::from_provider_options)
-                        .unwrap_or_default();
-                    options.claude_code_tool_names =
-                        options.claude_code_tool_names.or(claude_code_tool_names);
-                    Some(options)
-                }
-            };
-            stream_anthropic(model, context, options)
+            if options.is_none() && settings.claude_code_tool_names.is_none() {
+                return stream_anthropic(model, context, None);
+            }
+            let mut options = options
+                .map(AnthropicOptions::from_provider_options)
+                .unwrap_or_default();
+            options.claude_code_tool_names = options
+                .claude_code_tool_names
+                .or(settings.claude_code_tool_names);
+            stream_anthropic(model, context, Some(options))
         }),
         stream_simple: Arc::new(move |model, context, options| {
             stream_simple_with(model, context, &simple, options)

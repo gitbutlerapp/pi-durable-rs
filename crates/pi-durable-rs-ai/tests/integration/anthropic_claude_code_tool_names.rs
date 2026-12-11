@@ -9,11 +9,12 @@ use std::sync::Arc;
 use futures::FutureExt;
 use parking_lot::Mutex;
 use pi_durable_rs_ai::api::anthropic_messages::{
-    AnthropicMessagesSettings, AnthropicOptions, stream_anthropic,
+    AnthropicMessagesSettings, AnthropicOptions, stream, stream_anthropic,
 };
 use pi_durable_rs_ai::providers::anthropic::anthropic_provider;
 use pi_durable_rs_ai::types::{
-    Context, FetchFunction, Model, SimpleStreamOptions, StreamOptions, TranscriptContext,
+    Context, FetchFunction, JsonObject, Model, ProviderStreamOptions, SimpleStreamOptions,
+    StreamOptions, TranscriptContext,
 };
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use serde_json::{Value, json};
@@ -152,6 +153,30 @@ async fn stream_simple_with_provider(settings: Option<AnthropicMessagesSettings>
     payloads.lock()[0].clone()
 }
 
+/// A `stream` request with `extra` as its provider options, through a provider created with `settings`.
+async fn stream_with_provider(
+    settings: Option<AnthropicMessagesSettings>,
+    extra: JsonObject,
+) -> Value {
+    let (payloads, options) = oauth_request();
+    let provider = anthropic_provider(settings);
+    let options = ProviderStreamOptions {
+        base: options,
+        extra,
+    };
+    (provider.stream)(&model(), &transcript(), Some(options))
+        .result()
+        .await;
+    payloads.lock()[0].clone()
+}
+
+/// Extra provider options that set `claudeCodeToolNames`.
+fn claude_code_tool_names(value: bool) -> JsonObject {
+    let mut extra = JsonObject::new();
+    extra.insert("claudeCodeToolNames".to_owned(), json!(value));
+    extra
+}
+
 async fn stream_keeping_names() -> Value {
     let (payloads, options) = oauth_request();
     let options = AnthropicOptions {
@@ -197,6 +222,57 @@ mod claude_code_tool_names_under_a_claude_subscription {
         let payload = stream_keeping_names().await;
         assert_eq!(
             sent_tool_names(&payload),
+            json!({ "tools": ["read"], "calls": ["read"] })
+        );
+    }
+
+    #[tokio::test]
+    async fn sends_tools_under_their_own_names_through_stream_from_a_provider_set_not_to_rename_them()
+     {
+        let _env = lock_env_async().await;
+        let payload = stream_with_provider(
+            Some(AnthropicMessagesSettings {
+                claude_code_tool_names: Some(false),
+            }),
+            JsonObject::new(),
+        )
+        .await;
+        assert_eq!(
+            sent_tool_names(&payload),
+            json!({ "tools": ["read"], "calls": ["read"] })
+        );
+    }
+
+    #[tokio::test]
+    async fn sends_tools_under_claude_codes_names_when_one_request_asks_for_it_from_a_provider_set_not_to()
+     {
+        let _env = lock_env_async().await;
+        let payload = stream_with_provider(
+            Some(AnthropicMessagesSettings {
+                claude_code_tool_names: Some(false),
+            }),
+            claude_code_tool_names(true),
+        )
+        .await;
+        assert_eq!(
+            sent_tool_names(&payload),
+            json!({ "tools": ["Read"], "calls": ["Read"] })
+        );
+    }
+
+    #[tokio::test]
+    async fn reads_whether_to_rename_tools_from_a_request_s_extra_options() {
+        let _env = lock_env_async().await;
+        let (payloads, options) = oauth_request();
+        let options = ProviderStreamOptions {
+            base: options,
+            extra: claude_code_tool_names(false),
+        };
+        stream(&model(), &transcript(), Some(options))
+            .result()
+            .await;
+        assert_eq!(
+            sent_tool_names(&payloads.lock()[0]),
             json!({ "tools": ["read"], "calls": ["read"] })
         );
     }
