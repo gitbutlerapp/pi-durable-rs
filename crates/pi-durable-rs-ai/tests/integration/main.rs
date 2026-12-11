@@ -3,6 +3,7 @@
 
 mod anthropic_auth_token;
 mod anthropic_cache_write_1h_cost;
+mod anthropic_claude_code_tool_names;
 mod anthropic_eager_tool_input_compat;
 mod anthropic_empty_thinking_signature_compat;
 mod anthropic_error_tool_result_images;

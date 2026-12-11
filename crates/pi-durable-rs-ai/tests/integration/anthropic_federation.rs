@@ -174,7 +174,7 @@ fn auth_context(env: &[(&'static str, &'static str)]) -> Arc<Env> {
 }
 
 async fn resolve_with_env(env: &[(&'static str, &'static str)]) -> Option<AuthResult> {
-    let provider = anthropic_provider();
+    let provider = anthropic_provider(None);
     let auth = provider.auth.api_key.as_ref().unwrap();
     (auth.resolve)(ApiKeyAuthInput {
         ctx: auth_context(env),
@@ -349,7 +349,7 @@ mod anthropic_workload_identity_federation {
             auth_context: Some(auth_context(&federation_env())),
             ..CreateModelsOptions::default()
         }));
-        models.set_provider(anthropic_provider());
+        models.set_provider(anthropic_provider(None));
         let mock = MockState::default();
         let mut options = ModelsSimpleStreamOptions::default();
         options.base.fetch = Some(mock.fetch());

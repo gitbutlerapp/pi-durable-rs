@@ -179,7 +179,7 @@ fn builtin_apis() -> [(Api, ProviderStreams); 2] {
     [
         (
             "anthropic-messages".to_owned(),
-            pi_durable_rs_ai::providers::anthropic::anthropic_messages_api(),
+            pi_durable_rs_ai::providers::anthropic::anthropic_messages_api(None),
         ),
         (
             "openai-codex-responses".to_owned(),

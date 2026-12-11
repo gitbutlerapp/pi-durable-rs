@@ -29,7 +29,7 @@ async fn main() -> Result<(), AbortReason> {
     let context = BACKGROUND_CONTEXT.clone();
 
     let models = create_models(None);
-    models.set_provider(anthropic_provider());
+    models.set_provider(anthropic_provider(None));
 
     let harness = <dyn Harness>::open(
         Arc::new(MemoryStorage::new()),

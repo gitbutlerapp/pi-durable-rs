@@ -136,7 +136,7 @@ mod oauth_through_models_getauth_lazy_load_chain {
             credentials: Some(Arc::new(credentials)),
             ..CreateModelsOptions::default()
         }));
-        models.set_provider(anthropic_provider());
+        models.set_provider(anthropic_provider(None));
 
         let model = models.get_models(Some("anthropic")).remove(0);
         let result = models

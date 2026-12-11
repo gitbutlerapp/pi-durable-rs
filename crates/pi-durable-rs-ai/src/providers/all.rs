@@ -241,7 +241,7 @@ pub fn get_all_builtin_models(provider: &str) -> Vec<AnyModel> {
 /// All built-in providers, freshly constructed.
 pub fn builtin_providers() -> Vec<Provider> {
     vec![
-        anthropic_provider(),
+        anthropic_provider(None),
         openai_codex_provider(),
         typesafe_provider(),
     ]

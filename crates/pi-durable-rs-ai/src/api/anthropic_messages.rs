@@ -60,10 +60,10 @@ use crate::session_resources::register_session_resource_cleanup;
 use crate::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream,
     FetchFunction, ImageContent, JsonObject, Message, MessageJson, Model, ProviderEnv,
-    ProviderError, ProviderHeaders, ProviderResponse, ProviderStreamOptions, SimpleStreamOptions,
-    StopReason, StreamOptions, TextContent, TextOrImageContent, ThinkingContent, Tool, ToolCall,
-    ToolCallArguments, ToolChoice, ToolResultMessage, TranscriptContext, Usage, UsageCost,
-    UserMessageContent, global_fetch,
+    ProviderError, ProviderHeaders, ProviderResponse, ProviderStreamOptions, ProviderStreams,
+    SimpleStreamOptions, StopReason, StreamOptions, TextContent, TextOrImageContent,
+    ThinkingContent, Tool, ToolCall, ToolCallArguments, ToolChoice, ToolResultMessage,
+    TranscriptContext, Usage, UsageCost, UserMessageContent, global_fetch,
 };
 use crate::utils::diagnostics::{AssistantMessageDiagnostic, DiagnosticErrorInfo};
 use crate::utils::error_body::{SdkError, with_cause_detail};
@@ -733,7 +733,7 @@ fn record_thread_reply(
     thread: &PreparedThreadRequest,
     params: &MessageCreateParamsStreaming,
     output: &AssistantMessage,
-    is_oauth: bool,
+    claude_code_tool_names: bool,
     allow_empty_signature: bool,
 ) -> Result<(), ProviderError> {
     // `responseModel` is set only when a fallback model answered; the server does not store those
@@ -750,7 +750,7 @@ fn record_thread_reply(
     );
     let reply: Vec<Value> = convert_messages(
         &transformed,
-        is_oauth,
+        claude_code_tool_names,
         None,
         allow_empty_signature,
         None,
@@ -819,6 +819,18 @@ pub struct AnthropicOptions {
     /// choices; `{ type: "tool", name }` forces a specific tool.
     /// Default: omitted (Anthropic default behavior, currently equivalent to auto).
     pub tool_choice: Option<Value>,
+    /// With an OAuth token (Claude Pro/Max), send tools under Claude Code's names (`bash` as `Bash`, `read` as
+    /// `Read`, ...), so the model sees those names. Tool calls in the reply are mapped back to the request's tool
+    /// names.
+    /// Default: true.
+    pub claude_code_tool_names: Option<bool>,
+}
+
+/// Settings applied to every request of `anthropic_messages_streams()`; a request's own options win.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnthropicMessagesSettings {
+    /// `AnthropicOptions::claude_code_tool_names`.
+    pub claude_code_tool_names: Option<bool>,
 }
 
 impl std::ops::Deref for AnthropicOptions {
@@ -841,6 +853,7 @@ impl AnthropicOptions {
             effort: string("effort"),
             thinking_display: string("thinkingDisplay"),
             interleaved_thinking: flag("interleavedThinking"),
+            claude_code_tool_names: flag("claudeCodeToolNames"),
             tool_choice: extra
                 .get("toolChoice")
                 .filter(|value| !value.is_null())
@@ -1352,6 +1365,8 @@ async fn run_stream(
     );
     let client = created.client;
     let is_oauth = created.is_oauth_token;
+    let claude_code_tool_names =
+        is_oauth && options.and_then(|options| options.claude_code_tool_names) != Some(false);
     let send = Sender {
         client: &client,
         request_options: RequestOptions {
@@ -1627,7 +1642,7 @@ async fn run_stream(
                             .content
                             .push(AssistantContent::ToolCall(ToolCall::new(
                                 content_block["id"].as_str().unwrap_or_default(),
-                                if is_oauth {
+                                if claude_code_tool_names {
                                     from_claude_code_name(name, Some(current_tools))
                                 } else {
                                     name.to_owned()
@@ -1849,7 +1864,7 @@ async fn run_stream(
             thread,
             &params,
             output,
-            is_oauth,
+            claude_code_tool_names,
             compat.allow_empty_signature,
         )?;
     }
@@ -1928,6 +1943,47 @@ pub fn stream_simple(
     context: &TranscriptContext,
     options: Option<SimpleStreamOptions>,
 ) -> AssistantMessageEventStream {
+    stream_simple_with(
+        model,
+        context,
+        &AnthropicMessagesSettings::default(),
+        options,
+    )
+}
+
+/// `stream` and `stream_simple` with `settings` applied to every request; a request's own options win.
+pub fn anthropic_messages_streams(settings: AnthropicMessagesSettings) -> ProviderStreams {
+    let simple = settings.clone();
+    ProviderStreams {
+        stream: Arc::new(move |model, context, options| {
+            let claude_code_tool_names = settings.claude_code_tool_names;
+            let options = match (options, claude_code_tool_names) {
+                (None, None) => None,
+                (options, claude_code_tool_names) => {
+                    let mut options = options
+                        .map(AnthropicOptions::from_provider_options)
+                        .unwrap_or_default();
+                    options.claude_code_tool_names =
+                        options.claude_code_tool_names.or(claude_code_tool_names);
+                    Some(options)
+                }
+            };
+            stream_anthropic(model, context, options)
+        }),
+        stream_simple: Arc::new(move |model, context, options| {
+            stream_simple_with(model, context, &simple, options)
+        }),
+        fetch_deferred: None,
+        cancel_deferred: None,
+    }
+}
+
+fn stream_simple_with(
+    model: &Model,
+    context: &TranscriptContext,
+    settings: &AnthropicMessagesSettings,
+    options: Option<SimpleStreamOptions>,
+) -> AssistantMessageEventStream {
     let api_key = options.as_ref().and_then(|options| options.api_key.clone());
     let headers = options
         .as_ref()
@@ -1951,6 +2007,7 @@ pub fn stream_simple(
                     ToolChoice::None => "none",
                 })
             }),
+        claude_code_tool_names: settings.claude_code_tool_names,
         ..AnthropicOptions::default()
     };
     let Some(reasoning) = options.as_ref().and_then(|options| options.reasoning) else {
@@ -2264,6 +2321,8 @@ fn build_params(
         options.and_then(|options| options.env.as_ref()),
     );
     let compat = get_anthropic_compat(model);
+    let claude_code_tool_names =
+        is_oauth_token && options.and_then(|options| options.claude_code_tool_names) != Some(false);
     let initial_system_message = get_initial_system_message(&context.messages);
     let initial_system_text = initial_system_message
         .map(get_system_message_text)
@@ -2285,7 +2344,7 @@ fn build_params(
      -> Result<Vec<BetaTool>, ProviderError> {
         let definitions = convert_tools(
             tools,
-            is_oauth_token,
+            claude_code_tool_names,
             compat.supports_eager_tool_input_streaming,
             compat.supports_strict_tools,
             tool_cache_control,
@@ -2321,7 +2380,7 @@ fn build_params(
     let inline_definitions = |tools: &[Tool]| convert_tool_definitions(tools, None);
     let converted = convert_messages(
         conversation_messages,
-        is_oauth_token,
+        claude_code_tool_names,
         cache_control.as_ref(),
         compat.allow_empty_signature,
         effort_messages.then_some(model.provider.as_str()),
@@ -2560,7 +2619,7 @@ type ConvertToolDefinitions<'a> = dyn Fn(&[Tool]) -> Result<Vec<BetaTool>, Provi
 
 fn convert_messages(
     transformed_messages: &[Message],
-    is_oauth_token: bool,
+    claude_code_tool_names: bool,
     cache_control: Option<&CacheControlEphemeral>,
     allow_empty_signature: bool,
     managed_provider: Option<&str>,
@@ -2604,7 +2663,7 @@ fn convert_messages(
                             "type": "tool_removal",
                             "tool": {
                                 "type": "tool_reference",
-                                "name": if is_oauth_token { to_claude_code_name(&tool.name) } else { tool.name.clone() },
+                                "name": if claude_code_tool_names { to_claude_code_name(&tool.name) } else { tool.name.clone() },
                             },
                         }));
                     }
@@ -2717,7 +2776,7 @@ fn convert_messages(
                             blocks.push(json!({
                                 "type": "tool_use",
                                 "id": block.id,
-                                "name": if is_oauth_token { to_claude_code_name(&block.name) } else { block.name.clone() },
+                                "name": if claude_code_tool_names { to_claude_code_name(&block.name) } else { block.name.clone() },
                                 "input": block.arguments.to_value(),
                             }));
                         }
@@ -2882,7 +2941,7 @@ fn is_anthropic_strict_unsupported_keyword(key: &str, value: &Value) -> bool {
 
 fn convert_tools(
     tools: &[Tool],
-    is_oauth_token: bool,
+    claude_code_tool_names: bool,
     supports_eager_tool_input_streaming: bool,
     supports_strict_tools: bool,
     cache_control: Option<&CacheControlEphemeral>,
@@ -2937,7 +2996,7 @@ fn convert_tools(
         let mut definition = Map::new();
         definition.insert(
             "name".to_owned(),
-            json!(if is_oauth_token {
+            json!(if claude_code_tool_names {
                 to_claude_code_name(&tool.name)
             } else {
                 tool.name.clone()

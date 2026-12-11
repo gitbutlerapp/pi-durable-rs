@@ -183,7 +183,7 @@ fn env(vars: &[(&'static str, &'static str)]) -> Arc<Env> {
 }
 
 async fn resolve(vars: &[(&'static str, &'static str)]) -> Option<AuthResult> {
-    let provider = anthropic_provider();
+    let provider = anthropic_provider(None);
     let auth = provider.auth.api_key.as_ref().unwrap();
     (auth.resolve)(ApiKeyAuthInput {
         ctx: env(vars),
@@ -216,7 +216,7 @@ fn models_with(vars: &[(&'static str, &'static str)]) -> Arc<dyn MutableModels> 
         auth_context: Some(env(vars)),
         ..CreateModelsOptions::default()
     }));
-    models.set_provider(anthropic_provider());
+    models.set_provider(anthropic_provider(None));
     models
 }
 

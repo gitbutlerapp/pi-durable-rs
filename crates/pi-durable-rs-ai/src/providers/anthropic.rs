@@ -5,7 +5,7 @@ use std::sync::Arc;
 use futures::FutureExt;
 use indexmap::IndexMap;
 
-use crate::api::anthropic_messages;
+use crate::api::anthropic_messages::{self, AnthropicMessagesSettings};
 use crate::auth::helpers::{LazyOAuthInput, lazy_oauth};
 use crate::auth::oauth::load::load_anthropic_oauth;
 use crate::auth::types::{
@@ -21,13 +21,16 @@ use crate::models::{CreateProviderOptions, Provider, ProviderApi, create_provide
 use crate::providers::anthropic_models::ANTHROPIC_MODELS;
 use crate::types::{AnyModel, ProviderEnv, ProviderStreams};
 
-/// The `anthropic-messages` API module as `ProviderStreams`.
-pub fn anthropic_messages_api() -> ProviderStreams {
-    ProviderStreams {
-        stream: Arc::new(anthropic_messages::stream),
-        stream_simple: Arc::new(anthropic_messages::stream_simple),
-        fetch_deferred: None,
-        cancel_deferred: None,
+/// The `anthropic-messages` API module as `ProviderStreams`; `settings` apply to every request.
+pub fn anthropic_messages_api(settings: Option<AnthropicMessagesSettings>) -> ProviderStreams {
+    match settings {
+        Some(settings) => anthropic_messages::anthropic_messages_streams(settings),
+        None => ProviderStreams {
+            stream: Arc::new(anthropic_messages::stream),
+            stream_simple: Arc::new(anthropic_messages::stream_simple),
+            fetch_deferred: None,
+            cancel_deferred: None,
+        },
     }
 }
 
@@ -143,7 +146,8 @@ fn anthropic_api_key_auth() -> ApiKeyAuth {
     }
 }
 
-pub fn anthropic_provider() -> Provider {
+/// The Anthropic provider; `settings` apply to every request, such as `claude_code_tool_names: Some(false)`.
+pub fn anthropic_provider(settings: Option<AnthropicMessagesSettings>) -> Provider {
     create_provider(CreateProviderOptions {
         id: "anthropic".to_owned(),
         name: Some("Anthropic".to_owned()),
@@ -163,7 +167,7 @@ pub fn anthropic_provider() -> Provider {
             .cloned()
             .map(AnyModel::Chat)
             .collect(),
-        api: Some(ProviderApi::Single(anthropic_messages_api())),
+        api: Some(ProviderApi::Single(anthropic_messages_api(settings))),
         ..CreateProviderOptions::default()
     })
     .expect("the anthropic provider has an API")
@@ -278,7 +282,7 @@ mod tests {
 
     #[test]
     fn lists_the_anthropic_catalog() {
-        let provider = anthropic_provider();
+        let provider = anthropic_provider(None);
         assert_eq!(provider.name, "Anthropic");
         assert_eq!(
             provider.base_url.as_deref(),
