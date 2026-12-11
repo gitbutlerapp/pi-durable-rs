@@ -254,6 +254,7 @@ pub fn create_read_tool(options: ReadToolOptions) -> ToolRegistration {
         ),
         parameters: READ_SCHEMA.clone(),
         constrained_sampling: None,
+        namespace: None,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,

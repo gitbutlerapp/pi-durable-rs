@@ -319,6 +319,7 @@ mod with_the_pi_images_processor {
                 description: "A picture".to_owned(),
                 parameters: obj(Vec::<(String, Property)>::new()).into_value(),
                 constrained_sampling: None,
+                namespace: None,
                 replay: None,
                 execution_mode: None,
                 prepare_arguments: None,

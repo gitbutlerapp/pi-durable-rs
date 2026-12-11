@@ -59,6 +59,7 @@ where
 
 fn tool(name: &str, execute: ToolExecute, replay: Option<ToolReplay>) -> ToolRegistration {
     define_tool(ToolRegistration {
+        namespace: None,
         name: name.to_owned(),
         description: name.to_owned(),
         parameters: parameters(),

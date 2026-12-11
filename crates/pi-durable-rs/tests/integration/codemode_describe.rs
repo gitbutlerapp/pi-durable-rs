@@ -28,6 +28,7 @@ struct Extra {
     deferred: bool,
     callers: Option<Vec<ToolCaller>>,
     structured_output_schema: Option<Value>,
+    namespace: Option<ToolNamespace>,
 }
 
 fn tool(name: &str, description: &str, extra: Extra) -> ToolRegistration {
@@ -36,6 +37,7 @@ fn tool(name: &str, description: &str, extra: Extra) -> ToolRegistration {
         description: description.to_owned(),
         parameters: obj([("path", str().description("File path").into())]).into_value(),
         constrained_sampling: None,
+        namespace: extra.namespace,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,
@@ -167,6 +169,59 @@ mod code_mode_description_and_section {
             ),
             Some(namespaces.to_owned())
         );
+    }
+
+    #[test]
+    fn puts_a_tool_in_its_own_namespace_over_its_extension_s_and_lists_the_tools_namespaces_too() {
+        let slack = ToolNamespace {
+            name: "mcp__slack".to_owned(),
+            description: "Slack MCP server".to_owned(),
+            instructions: None,
+        };
+        let issues = tool(
+            "list_issues",
+            "List issues.",
+            Extra {
+                namespace: Some(github()),
+                ..Extra::default()
+            },
+        );
+        let channels = tool(
+            "list_channels",
+            "List channels.",
+            Extra {
+                namespace: Some(slack.clone()),
+                ..Extra::default()
+            },
+        );
+        let other = tool("other", "Another tool.", Extra::default());
+        let extensions = [extension(
+            "mcp",
+            vec![issues.clone(), channels.clone(), other.clone()],
+            Some(ToolNamespace {
+                name: "mcp".to_owned(),
+                description: "MCP".to_owned(),
+                instructions: None,
+            }),
+        )];
+        let map = namespaces_of(&extensions);
+        assert_eq!(map.get("list_issues").copied(), Some(&github()));
+        assert_eq!(map.get("list_channels").copied(), Some(&slack));
+        assert_eq!(
+            map.get("other").map(|namespace| namespace.name.as_str()),
+            Some("mcp")
+        );
+        let section = codemode_section(
+            SectionTools {
+                callable: &[issues, channels, other],
+                offered: &[],
+            },
+            &extensions,
+            0,
+        )
+        .unwrap();
+        assert!(section.contains("- mcp__github: GitHub MCP server"));
+        assert!(section.contains("- mcp__slack: Slack MCP server"));
     }
 
     #[test]

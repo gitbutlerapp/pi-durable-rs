@@ -620,6 +620,7 @@ mod tool_output {
             description: name.to_owned(),
             parameters: obj(Vec::<(String, Property)>::new()).into_value(),
             constrained_sampling: None,
+            namespace: None,
             replay: Some(replay),
             execution_mode: None,
             prepare_arguments: None,

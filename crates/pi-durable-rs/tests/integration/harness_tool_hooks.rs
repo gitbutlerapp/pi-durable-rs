@@ -339,6 +339,7 @@ fn tool(
         description: name.to_owned(),
         parameters: parameters(),
         constrained_sampling: None,
+        namespace: None,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,

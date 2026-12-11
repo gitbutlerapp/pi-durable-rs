@@ -240,6 +240,7 @@ pub(crate) fn tool(name: &str, description: &str, execute: ToolExecute) -> ToolR
         description: description.to_owned(),
         parameters: no_parameters(),
         constrained_sampling: None,
+        namespace: None,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,

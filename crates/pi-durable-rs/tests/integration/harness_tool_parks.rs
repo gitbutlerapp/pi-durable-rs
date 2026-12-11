@@ -122,6 +122,7 @@ fn tool(name: &str, execute: ToolExecute, extra: Extra) -> ToolRegistration {
         description: name.to_owned(),
         parameters: obj(Vec::<(String, Property)>::new()).into_value(),
         constrained_sampling: None,
+        namespace: None,
         replay: extra.replay,
         execution_mode: None,
         prepare_arguments: None,

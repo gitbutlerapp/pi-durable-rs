@@ -54,6 +54,7 @@ mod structured_output {
             description: name.to_owned(),
             parameters: empty_parameters(),
             constrained_sampling: None,
+            namespace: None,
             replay: None,
             execution_mode: None,
             prepare_arguments: None,

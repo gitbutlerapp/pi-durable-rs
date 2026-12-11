@@ -183,6 +183,7 @@ mod harnessoptions_models_and_settings_as_functions {
             description: "Records api.models before and after the host swaps it".to_owned(),
             parameters: obj(Vec::<(String, Property)>::new()).into_value(),
             constrained_sampling: None,
+            namespace: None,
             replay: None,
             execution_mode: None,
             prepare_arguments: None,

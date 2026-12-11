@@ -68,6 +68,7 @@ pub fn create_tool_search_tool() -> ToolRegistration {
         description: TOOL_SEARCH_DESCRIPTION.clone(),
         parameters: TOOL_SEARCH_SCHEMA.clone(),
         constrained_sampling: None,
+        namespace: None,
         replay: Some(ToolReplay::Safe),
         execution_mode: None,
         prepare_arguments: None,

@@ -2280,6 +2280,7 @@ mod owned_conversations_from_tools_and_supervisors {
             description: description.to_owned(),
             parameters,
             constrained_sampling: None,
+            namespace: None,
             replay: None,
             execution_mode: None,
             prepare_arguments: None,

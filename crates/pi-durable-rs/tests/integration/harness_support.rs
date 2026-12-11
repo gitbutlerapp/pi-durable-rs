@@ -28,6 +28,7 @@ pub fn tool(name: &str, description: Option<&str>) -> ToolRegistration {
         description: description.map_or_else(|| format!("{name} tool"), str::to_owned),
         parameters: obj(Vec::<(String, Property)>::new()).into_value(),
         constrained_sampling: None,
+        namespace: None,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,

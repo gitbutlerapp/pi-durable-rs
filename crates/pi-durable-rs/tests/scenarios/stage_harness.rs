@@ -1936,6 +1936,7 @@ fn build_tool(
         ),
         name,
         constrained_sampling: None,
+        namespace: None,
         replay: spec.replay,
         execution_mode: spec.execution_mode,
         prepare_arguments: None,
@@ -2237,6 +2238,7 @@ fn mcp_server_extension(
                 .to_owned(),
             parameters: Value::Object(normalize_mcp_input_schema(tool.input_schema())),
             constrained_sampling: None,
+            namespace: None,
             replay: Some(if read_only {
                 ToolReplay::Safe
             } else {

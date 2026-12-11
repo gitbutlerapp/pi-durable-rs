@@ -862,6 +862,9 @@ pub struct ToolRegistration {
     pub description: String,
     pub parameters: JsonValue,
     pub constrained_sampling: Option<ToolConstrainedSampling>,
+    /// The tool's own code-mode namespace, over its extension's: an extension whose tools fall into several namespaces
+    /// (one per MCP server) declares each with its tools.
+    pub namespace: Option<ToolNamespace>,
     /// Whether an interrupted execution may rerun on recovery. Default `unsafe`.
     pub replay: Option<ToolReplay>,
     /// Default: the settings' `toolExecution`. One sequential call makes its whole round sequential.
@@ -908,6 +911,7 @@ impl std::fmt::Debug for ToolRegistration {
             .field("name", &self.name)
             .field("description", &self.description)
             .field("parameters", &self.parameters)
+            .field("namespace", &self.namespace)
             .field("replay", &self.replay)
             .field("execution_mode", &self.execution_mode)
             .field("callers", &self.callers)

@@ -101,8 +101,8 @@ fn discovery_namespace(namespace: &ToolNamespace) -> DiscoveryNamespace<'_> {
     }
 }
 
-/// The namespace of each tool the extensions bring, by tool name: its extension's `namespace`. A tool several
-/// extensions name belongs to the first one's (with none when the first declares none).
+/// The namespace of each tool the extensions bring, by tool name: its own `namespace`, else its extension's. A tool
+/// several extensions name belongs to the first one's (with none when it and the first declare none).
 pub fn namespaces_of<T: AsToolRegistration>(
     extensions: &[Arc<Extension<T>>],
 ) -> HashMap<&str, &ToolNamespace> {
@@ -110,11 +110,16 @@ pub fn namespaces_of<T: AsToolRegistration>(
     let mut seen = HashSet::new();
     for extension in extensions {
         for tool in extension.tools.iter().flatten() {
-            let name = tool.registration().name.as_str();
+            let registration = tool.registration();
+            let name = registration.name.as_str();
             if !seen.insert(name) {
                 continue;
             }
-            if let Some(namespace) = &extension.namespace {
+            if let Some(namespace) = registration
+                .namespace
+                .as_ref()
+                .or(extension.namespace.as_ref())
+            {
                 namespaces.insert(name, namespace);
             }
         }
@@ -122,13 +127,16 @@ pub fn namespaces_of<T: AsToolRegistration>(
     namespaces
 }
 
-/// The namespaces the extensions declare, by name (the first declaration of a name wins), sorted by name.
+/// The namespaces the extensions declare, theirs and their tools' own, by name (the first declaration of a name wins),
+/// sorted by name.
 pub fn declared_namespaces<T: AsToolRegistration>(
     extensions: &[Arc<Extension<T>>],
 ) -> Vec<&ToolNamespace> {
     let mut by_name: IndexMap<&str, &ToolNamespace> = IndexMap::new();
     for extension in extensions {
-        if let Some(namespace) = &extension.namespace {
+        let tools = extension.tools.iter().flatten();
+        let own = tools.filter_map(|tool| tool.registration().namespace.as_ref());
+        for namespace in extension.namespace.iter().chain(own) {
             by_name.entry(&namespace.name).or_insert(namespace);
         }
     }

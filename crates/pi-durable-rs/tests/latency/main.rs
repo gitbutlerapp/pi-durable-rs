@@ -79,6 +79,7 @@ fn noop() -> ToolRegistration {
         description: "noop".to_owned(),
         parameters: obj(Vec::<(String, Property)>::new()).into_value(),
         constrained_sampling: None,
+        namespace: None,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,

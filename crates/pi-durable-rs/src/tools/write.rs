@@ -86,6 +86,7 @@ pub fn create_write_tool() -> ToolRegistration {
         description: "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.".to_owned(),
         parameters: WRITE_SCHEMA.clone(),
         constrained_sampling: None,
+        namespace: None,
         replay: None,
         execution_mode: None,
         prepare_arguments: None,
