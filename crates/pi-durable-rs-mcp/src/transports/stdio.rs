@@ -9,7 +9,7 @@
 //! - Signals go out with `libc::kill` by pid, so the task that waits for the child keeps it. `child.kill` after
 //!   the child was reaped does nothing, as in Node.
 //! - The `process.once("exit")` hook is a `libc::atexit` handler. On Windows `std::process::exit` ends the process
-//!   with `ExitProcess`, which runs no such handler, so there it runs only when `main` returns.
+//!   with `ExitProcess`, which runs no such handler, so a Windows host should return from `main` instead.
 //! - A spawn error Node emits as the child's `error` event (EACCES, EAGAIN, EMFILE, ENFILE, ENOENT, such as
 //!   `spawn foo ENOENT`) rejects `start()`, and the transport then emits close, as Node's child emits `close` after
 //!   its `error`. Any other spawn error (`spawn ENOEXEC`) Node throws from `spawn`, so `start()` rejects with it and
@@ -46,6 +46,10 @@ const USE_PROCESS_GROUPS: bool = cfg!(unix);
 static LIVE_SERVERS: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 static EXIT_HOOK_INSTALLED: std::sync::Once = std::sync::Once::new();
 
+/// Hides a console program's window by giving it a console of its own.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Signal {
     Term,
@@ -68,14 +72,7 @@ fn kill_process_tree(child: &ChildHandle, signal: Signal) {
         }
         // Windows has no graceful signals, and cross-spawn runs `.cmd` shims through cmd.exe; killing only
         // that would leave the server running.
-        // Windows makes handles uninheritable unless asked, so std's spawn is safe there.
-        #[allow(clippy::disallowed_types)]
-        let _ = std::process::Command::new("taskkill")
-            .args(["/pid", &child.pid.to_string(), "/T", "/F"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
+        let _ = taskkill_tree([child.pid]).spawn_blocking();
     }
     #[cfg(unix)]
     {
@@ -103,6 +100,22 @@ fn kill_process_tree(child: &ChildHandle, signal: Signal) {
     }
 }
 
+/// `taskkill /F /T` for `pids`: ends each process with everything it started.
+#[cfg(windows)]
+fn taskkill_tree(pids: impl IntoIterator<Item = u32>) -> Command {
+    let mut command = Command::new("taskkill");
+    command.args(["/F", "/T"]);
+    for pid in pids {
+        command.arg("/PID").arg(pid.to_string());
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
 extern "C" fn kill_live_servers() {
     let Some(servers) = LIVE_SERVERS.try_lock() else {
         return;
@@ -112,26 +125,19 @@ extern "C" fn kill_live_servers() {
     }
     #[cfg(windows)]
     {
-        let mut command = Command::new("taskkill");
-        command.args(["/F", "/T"]);
-        for pid in servers.iter() {
-            command.arg("/PID").arg(pid.to_string());
-        }
         // Once this process exits, a job object it runs in may end the servers, after which taskkill /T no longer
-        // finds what a wrapper such as cmd.exe started, so wait for it. CREATE_NO_WINDOW gives it a console of its
-        // own, so a console close does not end it too.
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(0x0800_0000);
-        let Ok(mut taskkill) = command.spawn_blocking() else {
+        // finds what a wrapper such as cmd.exe started, so wait for it. Its own console, from CREATE_NO_WINDOW,
+        // keeps a console close from ending it too.
+        let Ok(mut taskkill) = taskkill_tree(servers.iter().copied()).spawn_blocking() else {
             return;
         };
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         while matches!(taskkill.try_wait(), Ok(None)) {
             if std::time::Instant::now() >= deadline {
                 let _ = taskkill.kill();
+                // Reaping it here leaves its drop nothing to do. A drop that spawns a thread to reap it could panic,
+                // and a panic inside atexit aborts the process.
+                let _ = taskkill.wait();
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -183,6 +189,10 @@ pub struct StdioTransportOptions {
 
 type WriteRequest = (Vec<u8>, oneshot::Sender<Result<(), McpTransportError>>);
 
+/// An MCP server started as a child process, spoken to over its stdin and stdout.
+///
+/// Servers still running when the host exits are killed with their children. A Windows host should return from `main`
+/// rather than call `std::process::exit`, whose `ExitProcess` skips that and leaves the servers' trees running.
 pub struct StdioTransport {
     pub options: StdioTransportOptions,
     shared: Arc<StdioShared>,
@@ -266,7 +276,7 @@ impl StdioTransport {
         #[cfg(unix)]
         command.process_group(0);
         #[cfg(windows)]
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW, Node's windowsHide.
+        command.creation_flags(CREATE_NO_WINDOW);
         command
     }
 }
