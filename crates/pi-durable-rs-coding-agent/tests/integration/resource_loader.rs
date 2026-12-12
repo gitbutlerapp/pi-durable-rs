@@ -269,6 +269,75 @@ Project skill",
         }
     }
 
+    mod loadprojectcontextfiles_same_file_through_different_paths {
+        use super::*;
+
+        fn paths(files: &[ContextFile]) -> Vec<&str> {
+            files.iter().map(|file| file.path.as_str()).collect()
+        }
+
+        // https://github.com/earendil-works/pi/issues/12534
+        #[cfg(unix)]
+        #[test]
+        fn should_load_the_global_context_once_when_the_agent_dir_is_a_symlink_to_an_ancestor() {
+            let f = setup();
+            let shared_dir = join(&f.temp_dir, "shared");
+            let project_dir = join(&shared_dir, "project");
+            let linked_agent_dir = join(&f.temp_dir, "linked-agent");
+            fs::create_dir_all(&project_dir).unwrap();
+            write(&join(&shared_dir, "AGENTS.md"), "shared instructions");
+            symlink(&shared_dir, &linked_agent_dir).unwrap();
+
+            let files = agents_files(&project_dir, &linked_agent_dir);
+
+            assert_eq!(paths(&files), [join(&linked_agent_dir, "AGENTS.md")]);
+        }
+
+        // https://github.com/earendil-works/pi/issues/8116
+        #[cfg(unix)]
+        #[test]
+        fn should_load_an_ancestor_context_once_when_it_symlinks_to_the_global_file() {
+            let f = setup();
+            write(&join(&f.agent_dir, "AGENTS.md"), "global instructions");
+            symlink(join(&f.agent_dir, "AGENTS.md"), join(&f.cwd, "AGENTS.md")).unwrap();
+
+            let files = agents_files(&f.cwd, &f.agent_dir);
+
+            assert_eq!(paths(&files), [join(&f.agent_dir, "AGENTS.md")]);
+        }
+
+        // https://github.com/earendil-works/pi/issues/13004
+        #[cfg(windows)]
+        #[test]
+        fn should_load_the_global_context_once_when_the_agent_dir_differs_from_disk_only_in_casing()
+        {
+            let f = setup();
+            let demo_dir = join(&f.temp_dir, "Demo");
+            let project_dir = join(&demo_dir, "proj");
+            fs::create_dir_all(&project_dir).unwrap();
+            write(&join(&demo_dir, "AGENTS.md"), "demo instructions");
+
+            let files = agents_files(&project_dir, &join(&f.temp_dir, "demo"));
+
+            let contents: Vec<&str> = files.iter().map(|file| file.content.as_str()).collect();
+            assert_eq!(contents, ["demo instructions"]);
+        }
+
+        #[test]
+        fn should_keep_distinct_files_with_identical_content() {
+            let f = setup();
+            write(&join(&f.agent_dir, "AGENTS.md"), "same instructions");
+            write(&join(&f.cwd, "AGENTS.md"), "same instructions");
+
+            let files = agents_files(&f.cwd, &f.agent_dir);
+
+            assert_eq!(
+                paths(&files),
+                [join(&f.agent_dir, "AGENTS.md"), join(&f.cwd, "AGENTS.md")]
+            );
+        }
+    }
+
     mod loadprojectcontextfiles_nested_worktree_dedup {
         use super::*;
 

@@ -15,6 +15,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::auth_storage::ErrnoException;
+use super::source_info::get_resource_path_key;
 use crate::utils::paths::{
     FileUrlToPathError, PathInputOptions, canonicalize_path, is_path_within, native, paths_equal,
     resolve_path,
@@ -226,10 +227,13 @@ pub fn load_project_context_files(
     let resolved_agent_dir = resolve_path(&options.agent_dir, None, &PathInputOptions::default())?;
 
     let mut context_files: Vec<ContextFile> = Vec::new();
-    let mut seen_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // Keyed by real path and platform casing: the agent dir can name an ancestor's
+    // file through a symlink or, on Windows, in different casing (`C:\Temp\demo`
+    // vs `C:\Temp\Demo`), and the same file must be injected only once.
+    let mut seen_path_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     if let Some(global_context) = load_context_file_from_dir(&resolved_agent_dir) {
-        seen_paths.insert(global_context.path.clone());
+        seen_path_keys.insert(get_resource_path_key(&global_context.path));
         context_files.push(global_context);
     }
 
@@ -254,9 +258,8 @@ pub fn load_project_context_files(
         };
         if let Some(context_file) = context_file
             && !is_shadowed
-            && !seen_paths.contains(&context_file.path)
+            && seen_path_keys.insert(get_resource_path_key(&context_file.path))
         {
-            seen_paths.insert(context_file.path.clone());
             ancestor_context_files.insert(0, context_file);
         }
 
