@@ -49,6 +49,7 @@ mod overflow;
 mod pre_generation_error;
 mod provider_error_response;
 mod provider_retry;
+mod qwen_token_plan_models;
 mod reasoning_options;
 mod retry;
 mod sampling_options;
