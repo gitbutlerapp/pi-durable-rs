@@ -27,13 +27,14 @@ The `test-hooks` features of the crates are unstable and only for the tests of t
 ## Versions
 
 `main` follows pi's `main`. Each pi release gets a tag here and a new minor version of the crates. The pi release a
-version follows is in its build metadata: `0.3.0+pi.1.9.1` follows pi 1.9.1.
+version follows is in its build metadata: `0.4.0+pi.1.10.0` follows pi 1.10.0.
 
 | pi-durable-rs | pi |
 |---|---|
 | 0.1.0 | 1.8.0 |
 | 0.2.0 | 1.9.0 |
 | 0.3.0 | 1.9.1 |
+| 0.4.0 | 1.10.0 |
 
 ## Development
 
