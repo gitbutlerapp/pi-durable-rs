@@ -121,6 +121,25 @@ mod the_origin_of_an_abort {
         );
     }
 
+    #[test]
+    fn stays_the_first_a_second_abort_from_another_source_changes_neither_its_origin_nor_its_reason()
+     {
+        let attempt = AbortController::new();
+        let caller = AbortController::new();
+        let call = AbortController::new();
+        attempt.abort(Some(error("sealed")));
+        caller.abort(Some(error("released")));
+        abort_from(&call, attempt.signal());
+        abort_from(&call, caller.signal());
+        assert_eq!(
+            (
+                abort_origin(call.signal()),
+                call.signal().reason().unwrap().to_string()
+            ),
+            (attempt.signal().clone(), "sealed".to_owned())
+        );
+    }
+
     #[tokio::test]
     async fn keeps_nothing_of_a_linked_signal_once_it_is_dropped_gc() {
         let source = AbortController::new();

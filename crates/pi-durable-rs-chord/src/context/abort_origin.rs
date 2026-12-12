@@ -12,8 +12,12 @@ use pi_durable_rs_js::abort::{AbortController, AbortSignal};
 #[derive(Clone)]
 struct Origin(AbortSignal);
 
-/// Aborts `linked` with `source`'s reason, remembering `source` as what aborted it.
+/// Aborts `linked` with `source`'s reason, remembering `source` as what aborted it; nothing when `linked` is aborted
+/// already: its first cause stays its cause.
 pub fn abort_from(linked: &AbortController, source: &AbortSignal) {
+    if linked.signal().aborted() {
+        return;
+    }
     linked.signal().attach(Origin(source.clone()));
     linked.abort(source.reason());
 }
