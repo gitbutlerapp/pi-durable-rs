@@ -1111,17 +1111,27 @@ mod the_pi_images_node_entry {
     #[tokio::test]
     async fn gives_the_same_result_as_the_calling_thread_and_keeps_the_caller_s_bytes() {
         let in_thread = create(CreateOptions::default()).await;
-        let png = noisy_png(1100, 1100);
+        // Over the byte limit, so re-encoded as JPEG: the path of a 1100x1100 noisy PNG under the default limits, without
+        // its seconds of encoding.
+        let png = noisy_png(300, 300);
+        let limits = ImageLimits {
+            max_bytes: 200_000.0,
+            ..DEFAULT_IMAGE_LIMITS
+        };
         let copy = png.clone();
         let threaded = in_thread
-            .prepare(png.clone(), "image/png", DEFAULT_IMAGE_LIMITS)
+            .prepare(png.clone(), "image/png", limits)
             .await
             .unwrap();
         let inline = create(calling_thread())
             .await
-            .prepare(png.clone(), "image/png", DEFAULT_IMAGE_LIMITS)
+            .prepare(png.clone(), "image/png", limits)
             .await
             .unwrap();
+        assert_eq!(
+            threaded.as_ref().map(|image| image.mime_type.as_str()),
+            Some("image/jpeg")
+        );
         assert_eq!(threaded, inline);
         assert_eq!(png, copy);
     }
