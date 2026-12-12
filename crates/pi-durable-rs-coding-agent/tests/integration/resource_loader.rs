@@ -8,8 +8,7 @@
 //!   same files through the package manager's auto-discovery and calls `loadSkills` with `includeDefaults: false`.
 
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
+use std::path::Path;
 
 use pi_durable_rs_coding_agent::core::diagnostics::{
     ResourceCollision, ResourceDiagnostic, ResourceDiagnosticType, ResourceType,
@@ -24,6 +23,23 @@ use pi_durable_rs_coding_agent::core::skills::{LoadSkillsOptions, LoadSkillsResu
 
 fn join(dir: &str, name: &str) -> String {
     format!("{dir}/{name}")
+}
+
+/// Windows has separate file and directory links, so this picks one from the target, as Node's `symlinkSync` does
+/// without a type.
+fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        if target.as_ref().is_dir() {
+            std::os::windows::fs::symlink_dir(target, link)
+        } else {
+            std::os::windows::fs::symlink_file(target, link)
+        }
+    }
 }
 
 fn write(path: &str, content: &str) {
@@ -277,7 +293,6 @@ Project skill",
         }
 
         // https://github.com/earendil-works/pi/issues/12534
-        #[cfg(unix)]
         #[test]
         fn should_load_the_global_context_once_when_the_agent_dir_is_a_symlink_to_an_ancestor() {
             let f = setup();
@@ -294,7 +309,6 @@ Project skill",
         }
 
         // https://github.com/earendil-works/pi/issues/8116
-        #[cfg(unix)]
         #[test]
         fn should_load_an_ancestor_context_once_when_it_symlinks_to_the_global_file() {
             let f = setup();
