@@ -210,6 +210,11 @@ mod getsupportedthinkinglevels {
         includes_xhigh_for_openai_codex_models("gpt-6.2-sol");
     }
 
+    #[test]
+    fn includes_xhigh_for_openai_codex_gpt_6_3_astra_models() {
+        includes_xhigh_for_openai_codex_models("gpt-6.3-astra");
+    }
+
     fn includes_xhigh_and_max_for_openai_models(model_id: &str) {
         let model = model("openai", model_id);
         assert_eq!(
@@ -248,7 +253,7 @@ mod getsupportedthinkinglevels {
         includes_xhigh_and_max_for_openai_models("gpt-6.1-terra");
     }
 
-    // OpenAI and Codex reject reasoning.effort "none" for GPT-6.1 Sol and GPT-6.2.
+    // OpenAI and Codex reject reasoning.effort "none" for GPT-6.1 Sol, GPT-6.2, and GPT-6.3 Astra.
     fn does_not_support_off(model_id: &str) {
         let expected: [(&str, &[&str]); 3] = [
             ("openai", &["low", "medium", "high", "xhigh", "max"]),
@@ -285,6 +290,11 @@ mod getsupportedthinkinglevels {
     #[test]
     fn does_not_support_off_for_gpt_6_2_sol() {
         does_not_support_off("gpt-6.2-sol");
+    }
+
+    #[test]
+    fn does_not_support_off_for_gpt_6_3_astra() {
+        does_not_support_off("gpt-6.3-astra");
     }
 
     // GPT-6.1 Terra accepts reasoning.effort "none" but, like GPT-6.1 Sol, rejects "minimal".
@@ -395,6 +405,15 @@ mod getsupportedthinkinglevels {
             "gpt-6.2-sol",
             [2.0, 10.0, 0.1, 2.5],
             500000.0,
+        );
+    }
+
+    #[test]
+    fn includes_official_metadata_for_openai_and_codex_gpt_6_3_astra() {
+        includes_official_metadata_for_openai_and_codex(
+            "gpt-6.3-astra",
+            [8.0, 40.0, 0.4, 10.0],
+            272000.0,
         );
     }
 

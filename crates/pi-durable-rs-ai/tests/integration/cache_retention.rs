@@ -331,5 +331,10 @@ mod cache_retention_pi_cache_retention {
         fn does_not_enable_cache_warming_from_the_documented_ttl_alone_for_gpt_6_2_sol() {
             does_not_enable_cache_warming_from_the_documented_ttl_alone_for("gpt-6.2-sol");
         }
+
+        #[test]
+        fn does_not_enable_cache_warming_from_the_documented_ttl_alone_for_gpt_6_3_astra() {
+            does_not_enable_cache_warming_from_the_documented_ttl_alone_for("gpt-6.3-astra");
+        }
     }
 }

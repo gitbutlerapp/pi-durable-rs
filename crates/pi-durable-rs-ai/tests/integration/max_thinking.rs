@@ -216,4 +216,9 @@ mod max_thinking_level {
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_sol() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6.2-sol").await;
     }
+
+    #[tokio::test]
+    async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_3_astra() {
+        sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6.3-astra").await;
+    }
 }
