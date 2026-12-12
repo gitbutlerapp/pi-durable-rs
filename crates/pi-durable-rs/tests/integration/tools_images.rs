@@ -1094,25 +1094,22 @@ mod the_pi_images_node_entry {
     }
 
     #[tokio::test]
-    async fn keeps_the_caller_s_bytes_whatever_holds_them_a_buffer_a_pooled_buffer_a_uint8array() {
+    async fn keeps_the_caller_s_bytes() {
         let in_thread = create(CreateOptions::default()).await;
         let png = encode(8, 6, Format::Png);
-        let inputs = [png.clone(), png[..].to_vec(), png.clone()];
-        for input in inputs {
-            let prepared = in_thread
-                .prepare(input.clone(), "image/png", DEFAULT_IMAGE_LIMITS)
-                .await
-                .unwrap();
-            assert_eq!(prepared.unwrap().mime_type, "image/png");
-            assert_eq!(input, png);
-        }
+        let copy = png.clone();
+        let prepared = in_thread
+            .prepare(png.clone(), "image/png", DEFAULT_IMAGE_LIMITS)
+            .await
+            .unwrap();
+        assert_eq!(prepared.unwrap().mime_type, "image/png");
+        assert_eq!(png, copy);
     }
 
     #[tokio::test]
     async fn gives_the_same_result_as_the_calling_thread_and_keeps_the_caller_s_bytes() {
         let in_thread = create(CreateOptions::default()).await;
-        // Over the byte limit, so re-encoded as JPEG: the path of a 1100x1100 noisy PNG under the default limits, without
-        // its seconds of encoding.
+        // Over the 200,000 byte limit, so re-encoded as JPEG, the same path a large PNG takes under the default limits.
         let png = noisy_png(300, 300);
         let limits = ImageLimits {
             max_bytes: 200_000.0,
@@ -1128,10 +1125,7 @@ mod the_pi_images_node_entry {
             .prepare(png.clone(), "image/png", limits)
             .await
             .unwrap();
-        assert_eq!(
-            threaded.as_ref().map(|image| image.mime_type.as_str()),
-            Some("image/jpeg")
-        );
+        assert_eq!(threaded.as_ref().unwrap().mime_type, "image/jpeg");
         assert_eq!(threaded, inline);
         assert_eq!(png, copy);
     }
