@@ -29,8 +29,6 @@ pub struct PathInputOptions {
     pub expand_tilde: Option<bool>,
     /// Home directory used for `~` expansion. Defaults to `os.homedir()`.
     pub home_dir: Option<String>,
-    /// Strip a leading `@`, used for CLI @file paths.
-    pub strip_at_prefix: bool,
     /// Normalize unicode space variants to regular spaces.
     pub normalize_unicode_spaces: bool,
 }
@@ -208,9 +206,6 @@ pub fn normalize_path(
             |c: char| UNICODE_SPACES.contains(&c) || c == IDEOGRAPHIC_SPACE,
             " ",
         );
-    }
-    if options.strip_at_prefix && normalized.starts_with('@') {
-        normalized.remove(0);
     }
     if platform() == "win32" {
         normalized = normalize_windows_shell_path(&normalized);
@@ -1198,21 +1193,32 @@ mod tests {
         }
 
         #[test]
+        fn keeps_a_leading_at() {
+            let options = PathInputOptions {
+                normalize_unicode_spaces: true,
+                ..defaults()
+            };
+            assert_eq!(
+                normalize_path("@types/global.d.ts", &options).unwrap(),
+                "@types/global.d.ts"
+            );
+        }
+
+        #[test]
         fn applies_the_input_options() {
             let options = PathInputOptions {
                 trim: true,
-                strip_at_prefix: true,
                 normalize_unicode_spaces: true,
                 home_dir: Some("/home/me".to_owned()),
                 ..defaults()
             };
             assert_eq!(
-                normalize_path("  @file\u{00A0}name\u{3000}x.txt ", &options).unwrap(),
+                normalize_path("  file\u{00A0}name\u{3000}x.txt ", &options).unwrap(),
                 "file name x.txt"
             );
             #[cfg(unix)]
             assert_eq!(
-                normalize_path("@~/notes.md", &options).unwrap(),
+                normalize_path("~/notes.md", &options).unwrap(),
                 "/home/me/notes.md"
             );
             let options = PathInputOptions {

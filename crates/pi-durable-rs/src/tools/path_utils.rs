@@ -12,20 +12,12 @@ const NARROW_NO_BREAK_SPACE: &str = "\u{202F}";
 
 static AM_PM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i) (AM|PM)\.").unwrap());
 
-fn normalize_tool_path(path: &str) -> String {
-    let normalized = UNICODE_SPACES.replace_all(path, " ");
-    match normalized.strip_prefix('@') {
-        Some(rest) => rest.to_owned(),
-        None => normalized.into_owned(),
-    }
-}
-
 pub async fn resolve_tool_path(
     env: &dyn ExecutionEnv,
     path: &str,
     context: &Context,
 ) -> Result<String, AbortReason> {
-    env.absolute_path(&normalize_tool_path(path), context)
+    env.absolute_path(&UNICODE_SPACES.replace_all(path, " "), context)
         .await
         .map_err(AbortReason::error)
 }
@@ -76,20 +68,27 @@ mod tests {
     use super::*;
     use crate::tools::env::testing::LocalEnv;
 
-    #[test]
-    fn normalizes_unicode_spaces_and_a_leading_at() {
-        assert_eq!(normalize_tool_path("@a\u{00A0}b\u{202F}c"), "a b c");
-        assert_eq!(normalize_tool_path("a@b"), "a@b");
+    #[tokio::test]
+    async fn resolves_relative_paths_against_the_cwd_with_unicode_spaces_as_spaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = LocalEnv::new("local", dir.path());
+        let resolved = resolve_tool_path(&*env, "sub/a\u{00A0}b\u{202F}c", &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        assert_eq!(resolved, dir.path().join("sub/a b c").to_string_lossy());
     }
 
     #[tokio::test]
-    async fn resolves_relative_paths_against_the_cwd() {
+    async fn keeps_a_leading_at_of_a_path() {
         let dir = tempfile::tempdir().unwrap();
         let env = LocalEnv::new("local", dir.path());
-        let resolved = resolve_tool_path(&*env, "@sub/file.txt", &BACKGROUND_CONTEXT)
+        let resolved = resolve_tool_path(&*env, "@types/global.d.ts", &BACKGROUND_CONTEXT)
             .await
             .unwrap();
-        assert_eq!(resolved, dir.path().join("sub/file.txt").to_string_lossy());
+        assert_eq!(
+            resolved,
+            dir.path().join("@types/global.d.ts").to_string_lossy()
+        );
     }
 
     #[tokio::test]
