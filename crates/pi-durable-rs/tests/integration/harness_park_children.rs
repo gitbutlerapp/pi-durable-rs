@@ -892,11 +892,12 @@ mod submissions_that_notify_a_task {
             vec![
                 (
                     "sleep",
-                    phase_to(|| NextTaskState::Sleeping {
-                        checkpoint: json!({ "phase": "woke" }),
-                        until: None,
-                        signals: Some(vec![SUBMISSION_SETTLED.to_any().key("settled").unwrap()]),
-                        key_order: Default::default(),
+                    phase_to(|| {
+                        NextTaskState::sleeping(
+                            json!({ "phase": "woke" }),
+                            None,
+                            Some(vec![SUBMISSION_SETTLED.to_any().key("settled").unwrap()]),
+                        )
                     }),
                 ),
                 (
@@ -1071,14 +1072,15 @@ mod submissions_that_notify_a_task {
             vec![
                 (
                     "sleep",
-                    phase_to(|| NextTaskState::Sleeping {
-                        checkpoint: json!({ "phase": "woke" }),
-                        until: None,
-                        signals: Some(vec![
-                            SUBMISSION_SETTLED.to_any().key("one").unwrap(),
-                            SUBMISSION_SETTLED.to_any().key("two").unwrap(),
-                        ]),
-                        key_order: Default::default(),
+                    phase_to(|| {
+                        NextTaskState::sleeping(
+                            json!({ "phase": "woke" }),
+                            None,
+                            Some(vec![
+                                SUBMISSION_SETTLED.to_any().key("one").unwrap(),
+                                SUBMISSION_SETTLED.to_any().key("two").unwrap(),
+                            ]),
+                        )
                     }),
                 ),
                 ("woke", phase_to(|| completed(JsonValue::Null))),

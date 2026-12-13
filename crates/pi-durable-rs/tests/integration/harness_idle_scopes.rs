@@ -166,12 +166,11 @@ fn parker_task() -> JsonTask {
                     commit_next(
                         &runtime,
                         &ctx,
-                        NextTaskState::Sleeping {
-                            checkpoint: json!({ "phase": "woke" }),
-                            until: None,
-                            signals: Some(vec![wake_signal().key("go").unwrap()]),
-                            key_order: Default::default(),
-                        },
+                        NextTaskState::sleeping(
+                            json!({ "phase": "woke" }),
+                            None,
+                            Some(vec![wake_signal().key("go").unwrap()]),
+                        ),
                     )
                     .await
                 }),
@@ -201,12 +200,11 @@ fn deadline_parker_task() -> JsonTask {
                     commit_next(
                         &runtime,
                         &ctx,
-                        NextTaskState::Sleeping {
-                            checkpoint: json!({ "phase": "woke" }),
-                            until: task.input["until"].as_f64(),
-                            signals: signal.then(|| vec![wake_signal().key("go").unwrap()]),
-                            key_order: Default::default(),
-                        },
+                        NextTaskState::sleeping(
+                            json!({ "phase": "woke" }),
+                            task.input["until"].as_f64(),
+                            signal.then(|| vec![wake_signal().key("go").unwrap()]),
+                        ),
                     )
                     .await
                 }),

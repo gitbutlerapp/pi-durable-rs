@@ -720,11 +720,12 @@ mod parking_on_tasks {
         let phases: IndexMap<String, JsonPhase> = [
             (
                 "sleep".to_owned(),
-                phase_to(|| NextTaskState::Sleeping {
-                    checkpoint: json!({ "phase": "done" }),
-                    until: None,
-                    signals: Some(vec![DONE.key("child").unwrap()]),
-                    key_order: Default::default(),
+                phase_to(|| {
+                    NextTaskState::sleeping(
+                        json!({ "phase": "done" }),
+                        None,
+                        Some(vec![DONE.key("child").unwrap()]),
+                    )
                 }),
             ),
             (
@@ -1602,11 +1603,12 @@ mod deep_checkpoints {
         let phases: IndexMap<String, JsonPhase> = [
             (
                 "sleep".to_owned(),
-                phase_to(|| NextTaskState::Sleeping {
-                    checkpoint: json!({ "phase": "done" }),
-                    until: None,
-                    signals: Some(vec![DONE.key("child").unwrap()]),
-                    key_order: Default::default(),
+                phase_to(|| {
+                    NextTaskState::sleeping(
+                        json!({ "phase": "done" }),
+                        None,
+                        Some(vec![DONE.key("child").unwrap()]),
+                    )
                 }),
             ),
             (

@@ -75,17 +75,16 @@ pub static CODEMODE_DEADLINE_TASK: LazyLock<
                     .commit(
                         Box::new(move |_tx, _current| {
                             async move {
-                                Ok(Some(NextTaskState::Sleeping {
-                                    checkpoint: CodemodeDeadlineCheckpoint::End,
-                                    until: Some(until),
-                                    signals: Some(vec![disarm]),
-                                    key_order: KeyOrder::new([
-                                        "status",
-                                        "until",
-                                        "signals",
-                                        "checkpoint",
-                                    ]),
-                                }))
+                                Ok(Some(
+                                    NextTaskState::sleeping(
+                                        CodemodeDeadlineCheckpoint::End,
+                                        Some(until),
+                                        Some(vec![disarm]),
+                                    )
+                                    .with_key_order(
+                                        KeyOrder::new(["status", "until", "signals", "checkpoint"]),
+                                    ),
+                                ))
                             }
                             .boxed()
                         }),

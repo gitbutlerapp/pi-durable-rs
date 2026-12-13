@@ -1416,12 +1416,11 @@ fn examples() -> Examples {
                         runtime.commit(
                             task_change(move |_tx, _current| {
                                 async move {
-                                    Ok(Some(NextTaskState::Sleeping {
-                                        signals: Some(vec![answer.key("answer").map_err(thrown)?]),
-                                        until: Some(clock.now()? + 4.0 * HOUR),
-                                        checkpoint: AskCheckpoint::Answered,
-                                        key_order: Default::default(),
-                                    }))
+                                    Ok(Some(NextTaskState::sleeping(
+                                        AskCheckpoint::Answered,
+                                        Some(clock.now()? + 4.0 * HOUR),
+                                        Some(vec![answer.key("answer").map_err(thrown)?]),
+                                    )))
                                 }
                                 .boxed()
                             }),

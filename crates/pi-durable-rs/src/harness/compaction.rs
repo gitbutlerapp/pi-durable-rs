@@ -398,12 +398,11 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
                                 .set("retry", to_json(&retry)?)
                                 .map_err(AbortReason::error)?;
                         }
-                        return Ok(Some(NextTaskState::Sleeping {
-                            checkpoint: CompactionCheckpoint::Retry { request, until },
-                            until: Some(until),
-                            signals: None,
-                            key_order: KeyOrder::default(),
-                        }));
+                        return Ok(Some(NextTaskState::sleeping(
+                            CompactionCheckpoint::Retry { request, until },
+                            Some(until),
+                            None,
+                        )));
                     }
                     let text = summary_failure(&message);
                     fail_compaction_status(&live, runtime.task_id(), &text)?;

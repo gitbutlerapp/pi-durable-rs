@@ -623,6 +623,32 @@ pub enum NextTaskState<S = JsonValue, R = JsonValue> {
     },
 }
 
+impl<S, R> NextTaskState<S, R> {
+    /// A sleep until `until` or one of `signals`, stored with its keys in the declared order: `status`, `checkpoint`,
+    /// `until`, `signals`.
+    pub fn sleeping(
+        checkpoint: S,
+        until: Option<f64>,
+        signals: Option<Vec<SignalKey>>,
+    ) -> NextTaskState<S, R> {
+        NextTaskState::Sleeping {
+            checkpoint,
+            until,
+            signals,
+            key_order: KeyOrder::default(),
+        }
+    }
+
+    /// This state with its stored keys in `order`, `status` included, as the task's own state object has them. Only a
+    /// sleep keeps an order: any other state is returned as it is.
+    pub fn with_key_order(mut self, order: KeyOrder) -> NextTaskState<S, R> {
+        if let NextTaskState::Sleeping { key_order, .. } = &mut self {
+            *key_order = order;
+        }
+        self
+    }
+}
+
 /// Runs one checkpoint phase. It must commit a changed checkpoint or a terminal outcome through `runtime.commit()`;
 /// returning without durable progress faults the task.
 pub type PhaseHandler<I, S, R, H> = Arc<
@@ -1663,11 +1689,27 @@ impl<S: Serialize, R: Serialize> Serialize for TaskState<S, R> {
 /// A sleeping state keeps the order its keys were read in.
 impl<'de, S: Deserialize<'de>, R: Deserialize<'de>> Deserialize<'de> for TaskState<S, R> {
     fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
-        let (mut state, order) = deserialize_in_order(deserializer, TaskState::deserialize)?;
-        if let Self::Sleeping { key_order, .. } = &mut state {
+        let object = serde_json::Map::<String, JsonValue>::deserialize(deserializer)?;
+        let order = sleeping_key_order(&object);
+        let state =
+            TaskState::deserialize(JsonValue::Object(object)).map_err(serde::de::Error::custom)?;
+        Ok(state.read_in_order(order))
+    }
+}
+
+/// The order of a stored state's keys when it is a sleep, the only state that keeps one.
+fn sleeping_key_order(state: &serde_json::Map<String, JsonValue>) -> Option<KeyOrder> {
+    let sleeping = state.get("status").and_then(JsonValue::as_str) == Some("sleeping");
+    sleeping.then(|| KeyOrder::new(state.keys().map(String::as_str)))
+}
+
+impl<S, R> TaskState<S, R> {
+    /// This state, a sleep with the key `order` it was read with.
+    fn read_in_order(mut self, order: Option<KeyOrder>) -> TaskState<S, R> {
+        if let (TaskState::Sleeping { key_order, .. }, Some(order)) = (&mut self, order) {
             *key_order = order;
         }
-        Ok(state)
+        self
     }
 }
 
@@ -1746,6 +1788,11 @@ pub struct TaskRecord<I = JsonValue, S = JsonValue, R = JsonValue> {
     /// Set from `TaskOptions.abandonOnRestart`, always `true` when present. Immutable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abandon_on_restart: Option<bool>,
+    // The record's `Deserialize` reads the state's key order from the object it already holds.
+    #[serde(
+        deserialize_with = "TaskState::deserialize",
+        bound(deserialize = "S: Deserialize<'de>, R: Deserialize<'de>")
+    )]
     pub state: TaskState<S, R>,
     /// Wall-clock milliseconds of the first change to `running`, stamped by the Session. Kept through waits and
     /// recovery, so the span to `endedAt` includes them. Absent before the task first runs, and on records written by
@@ -1792,7 +1839,34 @@ const TASK_KEY_ORDER: &[&str] = &[
     "abortReason",
 ];
 
-keep_key_order!(TaskRecord<I, S, R>, TASK_KEY_ORDER);
+impl<I: Serialize, S: Serialize, R: Serialize> Serialize for TaskRecord<I, S, R> {
+    fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        let fields = TaskRecord::serialize(self, serde_json::value::Serializer);
+        serialize_in_order(fields, &self.key_order, TASK_KEY_ORDER, serializer)
+    }
+}
+
+/// A record keeps the order its keys were read in, and a sleeping state the order of its own.
+impl<'de, I, S, R> Deserialize<'de> for TaskRecord<I, S, R>
+where
+    I: serde::de::DeserializeOwned,
+    S: serde::de::DeserializeOwned,
+    R: serde::de::DeserializeOwned,
+{
+    fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
+        let object = serde_json::Map::<String, JsonValue>::deserialize(deserializer)?;
+        let order = KeyOrder::new(object.keys().map(String::as_str));
+        let state_order = object
+            .get("state")
+            .and_then(JsonValue::as_object)
+            .and_then(sleeping_key_order);
+        let mut record =
+            TaskRecord::deserialize(JsonValue::Object(object)).map_err(serde::de::Error::custom)?;
+        record.key_order = order;
+        record.state = record.state.read_in_order(state_order);
+        Ok(record)
+    }
+}
 
 /// A task's memos: name to JSON value.
 pub type Memos = serde_json::Map<String, JsonValue>;
@@ -3296,6 +3370,23 @@ mod tests {
         let stored = r#"{"status":"sleeping","until":5,"checkpoint":{"phase":"end"}}"#;
         let state: TaskState = serde_json::from_str(stored).unwrap();
         assert_eq!(pi_durable_rs_js::to_string(&state).unwrap(), stored);
+    }
+
+    #[test]
+    fn a_task_record_read_from_storage_writes_its_sleeping_states_order() {
+        let stored = r#"{"id":9,"conversationId":1,"kind":"pi.codemode.deadline","version":1,"input":{"until":5},"background":false,"abortRequested":false,"owner":3,"state":{"status":"sleeping","until":5,"checkpoint":{"phase":"end"}}}"#;
+        let record: TaskRecord = serde_json::from_str(stored).unwrap();
+        assert_eq!(pi_durable_rs_js::to_string(&record).unwrap(), stored);
+    }
+
+    #[test]
+    fn a_running_state_read_from_storage_writes_the_declared_order() {
+        let stored = r#"{"checkpoint":{"phase":"end"},"status":"running"}"#;
+        let state: TaskState = serde_json::from_str(stored).unwrap();
+        assert_eq!(
+            pi_durable_rs_js::to_string(&state).unwrap(),
+            r#"{"status":"running","checkpoint":{"phase":"end"}}"#
+        );
     }
 
     #[test]

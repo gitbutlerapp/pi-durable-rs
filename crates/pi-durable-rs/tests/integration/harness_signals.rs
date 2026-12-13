@@ -98,12 +98,11 @@ fn running(checkpoint: JsonValue) -> NextTaskState {
 
 /// A sleep at `checkpoint` on `Answer` under `keys`, until `until` when given.
 fn sleeping(checkpoint: JsonValue, keys: &[&str], until: Option<f64>) -> NextTaskState {
-    NextTaskState::Sleeping {
+    NextTaskState::sleeping(
         checkpoint,
         until,
-        signals: Some(keys.iter().map(|key| answer().key(key).unwrap()).collect()),
-        key_order: Default::default(),
-    }
+        Some(keys.iter().map(|key| answer().key(key).unwrap()).collect()),
+    )
 }
 
 fn string_error(error: TypeError) -> String {
@@ -714,12 +713,7 @@ mod sleeping_on_signals {
                         let next = if task.input["signals"] == json!(true) {
                             sleeping(json!({ "phase": "second" }), &["a"], None)
                         } else {
-                            NextTaskState::Sleeping {
-                                checkpoint: json!({ "phase": "second" }),
-                                until: None,
-                                signals: None,
-                                key_order: Default::default(),
-                            }
+                            NextTaskState::sleeping(json!({ "phase": "second" }), None, None)
                         };
                         commit_next(&runtime, &ctx, next).await
                     }),

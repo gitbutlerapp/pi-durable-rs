@@ -61,10 +61,10 @@ use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
 use crate::types::{
     CheckpointWhen, CommitChangeFn, CommitOptions, CommonDocDefinition, ConversationId,
     CreatableTask, DocArgs, DocFamilyDefinition, DocumentObserver, DocumentReader,
-    DocumentSemantics, DocumentWatch, EntryDraft, EntryId, EntryRecord, JsonObject, KeyOrder,
-    NextTaskState, ReportFrom, RunningTask, Task, TaskDefinition, TaskDocFamilyToken, TaskId,
-    TaskMigration, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRecord,
-    TaskRuntime, TaskState, Tx, TypedEntry, TypedEntryDraft, WakeReason,
+    DocumentSemantics, DocumentWatch, EntryDraft, EntryId, EntryRecord, JsonObject, NextTaskState,
+    ReportFrom, RunningTask, Task, TaskDefinition, TaskDocFamilyToken, TaskId, TaskMigration,
+    TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRecord, TaskRuntime, TaskState,
+    Tx, TypedEntry, TypedEntryDraft, WakeReason,
 };
 
 /// A model-issued call, read from its assistant entry, or a nested call a running tool made through `executeTool()`,
@@ -844,12 +844,11 @@ async fn park_at_gate(
                         slot.set("status", Json::from("sleeping"))
                             .map_err(draft_error)?;
                     }
-                    Ok(Some(NextTaskState::Sleeping {
-                        checkpoint: ToolTaskCheckpoint::Call,
+                    Ok(Some(NextTaskState::sleeping(
+                        ToolTaskCheckpoint::Call,
                         until,
                         signals,
-                        key_order: KeyOrder::default(),
-                    }))
+                    )))
                 }
                 .boxed()
             }),
@@ -2296,12 +2295,9 @@ async fn park(
                         too_deep_to_copy(pi_durable_rs_js::StackOverflow);
                     }
                     Ok(Some(match next {
-                        ToolPark::Sleep { until, signals, .. } => NextTaskState::Sleeping {
-                            checkpoint: parked,
-                            until,
-                            signals,
-                            key_order: KeyOrder::default(),
-                        },
+                        ToolPark::Sleep { until, signals, .. } => {
+                            NextTaskState::sleeping(parked, until, signals)
+                        }
                         ToolPark::Wait { on, policy, .. } => NextTaskState::Waiting {
                             checkpoint: parked,
                             on,

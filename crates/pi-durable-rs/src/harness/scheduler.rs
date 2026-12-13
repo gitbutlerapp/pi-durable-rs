@@ -5551,12 +5551,7 @@ impl InvocationRuntime {
                             tx,
                             &invocation,
                             &current,
-                            NextTaskState::Sleeping {
-                                checkpoint,
-                                until: Some(until),
-                                signals: None,
-                                key_order: KeyOrder::default(),
-                            },
+                            NextTaskState::sleeping(checkpoint, Some(until), None),
                             None,
                         )
                         .await
@@ -6850,13 +6845,7 @@ fn validate_sleep(
             current.id
         )));
     }
-    let NextTaskState::Sleeping {
-        checkpoint,
-        until,
-        signals,
-        ..
-    } = next
-    else {
+    let NextTaskState::Sleeping { until, .. } = next else {
         return Ok(());
     };
     if let Some(until) = until
@@ -6868,13 +6857,11 @@ fn validate_sleep(
             pi_durable_rs_js::number_to_string(*until)
         )));
     }
-    let state: TaskState = TaskState::Sleeping {
-        checkpoint: checkpoint.clone(),
-        until: *until,
-        signals: signals.clone(),
-        key_order: KeyOrder::default(),
-    };
-    check_sleep(&state, current.memos.as_ref(), current.id)
+    check_sleep(
+        &next_state(next.clone()),
+        current.memos.as_ref(),
+        current.id,
+    )
 }
 
 /// A sleeping record that cannot wake yet: no abort mark, no listed key with an unused value, `until` not reached.

@@ -625,12 +625,11 @@ mod recovery {
                         .commit(
                             Box::new(|_tx, _current| {
                                 async {
-                                    Ok(Some(NextTaskState::Sleeping {
-                                        checkpoint: json!({ "phase": "done" }),
-                                        until: None,
-                                        signals: Some(vec![go().key("go").unwrap()]),
-                                        key_order: Default::default(),
-                                    }))
+                                    Ok(Some(NextTaskState::sleeping(
+                                        json!({ "phase": "done" }),
+                                        None,
+                                        Some(vec![go().key("go").unwrap()]),
+                                    )))
                                 }
                                 .boxed()
                             }),
