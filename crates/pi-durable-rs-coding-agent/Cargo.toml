@@ -41,6 +41,7 @@ chrono = { workspace = true }
 parking_lot = { workspace = true }
 libc = { workspace = true }
 reqwest = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 pi-durable-rs-coding-agent = { path = ".", features = ["test-hooks"] }

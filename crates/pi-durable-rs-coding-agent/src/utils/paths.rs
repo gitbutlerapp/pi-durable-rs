@@ -6,12 +6,16 @@
 //!   `test-hooks` feature, which pi-coding-agent's own tests turn on.
 //! - `url.fileURLToPath` is [`file_url_to_path`] for the file URLs `normalizePath` accepts. It throws in
 //!   Node, so [`normalize_path`] and [`resolve_path`] return a [`FileUrlToPathError`] with Node's message.
+//! - `url.pathToFileURL(path).href` is `path_to_file_url`, which the `url` crate encodes as Node does.
 //! - `getFileRevision` reads `dev`, `ino` and the nanosecond times on Unix. Elsewhere `dev` and `ino` are 0 and the
 //!   times are the modification time, which std reads.
 //! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.
 
 #[cfg(feature = "test-hooks")]
 use std::cell::Cell;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use super::child_process::{SpawnSyncOptions, StdioOption, spawn_process_sync};
 
@@ -275,6 +279,38 @@ pub fn format_path_relative_to_cwd_or_absolute(
     Ok(shown.split(native::SEP).collect::<Vec<_>>().join("/"))
 }
 
+/// `/(:\d+(:\d+)?|#L\d+(-L?\d+)?)$/`.
+static LINE_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(:[0-9]+(:[0-9]+)?|#L[0-9]+(-L?[0-9]+)?)$").expect("a valid regex")
+});
+
+/// URL a terminal can open for a Markdown link href, resolving file paths against cwd; `None` when it points nowhere.
+pub fn resolve_link_url(href: &str, cwd: &str) -> Result<Option<String>, FileUrlToPathError> {
+    if has_openable_scheme(href) {
+        return Ok(Some(href.to_owned()));
+    }
+    // Agents link files with a line suffix (`a.ts:12`, `a.ts#L12`) that terminals cannot open.
+    let file_path = LINE_SUFFIX.replace(href, "");
+    if file_path.is_empty() {
+        return Ok(None);
+    }
+    let absolute_path = resolve_path(&file_path, Some(cwd), &PathInputOptions::default())?;
+    if !std::path::Path::new(&absolute_path).exists() {
+        return Ok(None);
+    }
+    Ok(path_to_file_url(&absolute_path))
+}
+
+/// `/^(https?|mailto|file):/i`.
+fn has_openable_scheme(href: &str) -> bool {
+    ["http:", "https:", "mailto:", "file:"]
+        .iter()
+        .any(|scheme| {
+            href.get(..scheme.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
+        })
+}
+
 pub fn mark_path_ignored_by_cloud_sync(path: &str) {
     let attrs: &[&str] = match platform() {
         "darwin" => &["com.dropbox.ignored", "com.apple.fileprovider.ignore#P"],
@@ -381,6 +417,20 @@ pub fn file_url_to_path(url: &str) -> Result<String, FileUrlToPathError> {
     } else {
         file_url_to_posix_path(&host, &pathname)
     }
+}
+
+/// `url.pathToFileURL(path).href`, on the real platform as Node's is. `None` for a Windows path no file URL can name,
+/// where Node throws.
+pub(crate) fn path_to_file_url(path: &str) -> Option<String> {
+    let resolved = native::resolve(&[path]);
+    // `path.resolve` drops a trailing separator, which Node puts back.
+    let is_directory = path.ends_with('/') || (cfg!(windows) && path.ends_with('\\'));
+    let url = if is_directory {
+        url::Url::from_directory_path(&resolved)
+    } else {
+        url::Url::from_file_path(&resolved)
+    };
+    url.ok().map(String::from)
 }
 
 /// The WHATWG URL parser's host and serialized path of a `file://` URL.
@@ -884,20 +934,6 @@ mod tests {
         std::env::temp_dir().to_string_lossy().into_owned()
     }
 
-    #[cfg(unix)]
-    fn path_to_file_url(path: &str) -> String {
-        let mut url = String::from("file://");
-        for byte in path.bytes() {
-            match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'.' | b'_' | b'~' => {
-                    url.push(byte as char);
-                }
-                _ => url.push_str(&format!("%{byte:02X}")),
-            }
-        }
-        url
-    }
-
     mod path_comparison {
         use super::*;
 
@@ -1113,7 +1149,7 @@ mod tests {
                 native::resolve(&[&cwd, "subdir/file.txt"])
             );
             assert_eq!(
-                resolve("subdir/file.txt", &path_to_file_url(&cwd)),
+                resolve("subdir/file.txt", &path_to_file_url(&cwd).unwrap()),
                 native::resolve(&[&cwd, "subdir/file.txt"])
             );
         }
@@ -1129,7 +1165,7 @@ mod tests {
             let file_path = native::join(&[&dir, "file with spaces.txt"]);
             assert_eq!(
                 resolve(
-                    &path_to_file_url(&file_path),
+                    &path_to_file_url(&file_path).unwrap(),
                     &native::join(&[&dir, "base"])
                 ),
                 native::resolve(&[&file_path])
@@ -1229,6 +1265,51 @@ mod tests {
                 normalize_path("~/notes.md", &options).unwrap(),
                 "~/notes.md"
             );
+        }
+    }
+
+    mod resolve_link_url {
+        use super::*;
+
+        #[test]
+        fn keeps_urls_a_terminal_can_open() {
+            assert_eq!(
+                resolve_link_url("https://pi.dev/", "/repo").unwrap(),
+                Some("https://pi.dev/".to_owned())
+            );
+            assert_eq!(
+                resolve_link_url("mailto:a@b.c", "/repo").unwrap(),
+                Some("mailto:a@b.c".to_owned())
+            );
+        }
+
+        #[test]
+        fn resolves_existing_file_paths_against_cwd_and_drops_line_suffixes() {
+            let dir = tempfile::Builder::new()
+                .prefix("pi-paths-")
+                .tempdir()
+                .unwrap();
+            let dir = dir.path().to_string_lossy().into_owned();
+            let file = native::join(&[&dir, "notes.md"]);
+            std::fs::write(&file, "").unwrap();
+            let url = Some(path_to_file_url(&file).unwrap());
+            assert_eq!(resolve_link_url("notes.md", &dir).unwrap(), url);
+            assert_eq!(resolve_link_url("notes.md:12", &dir).unwrap(), url);
+            assert_eq!(resolve_link_url("notes.md#L3-L5", &dir).unwrap(), url);
+            assert_eq!(resolve_link_url(&file, "/elsewhere").unwrap(), url);
+        }
+
+        #[test]
+        fn returns_none_for_links_that_point_nowhere() {
+            let dir = tempfile::Builder::new()
+                .prefix("pi-paths-")
+                .tempdir()
+                .unwrap();
+            let dir = dir.path().to_string_lossy().into_owned();
+            assert_eq!(resolve_link_url("missing.md", &dir).unwrap(), None);
+            assert_eq!(resolve_link_url("\u{2026}", &dir).unwrap(), None);
+            assert_eq!(resolve_link_url("#section", &dir).unwrap(), None);
+            assert_eq!(resolve_link_url("vscode://file/x", &dir).unwrap(), None);
         }
     }
 
