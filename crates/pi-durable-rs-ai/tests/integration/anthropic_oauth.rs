@@ -104,7 +104,8 @@ mod anthropic_oauth {
         let _sequential = SEQUENTIAL.lock().await;
         let auth_url = Arc::new(Mutex::new(String::new()));
         let calls = Arc::new(AtomicUsize::new(0));
-        let _stub = stub_global_fetch(fetch_mock(&calls, |request| {
+        let fetch_auth_url = auth_url.clone();
+        let _stub = stub_global_fetch(fetch_mock(&calls, move |request| {
             assert_eq!(
                 get_url(request),
                 "https://platform.claude.com/v1/oauth/token"
@@ -116,9 +117,18 @@ mod anthropic_oauth {
                 Some("authorization_code")
             );
             assert_eq!(body_text(&body, "code").as_deref(), Some("manual-code"));
+            // The callback port is 53692 unless another socket holds it, such as another test process's: compare
+            // with the redirect_uri the auth URL announced.
+            let redirect_uri = body_text(&body, "redirect_uri").unwrap_or_default();
             assert_eq!(
-                body_text(&body, "redirect_uri").as_deref(),
-                Some("http://localhost:53692/callback")
+                Some(redirect_uri.clone()),
+                search_param(&fetch_auth_url.lock(), "redirect_uri")
+            );
+            assert!(
+                regex::Regex::new(r"^http://localhost:\d+/callback$")
+                    .unwrap()
+                    .is_match(&redirect_uri),
+                "{redirect_uri}"
             );
             token_response("access-token", "refresh-token")
         }));
