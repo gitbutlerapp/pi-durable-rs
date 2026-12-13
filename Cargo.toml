@@ -89,5 +89,5 @@ opt-level = 1
 # The commit of pi (https://github.com/earendil-works/pi) the crates follow, and the newest pi release at or
 # before it.
 [workspace.metadata.pi]
-commit = "8d3d0b452c1f4fabe4bdd277df1a5dc616523fc2"
+commit = "a514508d17d74a8327222a3815ef8defe5085d81"
 release = "1.10.0"
