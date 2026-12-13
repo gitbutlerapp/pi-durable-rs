@@ -106,7 +106,7 @@ use crate::harness::types::{
 use crate::types::{
     CommonDocDefinition, ConversationDocToken, DocArgs, DocDefinition, DocumentFork,
     DocumentHistory, DocumentSemantics, Id, JoinPolicy, TaskDocToken, TaskId, TaskOptions,
-    TaskOwnership, TaskState, Tx,
+    TaskOwnership, TaskRecord, TaskState, Tx,
 };
 
 /// Version of everything in this module that turns stored results into what a script sees: result mapping, globals,
@@ -746,17 +746,18 @@ enum Event {
 }
 
 /// Why a tool call runs: replayed from the journal, or live.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum Purpose {
     Replay,
     Launch,
 }
 
 /// A nested call started without waiting for it, with the model slot it holds until its result.
-type Admitted = (
-    Arc<dyn NestedToolCall>,
-    Option<tokio::sync::OwnedSemaphorePermit>,
-);
+struct Admitted {
+    nested: Arc<dyn NestedToolCall>,
+    /// An internal tool's model slot; other tools hold none.
+    permit: Option<tokio::sync::OwnedSemaphorePermit>,
+}
 
 /// What an earlier attempt made under a call's key (`earlier()`).
 enum Earlier {
@@ -910,10 +911,13 @@ struct CodemodeCall {
     /// finished (`stopped`): nothing launches, journals, or delivers after, and the waits for nested results end with
     /// the invocation; the next attempt reads those results by key.
     parked: Option<Vec<TaskId>>,
-    /// The nested calls' slot statuses, and a message on `status_changes` when one may have parked; armed at the first
+    /// The nested calls' slot statuses, which notify `status_changed` when one may have parked; armed at the first
     /// script that could park.
-    statuses: Arc<NestedStatusWatch>,
-    status_changes: Option<tokio::sync::mpsc::UnboundedReceiver<()>>,
+    statuses: NestedStatusWatch,
+    /// Holds one notice however many changes came since the last check: a check reads the slots as they are now.
+    status_changed: Arc<tokio::sync::Notify>,
+    /// Whether the status watch's arming started: once, and `Event::Armed` reports its end.
+    arming: bool,
     /// The calls of `outstanding` not seen parked since they were admitted, in call order: a check reads from the
     /// first, which kept the last one from parking, and stops at the first not parked, so each call is read about once.
     unverified: IndexSet<u64>,
@@ -925,13 +929,11 @@ struct CodemodeCall {
 
 impl CodemodeCall {
     fn new(options: CodemodeToolOptions, api: Arc<dyn ToolExecutionApi>, context: Context) -> Self {
-        let (changed, status_changes) = tokio::sync::mpsc::unbounded_channel();
-        let statuses = Arc::new(NestedStatusWatch::new(
-            api.clone(),
-            Arc::new(move || {
-                let _ = changed.send(());
-            }),
-        ));
+        let status_changed = Arc::new(tokio::sync::Notify::new());
+        let statuses = NestedStatusWatch::new(api.clone(), {
+            let status_changed = status_changed.clone();
+            Arc::new(move || status_changed.notify_one())
+        });
         Self {
             options,
             api,
@@ -971,7 +973,8 @@ impl CodemodeCall {
             idle: None,
             parked: None,
             statuses,
-            status_changes: Some(status_changes),
+            status_changed,
+            arming: false,
             unverified: IndexSet::new(),
             parkable: true,
             deadline: None,
@@ -1174,10 +1177,7 @@ impl CodemodeCall {
         code: &str,
         remaining: Option<f64>,
     ) -> Result<ToolReturn, AbortReason> {
-        let mut status_changes = self
-            .status_changes
-            .take()
-            .expect("one script runs per call");
+        let status_changed = self.status_changed.clone();
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<VmMessage>();
         let shared_run: Arc<OnceLock<Arc<dyn CodemodeRun>>> = Arc::new(OnceLock::new());
         let finished = {
@@ -1263,7 +1263,7 @@ impl CodemodeCall {
                 biased;
                 Some(message) = receiver.recv() => self.on_message(message),
                 Some(event) = self.tasks.next(), if !self.tasks.is_empty() => self.on_event(event),
-                Some(()) = status_changes.recv() => self.check_park(),
+                () = status_changed.notified() => self.check_park(),
                 result = &mut result_future => break result,
             }
             self.run_microtasks();
@@ -1388,7 +1388,7 @@ impl CodemodeCall {
                 purpose,
                 admitted,
             } => match admitted {
-                Ok((nested, permit)) => self.admitted(call, purpose, nested, permit),
+                Ok(admitted) => self.admitted(call, purpose, admitted),
                 Err(error) => self.failed(&call, error),
             },
             Event::ToolEnded {
@@ -1675,8 +1675,11 @@ impl CodemodeCall {
         }
         if !self.statuses.armed() {
             // Armed before any status is read, so a commit after the read reaches a later check.
-            let arming = self.statuses.arm(&self.context);
-            self.spawn(async move { Event::Armed(arming.await) });
+            if !self.arming {
+                self.arming = true;
+                let arming = self.statuses.arm(&self.context);
+                self.spawn(async move { Event::Armed(arming.await) });
+            }
             return;
         }
         if !self.all_parked() {
@@ -2175,7 +2178,7 @@ impl CodemodeCall {
             let mut results = Vec::new();
             for admit in admits {
                 let result = match admit.await {
-                    Ok((nested, permit)) => {
+                    Ok(Admitted { nested, permit }) => {
                         let result = nested.result(&context).await;
                         drop(permit);
                         result.map(Box::new)
@@ -2348,8 +2351,7 @@ impl CodemodeCall {
         &mut self,
         call: CodemodeHostCall,
         purpose: Purpose,
-        nested: Arc<dyn NestedToolCall>,
-        permit: Option<tokio::sync::OwnedSemaphorePermit>,
+        Admitted { nested, permit }: Admitted,
     ) {
         // A journaled call's result is delivered by the replay.
         let live = !self.replay_index.contains_key(&call.id);
@@ -2419,7 +2421,7 @@ impl CodemodeCall {
                     }),
                 )
                 .await?;
-            Ok((nested, permit))
+            Ok(Admitted { nested, permit })
         }
         .boxed()
     }
@@ -2799,7 +2801,7 @@ async fn earlier(
     for call in calls {
         keyed.push(nested_task(api, context, &format!("c{}", call.id)).await?);
     }
-    let records = commit::<Vec<Option<crate::types::TaskRecord>>>(
+    let records = commit::<Vec<Option<TaskRecord>>>(
         api,
         context,
         Box::new(move |tx| {
