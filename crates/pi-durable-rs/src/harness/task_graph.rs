@@ -783,6 +783,7 @@ fn state_of(record: &TaskRecord) -> TaskGraphState {
             checkpoint,
             until,
             signals,
+            ..
         } => TaskGraphState::Sleeping {
             phase: phase_of(checkpoint),
             until: *until,

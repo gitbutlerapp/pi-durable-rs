@@ -184,7 +184,7 @@
    "rows": [
     {
      "document_id": 14,
-     "seq": 36,
+     "seq": 39,
      "kind": "delta",
      "version": 1,
      "content": {
@@ -213,7 +213,7 @@
     },
     {
      "document_id": 2,
-     "seq": 42,
+     "seq": 45,
      "kind": "base",
      "version": 4,
      "content": {
@@ -233,7 +233,7 @@
     },
     {
      "document_id": 4,
-     "seq": 42,
+     "seq": 45,
      "kind": "base",
      "version": 1,
      "content": {
@@ -306,7 +306,7 @@
      "scope_kind": "task",
      "owner_id": 12,
      "created_at": 8,
-     "retired_at": 37,
+     "retired_at": 40,
      "record": {
       "$json": {
        "id": 13,
@@ -316,7 +316,7 @@
         "taskId": 12
        },
        "createdAt": 8,
-       "retiredAt": 37
+       "retiredAt": 40
       }
      }
     },
@@ -351,7 +351,7 @@
      "scope_kind": "task",
      "owner_id": 12,
      "created_at": 8,
-     "retired_at": 37,
+     "retired_at": 40,
      "record": {
       "$json": {
        "id": 15,
@@ -361,7 +361,7 @@
         "taskId": 12
        },
        "createdAt": 8,
-       "retiredAt": 37
+       "retiredAt": 40
       }
      }
     },
@@ -373,7 +373,7 @@
      "scope_kind": "task",
      "owner_id": 12,
      "created_at": 12,
-     "retired_at": 37,
+     "retired_at": 40,
      "record": {
       "$json": {
        "id": 16,
@@ -384,7 +384,7 @@
         "taskId": 12
        },
        "createdAt": 12,
-       "retiredAt": 37
+       "retiredAt": 40
       }
      }
     },
@@ -396,7 +396,7 @@
      "scope_kind": "task",
      "owner_id": 12,
      "created_at": 18,
-     "retired_at": 37,
+     "retired_at": 40,
      "record": {
       "$json": {
        "id": 18,
@@ -407,7 +407,7 @@
         "taskId": 12
        },
        "createdAt": 18,
-       "retiredAt": 37
+       "retiredAt": 40
       }
      }
     },
@@ -441,8 +441,8 @@
      "key_value": "c4",
      "scope_kind": "task",
      "owner_id": 12,
-     "created_at": 31,
-     "retired_at": 37,
+     "created_at": 34,
+     "retired_at": 40,
      "record": {
       "$json": {
        "id": 20,
@@ -452,8 +452,8 @@
         "kind": "task",
         "taskId": 12
        },
-       "createdAt": 31,
-       "retiredAt": 37
+       "createdAt": 34,
+       "retiredAt": 40
       }
      }
     },
@@ -561,7 +561,7 @@
     {
      "singleton": 1,
      "next_id": "25",
-     "next_seq": 43
+     "next_seq": 46
     }
    ]
   },
@@ -717,7 +717,7 @@
      "id": 22,
      "conversation_id": 1,
      "head": null,
-     "commit_seq": 37,
+     "commit_seq": 40,
      "record": {
       "$json": {
        "model": [
@@ -779,7 +779,7 @@
      "id": 24,
      "conversation_id": 1,
      "head": null,
-     "commit_seq": 42,
+     "commit_seq": 45,
      "record": {
       "$json": {
        "model": [

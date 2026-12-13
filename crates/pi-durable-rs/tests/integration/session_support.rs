@@ -188,7 +188,13 @@ pub struct ControlledStorage {
     pub adopting: AtomicBool,
     /// Runs once, in the next commit's synchronous step right after its first receipt returned.
     pub after_adopt: Mutex<Option<AfterAdopt>>,
+    /// Runs once, in the synchronous step of the first batch the predicate matches, right after its receipt.
+    on_batch: Mutex<Option<(BatchPredicate, AfterAdopt)>>,
     commit_gate: Arc<Mutex<Option<Held>>>,
+    /// Which commit `hold_commit_when()` holds, and the gate it waits at.
+    hold_when: Mutex<Option<CommitPredicate>>,
+    when_gate: Arc<Mutex<Option<Held>>>,
+    cutter: Mutex<Option<Cutter>>,
     find_gate: Arc<Mutex<Option<Held>>>,
     commit_failure: Mutex<Option<AbortReason>>,
     closed: AtomicBool,
@@ -206,6 +212,28 @@ impl ControlledStorage {
             held,
             slot: self.commit_gate.clone(),
         }
+    }
+
+    /// Hold the first commit whose batches `predicate` matches, and later commits behind it, until released. The
+    /// predicate sees every commit before it, in order.
+    pub fn hold_commit_when(&self, predicate: CommitPredicate) -> Gate {
+        let held = Held::default();
+        *self.hold_when.lock() = Some(predicate);
+        *self.when_gate.lock() = Some(held.clone());
+        Gate {
+            held,
+            slot: self.when_gate.clone(),
+        }
+    }
+
+    /// Let `cutter` see every commit, before anything else does, until it cuts one: the process dies there.
+    pub fn cut_when(&self, cutter: Cutter) {
+        *self.cutter.lock() = Some(cutter);
+    }
+
+    /// Run `run` once, in the synchronous step of the first batch `predicate` matches, right after its receipt.
+    pub fn on_batch(&self, predicate: BatchPredicate, run: AfterAdopt) {
+        *self.on_batch.lock() = Some((predicate, run));
     }
 
     pub fn hold_find_document(&self) -> Gate {
@@ -274,10 +302,51 @@ impl Storage for ControlledStorage {
         receive: &mut (dyn FnMut(usize, Seq) + Send),
         commit_context: &Context,
     ) -> Result<CommitResult, AbortReason> {
+        let cut = {
+            let mut cutter = self.cutter.lock();
+            let cut = cutter.as_mut().and_then(|cutter| cutter(batches));
+            if cut.is_some() {
+                *cutter = None;
+            }
+            cut
+        };
+        match cut {
+            None => {}
+            Some(Cut::Before(at)) => {
+                let refused = &batches[at];
+                return refusing_at(
+                    self,
+                    batches,
+                    receive,
+                    commit_context,
+                    |writes| std::ptr::eq(writes, refused.as_slice()),
+                    plain_error("the process died"),
+                )
+                .await;
+            }
+            Some(Cut::After(at, die)) => {
+                let result = self.commit(&batches[..=at], receive, commit_context).await;
+                die();
+                return result;
+            }
+        }
         let held = self.commit_gate.lock().clone();
         if let Some(held) = held {
             held.entered.resolve();
             held.gate.wait().await;
+        }
+        let matched = self
+            .hold_when
+            .lock()
+            .as_mut()
+            .is_some_and(|predicate| predicate(batches));
+        if matched {
+            *self.hold_when.lock() = None;
+            let held = self.when_gate.lock().clone();
+            if let Some(held) = held {
+                held.entered.resolve();
+                held.gate.wait().await;
+            }
         }
         let failure = self.commit_failure.lock().clone();
         let recorded = if failure.is_none() {
@@ -304,6 +373,14 @@ impl Storage for ControlledStorage {
             let after = self.after_adopt.lock().take();
             if let Some(after) = after {
                 after();
+            }
+            let matched = self
+                .on_batch
+                .lock()
+                .as_ref()
+                .is_some_and(|(predicate, _)| predicate(&batches[index]));
+            if matched && let Some((_, run)) = self.on_batch.lock().take() {
+                run();
             }
         };
         self.memory.commit(batches, &mut step, commit_context).await
@@ -495,6 +572,20 @@ impl Storage for ControlledStorage {
 
 /// A predicate on a stored batch.
 pub type BatchPredicate = Box<dyn Fn(&[StorageWrite]) -> bool + Send + Sync>;
+
+/// A predicate on a commit's batches, which may keep state across commits.
+pub type CommitPredicate = Box<dyn FnMut(&[Vec<StorageWrite>]) -> bool + Send>;
+
+/// Where the process dies in a commit: `Before` its batch at the index is stored (Storage refuses it, as Session sees a
+/// refusal: nothing of that batch is stored), or right `After` it was, the batches up to it stored and nothing later,
+/// when the closure fails the Session.
+pub enum Cut {
+    Before(usize),
+    After(usize, Box<dyn FnOnce() + Send>),
+}
+
+/// Decides, for each commit's batches, whether the process dies in it; it may keep state across commits.
+pub type Cutter = Box<dyn FnMut(&[Vec<StorageWrite>]) -> Option<Cut> + Send>;
 
 /// Controlled storage whose commits resolve a macrotask after they adopted the batch, as a storage with work after
 /// durability does (JSONL reclaims sidecars): code woken inside `adopt` runs before the commit resolves. `gap` runs in

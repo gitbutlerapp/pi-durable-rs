@@ -896,6 +896,7 @@ mod submissions_that_notify_a_task {
                         checkpoint: json!({ "phase": "woke" }),
                         until: None,
                         signals: Some(vec![SUBMISSION_SETTLED.to_any().key("settled").unwrap()]),
+                        key_order: Default::default(),
                     }),
                 ),
                 (
@@ -1077,6 +1078,7 @@ mod submissions_that_notify_a_task {
                             SUBMISSION_SETTLED.to_any().key("one").unwrap(),
                             SUBMISSION_SETTLED.to_any().key("two").unwrap(),
                         ]),
+                        key_order: Default::default(),
                     }),
                 ),
                 ("woke", phase_to(|| completed(JsonValue::Null))),

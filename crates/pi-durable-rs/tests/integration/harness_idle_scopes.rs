@@ -170,6 +170,7 @@ fn parker_task() -> JsonTask {
                             checkpoint: json!({ "phase": "woke" }),
                             until: None,
                             signals: Some(vec![wake_signal().key("go").unwrap()]),
+                            key_order: Default::default(),
                         },
                     )
                     .await
@@ -204,6 +205,7 @@ fn deadline_parker_task() -> JsonTask {
                             checkpoint: json!({ "phase": "woke" }),
                             until: task.input["until"].as_f64(),
                             signals: signal.then(|| vec![wake_signal().key("go").unwrap()]),
+                            key_order: Default::default(),
                         },
                     )
                     .await

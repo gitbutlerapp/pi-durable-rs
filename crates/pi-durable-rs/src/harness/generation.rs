@@ -64,10 +64,10 @@ use crate::session::transaction::{TaskCreationOptions, Transaction};
 use crate::tasks::define_task;
 use crate::types::{
     ConversationId, CreatableTask, DocArgs, DocumentReader, EntryDraft, EntryId, EntryRecord,
-    HookRunner, HostCallback, JoinPolicy, NextTaskState, ReportFrom, RunningTask, SubmissionId,
-    SubmissionSettlement, Task, TaskCommitChange, TaskDefinition, TaskId, TaskMigration,
-    TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRuntime, Tx, TypedEntryDraft,
-    cast_hooks,
+    HookRunner, HostCallback, JoinPolicy, KeyOrder, NextTaskState, ReportFrom, RunningTask,
+    SubmissionId, SubmissionSettlement, Task, TaskCommitChange, TaskDefinition, TaskId,
+    TaskMigration, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRuntime, Tx,
+    TypedEntryDraft, cast_hooks,
 };
 
 /// `Record<string, never>`: a generation takes no input.
@@ -382,6 +382,7 @@ fn sleeping(checkpoint: GenerationCheckpoint, until: f64) -> Next {
         checkpoint,
         until: Some(until),
         signals: None,
+        key_order: KeyOrder::default(),
     }
 }
 

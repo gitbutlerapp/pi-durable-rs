@@ -1000,6 +1000,7 @@ mod tests {
             checkpoint: json!({}),
             until: Some(1.0),
             signals: None,
+            key_order: Default::default(),
         };
         assert_eq!(
             sleep_wake(&timer, None, 1.0),
@@ -1012,6 +1013,7 @@ mod tests {
             checkpoint: json!({}),
             until: None,
             signals: Some(vec![]),
+            key_order: Default::default(),
         };
         assert_eq!(
             check_sleep(&nothing, None, TaskId(3))

@@ -1,0 +1,83 @@
+{
+ "description": "Code mode: a script with a timeout charges, then parks while it waits on a nested call that waits for a signal nobody sends. Its deadline task ends it while it is parked: the script times out without a VM, its parked call is aborted, and the result lists the charge as ok and the open call as cancelled.",
+ "codemode": true,
+ "signals": [
+  {
+   "name": "scenario.approval",
+   "version": 1,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "approved": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "approved"
+    ]
+   }
+  }
+ ],
+ "extensions": [
+  {
+   "name": "approval",
+   "tools": [
+    {
+     "name": "ask",
+     "description": "The ask tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "waitSignal": {
+        "name": "scenario.approval",
+        "key": "decision"
+       }
+      }
+     ]
+    },
+    {
+     "name": "charge",
+     "description": "The charge tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "output": "charged\n"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "// @options: {\"timeout_ms\": 60000}\nawait tools.charge({});\nreturn await tools.ask({});"
+     }
+    }
+   ]
+  },
+  "The script timed out."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Use code mode to charge and ask for approval"
+   }
+  }
+ ]
+}

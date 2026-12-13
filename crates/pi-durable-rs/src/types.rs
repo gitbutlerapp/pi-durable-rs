@@ -60,6 +60,11 @@ impl KeyOrder {
             .flat_map(|keys| keys.iter().map(String::as_str))
     }
 
+    /// Whether an order was set or read.
+    pub(crate) fn is_set(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// `object` with its keys in this order, then the keys this order does not list in `default` order, then any
     /// others as they are.
     fn arrange(
@@ -609,6 +614,9 @@ pub enum NextTaskState<S = JsonValue, R = JsonValue> {
         until: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signals: Option<Vec<SignalKey>>,
+        /// The order of the stored state's keys, `status` included, as the task's own state object has them.
+        #[serde(skip)]
+        key_order: KeyOrder,
     },
     Terminal {
         outcome: TaskOutcome<R>,
@@ -1591,7 +1599,7 @@ impl TaskStatus {
 
 /// Complete durable execution state of a task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "camelCase")]
+#[serde(remote = "Self", tag = "status", rename_all = "camelCase")]
 pub enum TaskState<S = JsonValue, R = JsonValue> {
     /// Eligible for scheduling.
     Pending {
@@ -1624,11 +1632,43 @@ pub enum TaskState<S = JsonValue, R = JsonValue> {
         until: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signals: Option<Vec<SignalKey>>,
+        /// The order of the stored keys, `status` included: the committing task's, or the order it was read with.
+        #[serde(skip)]
+        key_order: KeyOrder,
     },
     /// Outcome decided; becomes terminal once no ordinary owned work below is live. Runs no more code.
     Completing { outcome: TaskOutcome<R> },
     /// Permanently settled durable result receipt.
     Terminal { outcome: TaskOutcome<R> },
+}
+
+/// The declared order of a sleeping state's keys.
+const SLEEPING_KEY_ORDER: &[&str] = &["status", "checkpoint", "until", "signals"];
+
+/// A sleeping state with a key order writes its keys in it; every other state writes the declared order.
+impl<S: Serialize, R: Serialize> Serialize for TaskState<S, R> {
+    fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        match self {
+            Self::Sleeping { key_order, .. } if key_order.is_set() => serialize_in_order(
+                TaskState::serialize(self, serde_json::value::Serializer),
+                key_order,
+                SLEEPING_KEY_ORDER,
+                serializer,
+            ),
+            _ => TaskState::serialize(self, serializer),
+        }
+    }
+}
+
+/// A sleeping state keeps the order its keys were read in.
+impl<'de, S: Deserialize<'de>, R: Deserialize<'de>> Deserialize<'de> for TaskState<S, R> {
+    fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
+        let (mut state, order) = deserialize_in_order(deserializer, TaskState::deserialize)?;
+        if let Self::Sleeping { key_order, .. } = &mut state {
+            *key_order = order;
+        }
+        Ok(state)
+    }
 }
 
 impl<S, R> TaskState<S, R> {
@@ -3221,6 +3261,41 @@ mod tests {
                          "reason": "aborted" })
             )
         );
+    }
+
+    #[test]
+    fn a_sleeping_state_writes_the_order_its_task_gave() {
+        let state: TaskState = TaskState::Sleeping {
+            checkpoint: json!({ "phase": "end" }),
+            until: Some(5.0),
+            signals: None,
+            key_order: KeyOrder::new(["status", "until", "signals", "checkpoint"]),
+        };
+        assert_eq!(
+            pi_durable_rs_js::to_string(&state).unwrap(),
+            r#"{"status":"sleeping","until":5,"checkpoint":{"phase":"end"}}"#
+        );
+    }
+
+    #[test]
+    fn a_sleeping_state_without_an_order_writes_the_declared_order() {
+        let state: TaskState = TaskState::Sleeping {
+            checkpoint: json!({ "phase": "end" }),
+            until: Some(5.0),
+            signals: None,
+            key_order: KeyOrder::default(),
+        };
+        assert_eq!(
+            pi_durable_rs_js::to_string(&state).unwrap(),
+            r#"{"status":"sleeping","checkpoint":{"phase":"end"},"until":5}"#
+        );
+    }
+
+    #[test]
+    fn a_sleeping_state_read_from_storage_writes_the_order_it_was_read_with() {
+        let stored = r#"{"status":"sleeping","until":5,"checkpoint":{"phase":"end"}}"#;
+        let state: TaskState = serde_json::from_str(stored).unwrap();
+        assert_eq!(pi_durable_rs_js::to_string(&state).unwrap(), stored);
     }
 
     #[test]

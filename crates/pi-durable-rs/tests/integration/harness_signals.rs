@@ -102,6 +102,7 @@ fn sleeping(checkpoint: JsonValue, keys: &[&str], until: Option<f64>) -> NextTas
         checkpoint,
         until,
         signals: Some(keys.iter().map(|key| answer().key(key).unwrap()).collect()),
+        key_order: Default::default(),
     }
 }
 
@@ -717,6 +718,7 @@ mod sleeping_on_signals {
                                 checkpoint: json!({ "phase": "second" }),
                                 until: None,
                                 signals: None,
+                                key_order: Default::default(),
                             }
                         };
                         commit_next(&runtime, &ctx, next).await

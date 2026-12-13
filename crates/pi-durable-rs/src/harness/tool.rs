@@ -61,10 +61,10 @@ use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
 use crate::types::{
     CheckpointWhen, CommitChangeFn, CommitOptions, CommonDocDefinition, ConversationId,
     CreatableTask, DocArgs, DocFamilyDefinition, DocumentObserver, DocumentReader,
-    DocumentSemantics, DocumentWatch, EntryDraft, EntryId, EntryRecord, JsonObject, NextTaskState,
-    ReportFrom, RunningTask, Task, TaskDefinition, TaskDocFamilyToken, TaskId, TaskMigration,
-    TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRecord, TaskRuntime, TaskState,
-    Tx, TypedEntry, TypedEntryDraft, WakeReason,
+    DocumentSemantics, DocumentWatch, EntryDraft, EntryId, EntryRecord, JsonObject, KeyOrder,
+    NextTaskState, ReportFrom, RunningTask, Task, TaskDefinition, TaskDocFamilyToken, TaskId,
+    TaskMigration, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRecord,
+    TaskRuntime, TaskState, Tx, TypedEntry, TypedEntryDraft, WakeReason,
 };
 
 /// A model-issued call, read from its assistant entry, or a nested call a running tool made through `executeTool()`,
@@ -848,6 +848,7 @@ async fn park_at_gate(
                         checkpoint: ToolTaskCheckpoint::Call,
                         until,
                         signals,
+                        key_order: KeyOrder::default(),
                     }))
                 }
                 .boxed()
@@ -2299,6 +2300,7 @@ async fn park(
                             checkpoint: parked,
                             until,
                             signals,
+                            key_order: KeyOrder::default(),
                         },
                         ToolPark::Wait { on, policy, .. } => NextTaskState::Waiting {
                             checkpoint: parked,

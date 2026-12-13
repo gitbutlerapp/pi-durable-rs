@@ -5555,6 +5555,7 @@ impl InvocationRuntime {
                                 checkpoint,
                                 until: Some(until),
                                 signals: None,
+                                key_order: KeyOrder::default(),
                             },
                             None,
                         )
@@ -6274,7 +6275,7 @@ where
                 async move {
                     let current = typed_record::<I, S, R>(&current)?;
                     let next = change_(tx as &dyn Tx, current).await?;
-                    next.map(|next| from_json(to_json(&next)?)).transpose()
+                    next.map(erased_next).transpose()
                 }
                 .boxed()
             }),
@@ -6853,6 +6854,7 @@ fn validate_sleep(
         checkpoint,
         until,
         signals,
+        ..
     } = next
     else {
         return Ok(());
@@ -6870,6 +6872,7 @@ fn validate_sleep(
         checkpoint: checkpoint.clone(),
         until: *until,
         signals: signals.clone(),
+        key_order: KeyOrder::default(),
     };
     check_sleep(&state, current.memos.as_ref(), current.id)
 }
@@ -6950,6 +6953,21 @@ fn with_checkpoint(state: &TaskState, checkpoint: JsonValue) -> TaskState {
     next
 }
 
+/// A typed task's next state as JSON, with the key order of a sleep, which JSON does not carry.
+fn erased_next<S: Serialize, R: Serialize>(
+    next: NextTaskState<S, R>,
+) -> Result<NextTaskState, AbortReason> {
+    let order = match &next {
+        NextTaskState::Sleeping { key_order, .. } => key_order.clone(),
+        _ => KeyOrder::default(),
+    };
+    let mut erased: NextTaskState = from_json(to_json(&next)?)?;
+    if let NextTaskState::Sleeping { key_order, .. } = &mut erased {
+        *key_order = order;
+    }
+    Ok(erased)
+}
+
 /// The stored state of a state a task committed.
 fn next_state(next: NextTaskState) -> TaskState {
     match next {
@@ -6970,10 +6988,12 @@ fn next_state(next: NextTaskState) -> TaskState {
             checkpoint,
             until,
             signals,
+            key_order,
         } => TaskState::Sleeping {
             checkpoint,
             until,
             signals,
+            key_order,
         },
         NextTaskState::Terminal { outcome } => TaskState::Terminal { outcome },
     }

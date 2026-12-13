@@ -712,11 +712,12 @@ pub type AfterWrite =
 pub type BeforeTempDir = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
 /// A Node environment that runs `after_write` after each `writeFile` and `before_temp_dir` before each
-/// `createTempDir`, delegating everything to `inner`.
+/// `createTempDir`, delegating everything to `inner`. With `temp_dir`, `createTempDir` answers it instead.
 pub struct HookedEnv {
     pub inner: NodeExecutionEnv,
     pub after_write: Option<AfterWrite>,
     pub before_temp_dir: Option<BeforeTempDir>,
+    pub temp_dir: Option<String>,
 }
 
 impl HookedEnv {
@@ -725,6 +726,7 @@ impl HookedEnv {
             inner: node_env(cwd),
             after_write: None,
             before_temp_dir: None,
+            temp_dir: None,
         }
     }
 }
@@ -883,6 +885,9 @@ impl FileSystem for HookedEnv {
     ) -> Result<String, FileError> {
         if let Some(before_temp_dir) = &self.before_temp_dir {
             before_temp_dir().await;
+        }
+        if let Some(temp_dir) = &self.temp_dir {
+            return Ok(temp_dir.clone());
         }
         self.inner.create_temp_dir(prefix, context).await
     }

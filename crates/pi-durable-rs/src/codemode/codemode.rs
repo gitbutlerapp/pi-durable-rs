@@ -35,6 +35,12 @@
 //! or when the script diverges: it makes another call, or calls in another order, than the journal says. Each ends the
 //! call with an error result.
 //!
+//! The same replay lets a script wait without a process. A script that waits on nothing but nested calls a gate or the
+//! tool itself parked (`check_park()`) parks too: the VM stops, nothing is decided, and the call waits on those calls'
+//! tasks with policy `any`. Their status reaches the call through one watch of `pi.live` (`nested_status.rs`). A wake
+//! runs `execute()` again, which replays the script and delivers the calls that ended meanwhile in the order they
+//! ended. A script with `timeout_ms` parks beside a deadline task (`deadline.rs`).
+//!
 //! `CodemodeCall` runs as one loop inside `execute()`: the sandbox's callbacks (`onStarted`, `onCall`, `onIdle`) arrive
 //! over a channel, each future the call starts is an event the loop handles when it completes, and continuations after
 //! an already resolved gate wait in a queue the loop drains after each event. Each callback carries the run's
@@ -48,7 +54,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use futures::{FutureExt, StreamExt};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use pi_durable_rs_ai::types::{
     ConstrainedSamplingConfig, GrammarFormat, TextContent, TextOrImageContent,
     ToolConstrainedSampling,
@@ -58,18 +64,21 @@ use pi_durable_rs_chord::delta::{Draft, Json};
 use pi_durable_rs_chord::json::{JsonValue, TypeError};
 use pi_durable_rs_chord::watch::PlainError;
 use pi_durable_rs_codemode::discovery::{DiscoveryGlobal, discover};
-use pi_durable_rs_codemode::types::{CodemodeHostCallTarget, False, True};
+use pi_durable_rs_codemode::types::{CodemodeHostCallTarget, CodemodeResultErr, False, True};
 use pi_durable_rs_codemode::{
-    CODEMODE_SOURCE_GRAMMAR, CodemodeDeclaredGlobal, CodemodeDeclaredTool, CodemodeErrorKind,
-    CodemodeHostCall, CodemodeOutcome, CodemodeResult, CodemodeRun, CodemodeRunOptions,
-    CodemodeSandbox, CodemodeSandboxBase, CodemodeSandboxError, parse_codemode_source,
-    pending_namespace_of, to_codemode_identifier,
+    CODEMODE_SOURCE_GRAMMAR, CodemodeDeclaredGlobal, CodemodeDeclaredTool, CodemodeError,
+    CodemodeErrorKind, CodemodeHostCall, CodemodeOutcome, CodemodeResult, CodemodeRun,
+    CodemodeRunOptions, CodemodeSandbox, CodemodeSandboxBase, CodemodeSandboxError,
+    parse_codemode_source, pending_namespace_of, to_codemode_identifier,
 };
 use pi_durable_rs_js::{AbortController, AbortReason, utf16_len, utf16_slice};
 use pi_durable_rs_schema::builders::{obj, str};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::codemode::deadline::{
+    CODEMODE_DEADLINE_TASK, CodemodeDeadlineInput, DEADLINE_KEY, disarm_deadline,
+};
 use crate::codemode::describe::{
     DEFAULT_CODEMODE_INLINE_BUDGET, SectionTools, codemode_description, codemode_section,
     discovery_catalog, sample_of,
@@ -78,6 +87,7 @@ use crate::codemode::models::{
     CATALOG_GLOBALS, CODEMODE_INTERNAL_PREFIX, GENERATE_IMAGES_TOOL, MAX_CONCURRENT_MODEL_CALLS,
     MODEL_CALLS, catalog_call, create_model_tools, model_call_arguments, model_call_tool,
 };
+use crate::codemode::nested_status::{NestedStatusWatch, parked_status};
 use crate::codemode::output::{
     CallSummary, DEFAULT_MAX_OUTPUT_TOKENS, FormatOptions, Limits, OutputData, OutputFile,
     OutputFileResult, format_result,
@@ -89,13 +99,14 @@ use crate::harness::define::{define_extension, define_tool, section};
 use crate::harness::namespaces::pending_namespaces;
 use crate::harness::tool::{NESTED_CALL_DOC, NestedCallState, ToolTaskInput};
 use crate::harness::types::{
-    CommitValue, Extension, NestedCallOptions, NestedToolExecutionResult, ToolCaller,
-    ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
-    ToolOutputLimits, ToolRegistration, ToolReplay, ToolReturn,
+    AnyTask, CommitValue, Extension, NestedCallOptions, NestedToolCall, NestedToolExecutionResult,
+    ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
+    ToolOutputLimits, ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolTaskOptions,
 };
 use crate::types::{
     CommonDocDefinition, ConversationDocToken, DocArgs, DocDefinition, DocumentFork,
-    DocumentHistory, DocumentSemantics, Id, TaskDocToken, Tx,
+    DocumentHistory, DocumentSemantics, Id, JoinPolicy, TaskDocToken, TaskId, TaskOptions,
+    TaskOwnership, TaskState, Tx,
 };
 
 /// Version of everything in this module that turns stored results into what a script sees: result mapping, globals,
@@ -460,7 +471,6 @@ pub fn create_codemode_tool(options: CodemodeToolOptions) -> ToolRegistration {
                 CodemodeCall::new(options, api, context)
                     .execute(&code)
                     .await
-                    .map(ToolReturn::Result)
             }
             .boxed()
         }),
@@ -480,6 +490,8 @@ pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
     }
     let mut extension = Extension::new("codemode");
     extension.tools = Some(tools);
+    // The timer of a parked script with `timeout_ms`: without it, such a script never parks.
+    extension.tasks = Some(vec![AnyTask::new(CODEMODE_DEADLINE_TASK.clone())]);
     extension.sections = Some(vec![section(
         "codemode",
         Arc::new(move |input, _context| {
@@ -693,17 +705,28 @@ struct Queued {
 enum Event {
     FingerprintMismatchDecided(Result<(), AbortReason>),
     FingerprintRecorded(Result<(), AbortReason>),
-    ReplayedTool {
+    /// A tool call's nested call is started or found by its key; its result is still to come.
+    ToolAdmitted {
         call: CodemodeHostCall,
+        purpose: Purpose,
+        admitted: Result<Admitted, AbortReason>,
+    },
+    ToolEnded {
+        call: CodemodeHostCall,
+        purpose: Purpose,
+        live: bool,
         result: Result<Box<NestedToolExecutionResult>, AbortReason>,
     },
     ReleaseChecked {
         calls: Vec<CodemodeHostCall>,
-        found: Result<Option<(usize, String)>, AbortReason>,
+        found: Result<Vec<Earlier>, AbortReason>,
     },
-    LaunchedTool {
-        call: CodemodeHostCall,
-        result: Result<Box<NestedToolExecutionResult>, AbortReason>,
+    /// `deliver_ended()`: the results of the calls that ended while no VM ran, in delivery order, up to the first that
+    /// failed or the call stopping.
+    EndedDelivered {
+        calls: Vec<CodemodeHostCall>,
+        launched: Vec<CodemodeHostCall>,
+        results: Vec<Result<Box<NestedToolExecutionResult>, AbortReason>>,
     },
     LaunchedGlobal {
         call: CodemodeHostCall,
@@ -718,6 +741,90 @@ enum Event {
         message: String,
         result: Result<(), AbortReason>,
     },
+    /// The status watch is armed, or could not be.
+    Armed(Result<(), AbortReason>),
+}
+
+/// Why a tool call runs: replayed from the journal, or live.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Replay,
+    Launch,
+}
+
+/// A nested call started without waiting for it, with the model slot it holds until its result.
+type Admitted = (
+    Arc<dyn NestedToolCall>,
+    Option<tokio::sync::OwnedSemaphorePermit>,
+);
+
+/// What an earlier attempt made under a call's key (`earlier()`).
+enum Earlier {
+    /// No call under its key: a new one.
+    None,
+    /// This call, still live.
+    Same,
+    /// This call, ended then (Harness clock).
+    Ended { ended_at: f64 },
+    /// Another call: another target, tool, or arguments.
+    Other { made: String },
+}
+
+/// What a nested result leaves on the call's result, without the result itself: a stored result may be large, and
+/// a timeout reads these inside a transaction.
+struct CallEnd {
+    /// Images a `models.generateImages()` result holds; none for any other call.
+    images: usize,
+    /// A schema-less tool's truncation and spill notices.
+    notes: Vec<ToolDiagnostic>,
+    row: RowEnd,
+}
+
+/// How a call's row ends: an error result is an error row, also when the script got its value (bash's nonzero exit).
+struct RowEnd {
+    is_error: bool,
+    duration_ms: Option<f64>,
+    error: Option<String>,
+}
+
+impl CallEnd {
+    fn of(
+        call: &CodemodeHostCall,
+        outcome: &CodemodeOutcome,
+        result: &NestedToolExecutionResult,
+    ) -> Self {
+        let error = match outcome {
+            CodemodeOutcome::Err { message, .. } => message.clone(),
+            CodemodeOutcome::Ok { .. } => result
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.severity == ToolDiagnosticSeverity::Error)
+                .map(|diagnostic| diagnostic.message.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
+        // From the result: a pending namespace's tool was not declared when the script started.
+        let notes = if result.structured {
+            Vec::new()
+        } else {
+            result
+                .diagnostics
+                .iter()
+                .filter(|note| matches!(note.code.as_deref(), Some("truncated" | "full_output")))
+                .cloned()
+                .collect()
+        };
+        Self {
+            images: images_of(call, result),
+            notes,
+            row: RowEnd {
+                is_error: result.is_error,
+                duration_ms: result.duration_ms,
+                error: (result.is_error && !error.is_empty())
+                    .then(|| cut(&error, ERROR_PREVIEW_CHARS)),
+            },
+        }
+    }
 }
 
 /// A continuation that runs after a resolved promise: `gate.then(...)`, or `release()` after `await this.gate`.
@@ -795,10 +902,36 @@ struct CodemodeCall {
     microtasks: VecDeque<Microtask>,
     /// Futures in flight.
     tasks: FuturesUnordered<BoxFuture<'static, Event>>,
+    /// Live tool calls whose result the script has not got yet, admitted under their keys: VM call ID to task.
+    outstanding: IndexMap<u64, TaskId>,
+    /// The VM's last report that it waits: having processed result `seq`, it had issued `issued` calls.
+    idle: Option<(u64, u64)>,
+    /// The park's tasks, once the call decided to park (the first decision wins). Deciding stops the VM, so the run is
+    /// finished (`stopped`): nothing launches, journals, or delivers after, and the waits for nested results end with
+    /// the invocation; the next attempt reads those results by key.
+    parked: Option<Vec<TaskId>>,
+    /// The nested calls' slot statuses, and a message on `status_changes` when one may have parked; armed at the first
+    /// script that could park.
+    statuses: Arc<NestedStatusWatch>,
+    status_changes: Option<tokio::sync::mpsc::UnboundedReceiver<()>>,
+    /// The calls of `outstanding` not seen parked since they were admitted, in call order: a check reads from the
+    /// first, which kept the last one from parking, and stops at the first not parked, so each call is read about once.
+    unverified: IndexSet<u64>,
+    /// Whether this attempt may park: a timed script only with a live deadline timer to wake it (`deadline.rs`).
+    parkable: bool,
+    /// The deadline task an earlier park of this call created; a commit that decides the outcome disarms it.
+    deadline: Option<TaskId>,
 }
 
 impl CodemodeCall {
     fn new(options: CodemodeToolOptions, api: Arc<dyn ToolExecutionApi>, context: Context) -> Self {
+        let (changed, status_changes) = tokio::sync::mpsc::unbounded_channel();
+        let statuses = Arc::new(NestedStatusWatch::new(
+            api.clone(),
+            Arc::new(move || {
+                let _ = changed.send(());
+            }),
+        ));
         Self {
             options,
             api,
@@ -834,6 +967,14 @@ impl CodemodeCall {
             gate_waiters: Vec::new(),
             microtasks: VecDeque::new(),
             tasks: FuturesUnordered::new(),
+            outstanding: IndexMap::new(),
+            idle: None,
+            parked: None,
+            statuses,
+            status_changes: Some(status_changes),
+            unverified: IndexSet::new(),
+            parkable: true,
+            deadline: None,
         }
     }
 
@@ -847,7 +988,13 @@ impl CodemodeCall {
             .is_some_and(|signal| signal.aborted())
     }
 
-    async fn execute(mut self, source: &str) -> Result<ToolExecutionResult, AbortReason> {
+    async fn execute(mut self, source: &str) -> Result<ToolReturn, AbortReason> {
+        let returned = self.attempt(source).await;
+        self.statuses.stop().await;
+        returned
+    }
+
+    async fn attempt(&mut self, source: &str) -> Result<ToolReturn, AbortReason> {
         let parsed = parse_codemode_source(source).map_err(AbortReason::error)?;
         let code = parsed.code;
         let source_options = parsed.options;
@@ -963,7 +1110,7 @@ impl CodemodeCall {
         )
         .await?;
         let (start, journal, first_issued, rerun) = match found {
-            Found::Done(done) => return Ok(done),
+            Found::Done(done) => return Ok(ToolReturn::Result(done)),
             Found::Started {
                 start,
                 journal,
@@ -989,24 +1136,27 @@ impl CodemodeCall {
         self.replayed = journal;
         self.start = Some(start);
 
+        if let Some(until) = self.start().deadline {
+            self.find_deadline(until).await?;
+        }
+
         if self.start().version != CODEMODE_MODULE_VERSION {
             let message = format!(
                 "The script cannot resume: it started under code mode version {}, this is {}.",
                 pi_durable_rs_js::number_to_string(self.start().version),
                 pi_durable_rs_js::number_to_string(CODEMODE_MODULE_VERSION)
             );
-            return self.decide(error_result(message)).await;
+            return self
+                .decide(error_result(message))
+                .await
+                .map(ToolReturn::Result);
         }
         let remaining = match self.start().deadline {
             Some(deadline) => Some(deadline - self.api.now()?),
             None => None,
         };
         if remaining.is_some_and(|remaining| remaining <= 0.0) {
-            return self
-                .decide(error_result(
-                    "Script timed out: its deadline passed while it was interrupted.",
-                ))
-                .await;
+            return self.timed_out().await.map(ToolReturn::Result);
         }
 
         // Removed when the run ends or its future is dropped.
@@ -1023,7 +1173,11 @@ impl CodemodeCall {
         &mut self,
         code: &str,
         remaining: Option<f64>,
-    ) -> Result<ToolExecutionResult, AbortReason> {
+    ) -> Result<ToolReturn, AbortReason> {
+        let mut status_changes = self
+            .status_changes
+            .take()
+            .expect("one script runs per call");
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<VmMessage>();
         let shared_run: Arc<OnceLock<Arc<dyn CodemodeRun>>> = Arc::new(OnceLock::new());
         let finished = {
@@ -1109,6 +1263,7 @@ impl CodemodeCall {
                 biased;
                 Some(message) = receiver.recv() => self.on_message(message),
                 Some(event) = self.tasks.next(), if !self.tasks.is_empty() => self.on_event(event),
+                Some(()) = status_changes.recv() => self.check_park(),
                 result = &mut result_future => break result,
             }
             self.run_microtasks();
@@ -1119,10 +1274,13 @@ impl CodemodeCall {
             return Err(failure);
         }
         if let Some(ended) = self.ended.clone() {
-            return Ok(ended);
+            return Ok(ToolReturn::Result(ended));
         }
         if let Some(signal) = self.context.abort_signal() {
             signal.throw_if_aborted()?;
+        }
+        if let Some(parked) = self.parked.take() {
+            return self.park(parked).await;
         }
         // Aborted, but not by this call: the host closed the sandbox, for example while shutting down before closing
         // the Harness. That decides nothing about the script: store nothing and end with this invocation, so a later
@@ -1164,10 +1322,11 @@ impl CodemodeCall {
                         "The script took a different path when resumed after a restart: it ended after result {}, where it went on before.",
                         during.seq
                     )))
-                    .await;
+                    .await
+                    .map(ToolReturn::Result);
             }
         }
-        self.complete(result).await
+        self.complete(result).await.map(ToolReturn::Result)
     }
 
     fn spawn(&mut self, future: impl std::future::Future<Output = Event> + Send + 'static) {
@@ -1192,15 +1351,7 @@ impl CodemodeCall {
     fn run_microtasks(&mut self) {
         while let Some(task) = self.microtasks.pop_front() {
             match task {
-                Microtask::ReplayTool(call) => {
-                    let future = self.call_tool(call.clone());
-                    self.spawn(async move {
-                        Event::ReplayedTool {
-                            call,
-                            result: future.await,
-                        }
-                    });
-                }
+                Microtask::ReplayTool(call) => self.admit(call, Purpose::Replay),
                 Microtask::DeliverReplayed => self.deliver_replayed(),
                 Microtask::Release => self.release_after_gate(),
             }
@@ -1232,59 +1383,57 @@ impl CodemodeCall {
                 Err(error) => self.fail(error),
                 Ok(()) => self.gate_opened(),
             },
-            Event::ReplayedTool { call, result } => match result {
-                Ok(end) => {
-                    let outcome = self.tool_ended(&call, end);
-                    self.ready.insert(call.id, outcome);
-                    self.deliver_replayed();
+            Event::ToolAdmitted {
+                call,
+                purpose,
+                admitted,
+            } => match admitted {
+                Ok((nested, permit)) => self.admitted(call, purpose, nested, permit),
+                Err(error) => self.failed(&call, error),
+            },
+            Event::ToolEnded {
+                call,
+                purpose,
+                live,
+                result,
+            } => {
+                if live {
+                    self.outstanding.shift_remove(&call.id);
+                    self.unverified.shift_remove(&call.id);
                 }
-                Err(error) => {
-                    if self.stopped() {
+                let end = match result {
+                    Ok(end) => end,
+                    Err(error) => {
+                        self.failed(&call, error);
                         return;
                     }
-                    if self.aborted() {
-                        self.fail(error);
-                    } else {
-                        // The key names another tool or other arguments.
-                        self.diverge(format!(
-                            "call {} is {}: {}",
-                            call.id,
-                            describe(&call),
-                            error_message(&error)
-                        ));
+                };
+                let outcome = self.record(&call, &end);
+                match purpose {
+                    Purpose::Replay => {
+                        self.ready.insert(call.id, outcome);
+                        self.deliver_replayed();
                     }
-                }
-            },
-            Event::ReleaseChecked { calls, found } => {
-                if self.stopped() {
-                    return;
-                }
-                match found {
-                    Err(error) => self.fail(error),
-                    Ok(Some((index, other))) => {
-                        let call = &calls[index];
-                        let message =
-                            format!("call {} is {}, but was {other}", call.id, describe(call));
-                        self.diverge(message);
-                    }
-                    Ok(None) => self.finish_release(calls),
+                    Purpose::Launch => self.launched(call, outcome, None),
                 }
             }
-            Event::LaunchedTool { call, result } => {
-                let done = result.map(|end| (self.tool_ended(&call, end), None));
-                self.launched(call, done);
-            }
-            Event::LaunchedGlobal { call, result } => {
-                let done = result.map(|outcome| {
+            Event::ReleaseChecked { calls, found } => self.release_checked(calls, found),
+            Event::EndedDelivered {
+                calls,
+                launched,
+                results,
+            } => self.ended_delivered(calls, launched, results),
+            Event::LaunchedGlobal { call, result } => match result {
+                Ok(outcome) => {
                     let global = JournalGlobal {
                         name: call.name.clone(),
                         args: call.args.clone(),
                         outcome: serde_json::to_value(&outcome).unwrap_or(JsonValue::Null),
                     };
-                    (outcome, Some(global))
-                });
-                self.launched(call, done);
-            }
+                    self.launched(call, outcome, Some(global));
+                }
+                Err(error) => self.failed(&call, error),
+            },
             Event::Pumped {
                 batch,
                 acks,
@@ -1293,6 +1442,14 @@ impl CodemodeCall {
             Event::Diverged { message, result } => match result {
                 Ok(()) => self.controller.abort(Some(plain_error(message))),
                 Err(error) => self.fail(error),
+            },
+            Event::Armed(result) => match result {
+                Ok(()) => self.check_park(),
+                Err(error) => {
+                    if !self.stopped() {
+                        self.fail(error);
+                    }
+                }
             },
         }
     }
@@ -1308,11 +1465,15 @@ impl CodemodeCall {
         };
         let stored = result_json(&result);
         let task_id = self.api.task_id();
+        let deadline = self.deadline;
         let committed = commit::<()>(
             &self.api,
             &self.context,
             Box::new(move |tx| {
                 async move {
+                    if let Some(deadline) = deadline {
+                        disarm_deadline(tx, deadline).await?;
+                    }
                     let run = doc(tx, &CODEMODE_RUN_DOC.erased(), task_id).await?;
                     if run.get("result").map_err(draft_error)?.is_none() {
                         run.set("result", Json::from(stored)).map_err(draft_error)?;
@@ -1355,7 +1516,7 @@ impl CodemodeCall {
         });
     }
 
-    /// Whether nothing more may happen: the run has its outcome, or the call decided or failed.
+    /// Whether nothing more may happen: the run has its outcome (a park stops it too), or the call decided or failed.
     fn stopped(&self) -> bool {
         self.ended.is_some()
             || self.failure.is_some()
@@ -1374,6 +1535,234 @@ impl CodemodeCall {
         self.failure = Some(error.clone());
         self.halted.store(true, Ordering::SeqCst);
         self.controller.abort(Some(error));
+    }
+
+    /// End a call whose deadline passed while no VM ran (it was parked, or the process was down) with the timeout, as
+    /// the script's own failure: the calls it made are listed from their nested calls' records, with their truncation
+    /// notices and generated images, as a failed script lists them (their effects are not undone). No VM starts and
+    /// nothing runs again; a call without a result is `cancelled` (the call's cleanup aborts it). Every key an attempt
+    /// admitted is at most the last recorded count, so those are the keys to read; their tasks are found first, and
+    /// which have a result is read at one point, in one transaction, so the list is a state that existed.
+    async fn timed_out(&mut self) -> Result<ToolExecutionResult, AbortReason> {
+        let mut ids = Vec::new();
+        for id in 1..=self.durable_issued {
+            if nested_task(&self.api, &self.context, &format!("c{id}"))
+                .await?
+                .is_some()
+            {
+                ids.push(id);
+            }
+        }
+        let task_id = self.api.task_id();
+        // The rows, notices and image counts are taken while the members are read: nothing of a stored result, which
+        // may be large, leaves the transaction.
+        let calls = commit::<Vec<(CodemodeHostCall, Option<CallEnd>)>>(
+            &self.api,
+            &self.context,
+            Box::new(move |tx| {
+                async move {
+                    let mut calls = Vec::with_capacity(ids.len());
+                    for id in ids {
+                        // The member exists: reading it creates nothing.
+                        let member = tx
+                            .doc(
+                                &NESTED_CALL_DOC.erased(),
+                                DocArgs::owned_key(task_id, format!("c{id}")),
+                                Some(JsonValue::Null),
+                            )
+                            .await?;
+                        let state: NestedCallState = pi_durable_rs_js::from_value(
+                            member.value().map_err(draft_error)?.to_value(),
+                        )
+                        .map_err(json_error)?;
+                        let nested = state
+                            .task_id
+                            .ok_or_else(|| plain_error("A nested call has no task"))?;
+                        let record = tx
+                            .task(nested)
+                            .await?
+                            .ok_or_else(|| plain_error("A nested call's task is gone"))?;
+                        let input: ToolTaskInput =
+                            pi_durable_rs_js::from_value(record.input).map_err(json_error)?;
+                        let ToolTaskInput::Nested { call: made, .. } = input else {
+                            return Err(plain_error("A nested call's task is not nested"));
+                        };
+                        let call = CodemodeHostCall {
+                            id,
+                            target: CodemodeHostCallTarget::Tool,
+                            name: made.name,
+                            args: Some(made.arguments),
+                        };
+                        let end = state.result.map(|result| {
+                            let outcome = outcome_of(&call.name, result.structured, &result);
+                            CallEnd::of(&call, &outcome, &result)
+                        });
+                        calls.push((call, end));
+                    }
+                    Ok(calls)
+                }
+                .boxed()
+            }),
+        )
+        .await?;
+        for (call, end) in calls {
+            self.started(&call);
+            if let Some(end) = end {
+                self.end_row(&call, end);
+            }
+        }
+        self.complete(CodemodeResult::Err(CodemodeResultErr {
+            ok: False,
+            error: CodemodeError {
+                kind: CodemodeErrorKind::Timeout,
+                name: None,
+                message: "its deadline passed while it was not running.".to_owned(),
+                stack: None,
+            },
+            output: Vec::new(),
+            calls: Vec::new(),
+            during: None,
+        }))
+        .await
+    }
+
+    /// The deadline task an earlier park created, which the outcome's commit disarms whatever is installed now; and
+    /// whether this attempt may park. A timed script parks only with a deadline timer that can still wake it: the
+    /// deadline task installed, and the one an earlier park created, if any, still live. One that ended without the
+    /// deadline having come (aborted or faulted on its own) leaves the script running, its VM's own deadline in force:
+    /// a park never extends a timeout.
+    async fn find_deadline(&mut self, until: f64) -> Result<(), AbortReason> {
+        self.deadline = nested_task(&self.api, &self.context, DEADLINE_KEY).await?;
+        if self
+            .api
+            .registry()
+            .task(&CODEMODE_DEADLINE_TASK.definition.name)
+            .is_none()
+        {
+            self.parkable = false;
+            return Ok(());
+        }
+        let Some(deadline) = self.deadline else {
+            return Ok(());
+        };
+        let record = self.api.get_task(deadline, &self.context).await?;
+        let terminal =
+            record.is_some_and(|record| matches!(record.state, TaskState::Terminal { .. }));
+        if terminal && self.api.now()? < until {
+            self.parkable = false;
+        }
+        Ok(())
+    }
+
+    /// Park when the script waits on nothing but parked nested calls (the park rule): the VM is idle, having processed
+    /// everything delivered and made no call since, nothing is being journaled, every call it made is launched, and
+    /// each one still without a result is a nested call whose `pi.live` slot is `sleeping` or `waiting`. Then nothing
+    /// can happen until one of those calls changes: the call stops the VM, writes no outcome, and parks with a wait on
+    /// their tasks (policy `any`, so the script sees each result as it comes). A global, a model call waiting for its
+    /// slot, a call still being admitted, or a nested call that runs keeps the script running.
+    ///
+    /// A slot is the call's status as its own commits show it: `sleeping` also while a woken gate runs again before
+    /// intent (intent sets `running`). Parking then is safe: a call that ends wakes the parked call, one that sleeps
+    /// again leaves it parked.
+    ///
+    /// Called after every change the rule reads: a call admitted, a journal commit, a commit that may have parked a
+    /// nested call. Synchronous once the watch is armed, so the rule holds at the moment the park is decided: the first
+    /// decision wins, and stopping the VM finishes the run, after which nothing is launched, journaled, or delivered.
+    /// A nested call that wakes or ends after that only makes the wait end at once: the next attempt reads it by key.
+    fn check_park(&mut self) {
+        if !self.may_park() {
+            return;
+        }
+        if !self.statuses.armed() {
+            // Armed before any status is read, so a commit after the read reaches a later check.
+            let arming = self.statuses.arm(&self.context);
+            self.spawn(async move { Event::Armed(arming.await) });
+            return;
+        }
+        if !self.all_parked() {
+            return;
+        }
+        self.parked = Some(self.outstanding.values().copied().collect());
+        // Ends the run at once (`stopped`): what still arrives is dropped.
+        self.controller
+            .abort(Some(plain_error("The script parked")));
+    }
+
+    /// The park rule's part about the call and its VM: it waits on live tool calls only, and nothing is underway. Some
+    /// conditions state the rule though others imply them, kept so it reads whole: a cancelled call has its run
+    /// finished (`stopped`), a run still replaying or unreleased has no live call outstanding, and an empty wait is a
+    /// stalled script, which the VM fails; nothing being journaled is the rule (a park could not land before a commit
+    /// in flight anyway).
+    fn may_park(&self) -> bool {
+        self.parkable
+            && !self.stopped()
+            && !self.aborted()
+            && self.released
+            && !self.replaying
+            // Idle on the last delivery: the VM reports its calls before it waits, and makes none until it is
+            // delivered another result, so it made none since.
+            && self.idle.is_some_and(|(seq, _)| seq == self.journal_length)
+            && !self.committing
+            && self.queue.is_empty()
+            && self.acks.is_empty()
+            && !self.outstanding.is_empty()
+            // Every issued call without a journaled result is an admitted nested call: none waits for its count, is
+            // held, is a global, or waits for a model slot (those are not in `outstanding`; a call leaves it as its
+            // result comes, before it is queued).
+            && self.outstanding.len() as u64 == self.issued - self.journal_length
+    }
+
+    /// Whether every outstanding call's slot is parked. The calls not seen parked yet are read in order up to the first
+    /// that is not; once all were seen, all are read again, since one may have run meanwhile, and one that has is read
+    /// first next time.
+    fn all_parked(&mut self) -> bool {
+        while let Some(&id) = self.unverified.first() {
+            if !parked_status(self.statuses.status(self.outstanding[&id]).as_ref()) {
+                return false;
+            }
+            self.unverified.shift_remove_index(0);
+        }
+        for (&id, &task) in &self.outstanding {
+            if !parked_status(self.statuses.status(task).as_ref()) {
+                self.unverified.insert(id);
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The park the call returns: its wait, and for a timed script its deadline task, created at its first park.
+    async fn park(&mut self, mut on: Vec<TaskId>) -> Result<ToolReturn, AbortReason> {
+        if let Some(until) = self.start().deadline {
+            let deadline = match self.deadline {
+                Some(deadline) => deadline,
+                None => {
+                    let created = self
+                        .api
+                        .create_task(
+                            &*CODEMODE_DEADLINE_TASK,
+                            serde_json::to_value(CodemodeDeadlineInput { until })
+                                .map_err(json_error)?,
+                            ToolTaskOptions {
+                                task: TaskOptions::new(TaskOwnership::Task {
+                                    task_id: self.api.task_id(),
+                                }),
+                                key: Some(DEADLINE_KEY.to_owned()),
+                            },
+                            &self.context,
+                        )
+                        .await?;
+                    self.deadline = Some(created);
+                    created
+                }
+            };
+            on.push(deadline);
+        }
+        Ok(ToolReturn::park(ToolPark::Wait {
+            checkpoint: None,
+            on,
+            policy: JoinPolicy::Any,
+        }))
     }
 
     /// The script's own outcome, stored with its store writes in one transaction.
@@ -1439,11 +1828,16 @@ impl CodemodeCall {
         let stored = result_json(&tool);
         let task_id = self.api.task_id();
         let conversation_id = self.api.conversation_id();
+        let deadline = self.deadline;
         commit::<ToolExecutionResult>(
             &self.api,
             &self.context,
             Box::new(move |tx| {
                 async move {
+                    // First: a signal comes before the commit's table writes.
+                    if let Some(deadline) = deadline {
+                        disarm_deadline(tx, deadline).await?;
+                    }
                     let run = doc(tx, &CODEMODE_RUN_DOC.erased(), task_id).await?;
                     if let Some(existing) = run.get("result").map_err(draft_error)? {
                         return stored_result(existing.to_value());
@@ -1664,6 +2058,7 @@ impl CodemodeCall {
                 return;
             }
         }
+        self.idle = Some((seq, issued));
         self.acks.insert(seq, issued);
         if !self.replaying {
             // A rerun without a journal: every call an earlier attempt could have admitted is made by now.
@@ -1721,22 +2116,128 @@ impl CodemodeCall {
         let api = self.api.clone();
         let context = self.context.clone();
         self.spawn(async move {
-            let mut found = Ok(None);
-            for (index, call) in calls.iter().enumerate() {
-                match earlier(&api, &context, call).await {
-                    Err(error) => {
-                        found = Err(error);
-                        break;
-                    }
-                    Ok(Some(other)) => {
-                        found = Ok(Some((index, other)));
-                        break;
-                    }
-                    Ok(None) => {}
-                }
-            }
+            let found = earlier(&api, &context, &calls).await;
             Event::ReleaseChecked { calls, found }
         });
+    }
+
+    /// What an earlier attempt made under the held calls' keys is known: diverge, or deliver the calls that ended while
+    /// no VM ran, then launch the others.
+    fn release_checked(
+        &mut self,
+        calls: Vec<CodemodeHostCall>,
+        found: Result<Vec<Earlier>, AbortReason>,
+    ) {
+        let found = match found {
+            Ok(found) => found,
+            Err(error) => {
+                self.fail(error);
+                return;
+            }
+        };
+        if self.stopped() {
+            return;
+        }
+        let mut launched = Vec::new();
+        let mut ended: Vec<(CodemodeHostCall, f64)> = Vec::new();
+        for (call, made) in calls.into_iter().zip(found) {
+            match made {
+                Earlier::Other { made } => {
+                    let message =
+                        format!("call {} is {}, but was {made}", call.id, describe(&call));
+                    self.diverge(message);
+                    return;
+                }
+                Earlier::Ended { ended_at } => ended.push((call, ended_at)),
+                Earlier::None | Earlier::Same => launched.push(call),
+            }
+        }
+        if ended.is_empty() {
+            self.finish_release(launched);
+            return;
+        }
+        ended.sort_by(|(a, a_at), (b, b_at)| a_at.total_cmp(b_at).then(a.id.cmp(&b.id)));
+        // Still unreleased: no park check runs on a batch whose results are about to be delivered.
+        self.deliver_ended(ended.into_iter().map(|(call, _)| call).collect(), launched);
+    }
+
+    /// Journal and deliver the results of calls whose nested calls ended, in the given order, as one batch; then
+    /// launch `launched`.
+    fn deliver_ended(&mut self, calls: Vec<CodemodeHostCall>, launched: Vec<CodemodeHostCall>) {
+        let admits: Vec<_> = calls
+            .iter()
+            .map(|call| self.call_tool(call.clone()))
+            .collect();
+        let context = self.context.clone();
+        let halted = self.halted.clone();
+        let run = self.run.clone();
+        self.spawn(async move {
+            let mut results = Vec::new();
+            for admit in admits {
+                let result = match admit.await {
+                    Ok((nested, permit)) => {
+                        let result = nested.result(&context).await;
+                        drop(permit);
+                        result.map(Box::new)
+                    }
+                    Err(error) => Err(error),
+                };
+                let failed = result.is_err();
+                results.push(result);
+                if failed
+                    || halted.load(Ordering::SeqCst)
+                    || run.as_ref().is_some_and(|run| run.finished())
+                {
+                    break;
+                }
+            }
+            Event::EndedDelivered {
+                calls,
+                launched,
+                results,
+            }
+        });
+    }
+
+    fn ended_delivered(
+        &mut self,
+        calls: Vec<CodemodeHostCall>,
+        launched: Vec<CodemodeHostCall>,
+        results: Vec<Result<Box<NestedToolExecutionResult>, AbortReason>>,
+    ) {
+        let mut outcomes = Vec::new();
+        for (call, result) in calls.iter().zip(results) {
+            match result {
+                Ok(end) => outcomes.push(self.record(call, &end)),
+                Err(error) => {
+                    self.failed(call, error);
+                    return;
+                }
+            }
+            if self.stopped() {
+                return;
+            }
+        }
+        if outcomes.len() < calls.len() {
+            return;
+        }
+        let at = match self.api.now() {
+            Ok(at) => at,
+            Err(error) => {
+                self.fail(error);
+                return;
+            }
+        };
+        for (call, outcome) in calls.iter().zip(outcomes) {
+            self.queue.push(Queued {
+                id: call.id,
+                at,
+                outcome,
+                global: None,
+            });
+        }
+        self.pump();
+        self.finish_release(launched);
     }
 
     fn finish_release(&mut self, calls: Vec<CodemodeHostCall>) {
@@ -1771,13 +2272,7 @@ impl CodemodeCall {
             return;
         }
         if call.target == CodemodeHostCallTarget::Tool {
-            let future = self.call_tool(call.clone());
-            self.spawn(async move {
-                Event::LaunchedTool {
-                    call,
-                    result: future.await,
-                }
-            });
+            self.admit(call, Purpose::Launch);
         } else {
             let future = self.call_global(&call);
             self.spawn(async move {
@@ -1789,59 +2284,99 @@ impl CodemodeCall {
         }
     }
 
-    /// A live call ended: queue its result for the journal, or end the call when it failed.
+    /// A live call ended: queue its result for the journal.
     fn launched(
         &mut self,
         call: CodemodeHostCall,
-        done: Result<(CodemodeOutcome, Option<JournalGlobal>), AbortReason>,
+        outcome: CodemodeOutcome,
+        global: Option<JournalGlobal>,
     ) {
-        match done {
-            Ok((outcome, global)) => {
-                // A result after the outcome is decided has nowhere to go, and the call's API has ended.
-                if self.stopped() {
-                    return;
-                }
-                let at = match self.api.now() {
-                    Ok(at) => at,
-                    Err(error) => {
-                        self.fail(error);
-                        return;
-                    }
-                };
-                self.queue.push(Queued {
-                    id: call.id,
-                    at,
-                    outcome,
-                    global,
-                });
-                self.pump();
-            }
+        // A result after the outcome is decided, or after a park, has nowhere to go; the next attempt reads it by key.
+        if self.stopped() {
+            return;
+        }
+        let at = match self.api.now() {
+            Ok(at) => at,
             Err(error) => {
-                // Stopped meanwhile: the outcome is decided, or a waiting model call gave up.
-                if self.stopped() {
-                    return;
-                }
-                if self.aborted() {
-                    self.fail(error);
-                } else {
-                    // A key an earlier attempt admitted with another tool or other arguments: this attempt took
-                    // another path.
-                    self.diverge(format!(
-                        "call {} is {}: {}",
-                        call.id,
-                        describe(&call),
-                        error_message(&error)
-                    ));
-                }
+                self.fail(error);
+                return;
             }
+        };
+        self.queue.push(Queued {
+            id: call.id,
+            at,
+            outcome,
+            global,
+        });
+        self.pump();
+    }
+
+    /// A call that threw instead of answering.
+    fn failed(&mut self, call: &CodemodeHostCall, error: AbortReason) {
+        // Stopped meanwhile: the outcome is decided, the call parked, or a waiting model call gave up.
+        if self.stopped() {
+            return;
+        }
+        if self.aborted() {
+            self.fail(error);
+        } else {
+            // A key an earlier attempt admitted with another tool or other arguments: this attempt took another path.
+            self.diverge(format!(
+                "call {} is {}: {}",
+                call.id,
+                describe(call),
+                error_message(&error)
+            ));
         }
     }
 
-    /// The nested call of a tool call: waits for a model slot for an internal tool, then runs the tool.
+    /// Start a tool call's nested call; its result comes as `Event::ToolEnded`.
+    fn admit(&mut self, call: CodemodeHostCall, purpose: Purpose) {
+        let future = self.call_tool(call.clone());
+        self.spawn(async move {
+            Event::ToolAdmitted {
+                call,
+                purpose,
+                admitted: future.await,
+            }
+        });
+    }
+
+    /// A tool call's nested call is started or found: a live one is something the script waits for, which may let it
+    /// park; then wait for its result, holding its model slot until then.
+    fn admitted(
+        &mut self,
+        call: CodemodeHostCall,
+        purpose: Purpose,
+        nested: Arc<dyn NestedToolCall>,
+        permit: Option<tokio::sync::OwnedSemaphorePermit>,
+    ) {
+        // A journaled call's result is delivered by the replay.
+        let live = !self.replay_index.contains_key(&call.id);
+        if live {
+            self.outstanding.insert(call.id, nested.task_id());
+            self.unverified.insert(call.id);
+            self.check_park();
+        }
+        let context = self.context.clone();
+        self.spawn(async move {
+            let result = nested.result(&context).await;
+            drop(permit);
+            Event::ToolEnded {
+                call,
+                purpose,
+                live,
+                result: result.map(Box::new),
+            }
+        });
+    }
+
+    /// The nested call of a tool call, started without waiting for it: waits for a model slot for an internal tool,
+    /// then starts the tool or finds it by its key.
     fn call_tool(
         &self,
         call: CodemodeHostCall,
-    ) -> BoxFuture<'static, Result<Box<NestedToolExecutionResult>, AbortReason>> {
+    ) -> BoxFuture<'static, Result<Admitted, AbortReason>> {
         // Passed as the script gave them; validation reports arguments that are not an object.
         let args = call_arguments(&call);
         let api = self.api.clone();
@@ -1872,8 +2407,8 @@ impl CodemodeCall {
             } else {
                 None
             };
-            let result = api
-                .execute_tool(
+            let nested = api
+                .execute_tool_started(
                     &call.name,
                     args,
                     &context,
@@ -1883,31 +2418,33 @@ impl CodemodeCall {
                         namespace,
                     }),
                 )
-                .await;
-            drop(permit);
-            result.map(Box::new)
+                .await?;
+            Ok((nested, permit))
         }
         .boxed()
     }
 
-    /// What follows a tool call's result in `callTool()`: images counted, truncation noted, its row finished.
-    fn tool_ended(
+    /// What a nested result means for the script and the call's result: its outcome, its row, its truncation notice,
+    /// and the images it generated.
+    fn record(
         &mut self,
         call: &CodemodeHostCall,
-        result: Box<NestedToolExecutionResult>,
+        result: &NestedToolExecutionResult,
     ) -> CodemodeOutcome {
-        if call.name == GENERATE_IMAGES_TOOL {
-            self.generated_images += count_images(result.structured_output.as_ref());
-        }
-        // From the result: a pending namespace's tool was not declared when the script started.
-        let structured = result.structured;
-        // A structured tool's preview may be cut even though its value for scripts is complete.
-        if !structured && !result.diagnostics.is_empty() && !self.stopped() {
-            self.note_truncation(call, &result.diagnostics);
-        }
-        let outcome = outcome_of(&call.name, structured, &result);
-        self.finish_row(call.id, &outcome, &result);
+        let outcome = outcome_of(&call.name, result.structured, result);
+        let end = CallEnd::of(call, &outcome, result);
+        self.end_row(call, end);
         outcome
+    }
+
+    /// Apply what `CallEnd::of()` took from a nested result.
+    fn end_row(&mut self, call: &CodemodeHostCall, end: CallEnd) {
+        self.generated_images += end.images;
+        // A structured tool's preview may be cut even though its value for scripts is complete.
+        if !end.notes.is_empty() && !self.stopped() {
+            self.note_truncation(call, &end.notes);
+        }
+        self.finish_row(call.id, end.row);
     }
 
     /// The script made a tool call: its row appears, running, also while it waits to launch.
@@ -1938,36 +2475,21 @@ impl CodemodeCall {
         );
     }
 
-    /// The call ended: an error result is an error row, also when the script got its value (bash's nonzero exit).
-    fn finish_row(
-        &mut self,
-        id: u64,
-        outcome: &CodemodeOutcome,
-        result: &NestedToolExecutionResult,
-    ) {
+    /// The call ended: its row takes its status, duration, and error.
+    fn finish_row(&mut self, id: u64, end: RowEnd) {
         let Some(row) = self.rows.get_mut(&id) else {
             return;
         };
-        row.status = if result.is_error {
+        row.status = if end.is_error {
             CodemodeNestedCallStatus::Error
         } else {
             CodemodeNestedCallStatus::Ok
         };
-        if let Some(duration) = result.duration_ms {
+        if let Some(duration) = end.duration_ms {
             row.duration_ms = Some(duration);
         }
-        let error = match outcome {
-            CodemodeOutcome::Err { message, .. } => message.clone(),
-            CodemodeOutcome::Ok { .. } => result
-                .diagnostics
-                .iter()
-                .filter(|diagnostic| diagnostic.severity == ToolDiagnosticSeverity::Error)
-                .map(|diagnostic| diagnostic.message.as_str())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        };
-        if result.is_error && !error.is_empty() {
-            row.error = Some(cut(&error, ERROR_PREVIEW_CHARS));
+        if let Some(error) = end.error {
+            row.error = Some(error);
         }
     }
 
@@ -2201,6 +2723,7 @@ impl CodemodeCall {
         self.launch_covered();
         self.committing = false;
         self.pump();
+        self.check_park();
     }
 }
 
@@ -2264,17 +2787,78 @@ fn call_arguments(call: &CodemodeHostCall) -> JsonValue {
     }
 }
 
-/// The call an earlier attempt made under this call's key, when it is another one: another target, tool, or
-/// arguments.
+/// What an earlier attempt made under each call's key: nothing, this same call (with the time its nested call ended,
+/// once it did), or another call: another target, tool, or arguments. The keys' tasks, which never change, are found
+/// first; their records are then read together, in one transaction.
 async fn earlier(
     api: &Arc<dyn ToolExecutionApi>,
     context: &Context,
-    call: &CodemodeHostCall,
-) -> Result<Option<String>, AbortReason> {
+    calls: &[CodemodeHostCall],
+) -> Result<Vec<Earlier>, AbortReason> {
+    let mut keyed: Vec<Option<TaskId>> = Vec::with_capacity(calls.len());
+    for call in calls {
+        keyed.push(nested_task(api, context, &format!("c{}", call.id)).await?);
+    }
+    let records = commit::<Vec<Option<crate::types::TaskRecord>>>(
+        api,
+        context,
+        Box::new(move |tx| {
+            async move {
+                let reads = keyed.into_iter().map(|task| match task {
+                    Some(task) => tx.task(task),
+                    None => async { Ok(None) }.boxed(),
+                });
+                futures::future::try_join_all(reads).await
+            }
+            .boxed()
+        }),
+    )
+    .await?;
+    Ok(calls
+        .iter()
+        .zip(records)
+        .map(|(call, record)| {
+            let Some(record) = record else {
+                return Earlier::None;
+            };
+            let Ok(ToolTaskInput::Nested { call: made, .. }) =
+                pi_durable_rs_js::from_value::<ToolTaskInput>(record.input)
+            else {
+                return Earlier::None;
+            };
+            if call.target != CodemodeHostCallTarget::Tool
+                || made.name != call.name
+                || !same_json(Some(&made.arguments), Some(&call_arguments(call)))
+            {
+                return Earlier::Other {
+                    made: format!(
+                        "tools.{}({})",
+                        made.name,
+                        pi_durable_rs_js::stringify(&made.arguments)
+                    ),
+                };
+            }
+            // A record written before lifecycle times has no `endedAt`: it ended before any that has one.
+            match record.state {
+                TaskState::Terminal { .. } => Earlier::Ended {
+                    ended_at: record.ended_at.unwrap_or(0.0),
+                },
+                _ => Earlier::Same,
+            }
+        })
+        .collect())
+}
+
+/// The task of the call's nested call or task under `key`, as committed.
+async fn nested_task(
+    api: &Arc<dyn ToolExecutionApi>,
+    context: &Context,
+    key: &str,
+) -> Result<Option<TaskId>, AbortReason> {
     let member = api
         .snapshot(
             &NESTED_CALL_DOC.erased(),
-            DocArgs::owned_key(api.task_id(), format!("c{}", call.id)),
+            DocArgs::owned_key(api.task_id(), key.to_owned()),
             context,
         )
         .await?;
@@ -2283,28 +2867,7 @@ async fn earlier(
     };
     let state: NestedCallState =
         pi_durable_rs_js::from_value(member.to_value()).map_err(json_error)?;
-    let Some(task_id) = state.task_id else {
-        return Ok(None);
-    };
-    let Some(task) = api.get_task(task_id, context).await? else {
-        return Ok(None);
-    };
-    let Ok(ToolTaskInput::Nested { call: made, .. }) =
-        pi_durable_rs_js::from_value::<ToolTaskInput>(task.input)
-    else {
-        return Ok(None);
-    };
-    if call.target == CodemodeHostCallTarget::Tool
-        && made.name == call.name
-        && same_json(Some(&made.arguments), Some(&call_arguments(call)))
-    {
-        return Ok(None);
-    }
-    Ok(Some(format!(
-        "tools.{}({})",
-        made.name,
-        pi_durable_rs_js::stringify(&made.arguments)
-    )))
+    Ok(state.task_id)
 }
 
 /// A script's call of `models.classify()` or `models.generateImages()` as the call of its internal tool.
@@ -2326,6 +2889,15 @@ fn as_tool_call(call: CodemodeHostCall) -> CodemodeHostCall {
         target: CodemodeHostCallTarget::Tool,
         name: tool.to_owned(),
         args: Some(JsonValue::Object(model_call_arguments(model, context))),
+    }
+}
+
+/// The images a nested call generated: those of a `models.generateImages()` result, none for any other call.
+fn images_of(call: &CodemodeHostCall, result: &NestedToolExecutionResult) -> usize {
+    if call.name == GENERATE_IMAGES_TOOL {
+        count_images(result.structured_output.as_ref())
+    } else {
+        0
     }
 }
 

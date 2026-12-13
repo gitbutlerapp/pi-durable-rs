@@ -629,6 +629,7 @@ mod recovery {
                                         checkpoint: json!({ "phase": "done" }),
                                         until: None,
                                         signals: Some(vec![go().key("go").unwrap()]),
+                                        key_order: Default::default(),
                                     }))
                                 }
                                 .boxed()

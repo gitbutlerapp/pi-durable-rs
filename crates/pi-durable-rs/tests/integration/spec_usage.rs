@@ -1420,6 +1420,7 @@ fn examples() -> Examples {
                                         signals: Some(vec![answer.key("answer").map_err(thrown)?]),
                                         until: Some(clock.now()? + 4.0 * HOUR),
                                         checkpoint: AskCheckpoint::Answered,
+                                        key_order: Default::default(),
                                     }))
                                 }
                                 .boxed()

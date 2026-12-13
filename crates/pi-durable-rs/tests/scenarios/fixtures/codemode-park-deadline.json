@@ -1,0 +1,87 @@
+{
+ "description": "Code mode: a script with a timeout parks while it waits on a nested call that waits for a signal. The code mode call waits on that call and on its deadline task. The signal wakes it, the script is replayed and ends, and its outcome disarms the deadline task.",
+ "codemode": true,
+ "signals": [
+  {
+   "name": "scenario.approval",
+   "version": 1,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "approved": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "approved"
+    ]
+   }
+  }
+ ],
+ "extensions": [
+  {
+   "name": "approval",
+   "tools": [
+    {
+     "name": "ask",
+     "description": "The ask tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "waitSignal": {
+        "name": "scenario.approval",
+        "key": "decision"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "// @options: {\"timeout_ms\": 60000}\nreturn await tools.ask({});"
+     }
+    }
+   ]
+  },
+  "The script got the approval."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Use code mode to ask for approval"
+   },
+   "as": "ask",
+   "wait": false
+  },
+  {
+   "advance": 1000
+  },
+  {
+   "signal": {
+    "callId": "call-1/c1",
+    "name": "scenario.approval",
+    "key": "decision",
+    "value": {
+     "approved": true
+    }
+   }
+  },
+  {
+   "wait": "ask"
+  }
+ ]
+}

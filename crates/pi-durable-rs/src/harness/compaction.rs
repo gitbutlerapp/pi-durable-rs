@@ -402,6 +402,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
                             checkpoint: CompactionCheckpoint::Retry { request, until },
                             until: Some(until),
                             signals: None,
+                            key_order: KeyOrder::default(),
                         }));
                     }
                     let text = summary_failure(&message);

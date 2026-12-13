@@ -724,6 +724,7 @@ mod parking_on_tasks {
                     checkpoint: json!({ "phase": "done" }),
                     until: None,
                     signals: Some(vec![DONE.key("child").unwrap()]),
+                    key_order: Default::default(),
                 }),
             ),
             (
@@ -1605,6 +1606,7 @@ mod deep_checkpoints {
                     checkpoint: json!({ "phase": "done" }),
                     until: None,
                     signals: Some(vec![DONE.key("child").unwrap()]),
+                    key_order: Default::default(),
                 }),
             ),
             (
