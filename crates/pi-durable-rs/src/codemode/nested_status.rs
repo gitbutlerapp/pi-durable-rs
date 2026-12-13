@@ -44,6 +44,8 @@ pub struct NestedStatusWatch {
 }
 
 impl NestedStatusWatch {
+    /// A watch of `api`'s conversation, not armed yet. Once armed, it calls `changed` after each commit to `pi.live`
+    /// that may have parked a nested call, so the code mode call checks whether it can park too.
     pub fn new(api: Arc<dyn ToolExecutionApi>, changed: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self {
             api,

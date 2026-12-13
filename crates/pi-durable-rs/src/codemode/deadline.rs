@@ -43,13 +43,17 @@ static DISARM: LazyLock<SignalToken<()>> = LazyLock::new(|| {
 /// The deadline task's input: the script's absolute deadline on the Harness clock.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CodemodeDeadlineInput {
+    /// The deadline in milliseconds since the Unix epoch, as the Harness clock reads time.
     pub until: f64,
 }
 
+/// The deadline task's checkpoint: the phase it runs next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "camelCase")]
 pub enum CodemodeDeadlineCheckpoint {
+    /// Not yet asleep: the next phase sleeps until the deadline or the disarm signal.
     Arm,
+    /// Woken by the deadline or by the disarm signal: the next phase completes the task.
     End,
 }
 

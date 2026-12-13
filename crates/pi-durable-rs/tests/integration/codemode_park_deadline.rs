@@ -892,9 +892,7 @@ mod a_timeout_while_parked_as_the_scripts_own_failure {
         harness.close(&context()).await.unwrap();
     }
 
-    /// Each failed call's row, not its whole value or text, read out of the transaction. TypeScript also counts the
-    /// marker in what code mode's commits hand back; a Rust commit's value is an opaque `Box<dyn Any>`, so the rows'
-    /// previews are the check here.
+    /// Each failed call's row, not its whole value or text, read out of the transaction.
     async fn reads_each_failed_calls_row(structured: bool) {
         let chat = park_chat(ParkChatOptions::default());
         let marker = "AFTER_THE_PREVIEW";
