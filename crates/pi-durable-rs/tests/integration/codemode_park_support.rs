@@ -1140,15 +1140,28 @@ pub async fn try_parked_call(harness: &dyn Harness) -> Result<Option<Vec<TaskId>
 /// Wait (on Harness state, flushing turns) until the code mode call is parked on exactly `count` tasks, and the
 /// Session inactive.
 pub async fn until_parked(harness: &dyn Harness, count: usize) -> Vec<TaskId> {
+    until_parked_where(harness, |on| on.len() == count && !harness.wake().active).await
+}
+
+/// Until the code mode call's wait is stored.
+pub async fn until_waiting(harness: &dyn Harness) -> Vec<TaskId> {
+    until_parked_where(harness, |_| true).await
+}
+
+/// Wait (on Harness state, flushing turns) until the code mode call is parked and `holds` for the tasks it waits on.
+async fn until_parked_where(
+    harness: &dyn Harness,
+    holds: impl Fn(&[TaskId]) -> bool + Sync,
+) -> Vec<TaskId> {
     let found: Mutex<Option<Vec<TaskId>>> = Mutex::new(None);
     eventually(|| {
         let found = &found;
+        let holds = &holds;
         async move {
             let parked = parked_call(harness).await;
-            let holds =
-                parked.as_ref().is_some_and(|on| on.len() == count) && !harness.wake().active;
+            let done = parked.as_deref().is_some_and(holds);
             *found.lock() = parked;
-            holds
+            done
         }
         .boxed()
     })

@@ -17,10 +17,11 @@ use regex::Regex;
 use serde_json::json;
 
 use crate::codemode_park_support::{
-    ANSWER, ParkChat, ParkChatOptions, ScriptResult, done, input, open_park, park_chat,
-    parked_call, script, script_result, script_task, try_parked_call, try_tasks_of,
+    ANSWER, ParkChat, ParkChatOptions, ScriptResult, done, input, open_park, park_chat, script,
+    script_result, script_task, try_parked_call, try_tasks_of, until_waiting,
 };
 use crate::session_support::{ControlledStorage, Cut, context, flush, plain_error};
+use crate::task_support::TEST_TIMEOUT;
 
 /// One commit's writes as tags a cut matches: `task:<kind>:<nested call or model>:<status>:<phase>:<signals>`,
 /// `doc:<kind>:<op>`.
@@ -306,31 +307,35 @@ fn tags(kinds: &HashMap<DocumentId, String>, writes: &[StorageWrite]) -> Tags {
 /// Drive the script to its end: answer each gated call once the code mode call is parked on it. False once the
 /// process died.
 async fn drive(harness: &dyn Harness, submission: SubmissionId) -> bool {
-    loop {
-        let Ok(Some(record)) = harness.submission(submission, &context()).await else {
-            return false;
-        };
-        let Ok(status) = record.status(&context()).await else {
-            return false;
-        };
-        let status = serde_json::to_value(&status).unwrap()["status"].clone();
-        if status == "done" || status == "unanswered" {
-            return true;
-        }
-        let parked = try_parked_call(harness).await.ok().flatten();
-        for id in parked.unwrap_or_default() {
-            let task = harness.get_task(id, &context()).await.ok().flatten();
-            if let Some(task) = task
-                && task.input["kind"] == "nested"
-                && matches!(task.state, TaskState::Sleeping { .. })
-            {
-                let _ = harness
-                    .signal(id, &ANSWER, "ok", json!({ "allow": true }), &context())
-                    .await;
+    tokio::time::timeout(TEST_TIMEOUT, async {
+        loop {
+            let Ok(Some(record)) = harness.submission(submission, &context()).await else {
+                return false;
+            };
+            let Ok(status) = record.status(&context()).await else {
+                return false;
+            };
+            let status = serde_json::to_value(&status).unwrap()["status"].clone();
+            if status == "done" || status == "unanswered" {
+                return true;
             }
+            let parked = try_parked_call(harness).await.ok().flatten();
+            for id in parked.unwrap_or_default() {
+                let task = harness.get_task(id, &context()).await.ok().flatten();
+                if let Some(task) = task
+                    && task.input["kind"] == "nested"
+                    && matches!(task.state, TaskState::Sleeping { .. })
+                {
+                    let _ = harness
+                        .signal(id, &ANSWER, "ok", json!({ "allow": true }), &context())
+                        .await;
+                }
+            }
+            flush().await;
         }
-        flush().await;
-    }
+    })
+    .await
+    .expect("the script ends, or the process dies, within the test's timeout")
 }
 
 /// Every nested call made, by label, however often: a reattached key adds none.
@@ -530,13 +535,6 @@ async fn nested_of(harness: &dyn Harness, label: &str) -> Option<TaskId> {
             task.input["kind"] == "nested" && task.input["call"]["arguments"]["label"] == label
         })
         .map(|task| task.id)
-}
-
-/// Until the code mode call's wait is stored.
-async fn until_waiting(harness: &dyn Harness) {
-    while parked_call(harness).await.is_none() {
-        flush().await;
-    }
 }
 
 mod a_parked_script_after_several_deaths_a_close_and_an_unsafe_call_cut_off {

@@ -17,6 +17,7 @@ use crate::codemode_park_support::{
 };
 use crate::env_node::test_name;
 use crate::session_support::context;
+use crate::task_support::TEST_TIMEOUT;
 
 /// Set in a child process to `<phase>\n<path>`: it runs as the park process instead of the test.
 const PROCESS_VAR: &str = "PI_DURABLE_CODEMODE_PARK_PROCESS";
@@ -83,15 +84,19 @@ async fn run_and_kill(test: &str, path: &Path, phase: &str) -> Value {
         .spawn()
         .unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let report = loop {
-        let Some(line) = lines.next_line().await.unwrap() else {
-            panic!("the {phase} process exited before it reported");
-        };
-        // libtest's own `test <name> ...` may come first on the line.
-        if let Some((_, report)) = line.split_once(REPORT) {
-            break serde_json::from_str::<Value>(report).unwrap();
+    let report = tokio::time::timeout(TEST_TIMEOUT, async {
+        loop {
+            let Some(line) = lines.next_line().await.unwrap() else {
+                panic!("the {phase} process exited before it reported");
+            };
+            // libtest's own `test <name> ...` may come first on the line.
+            if let Some((_, report)) = line.split_once(REPORT) {
+                break serde_json::from_str::<Value>(report).unwrap();
+            }
         }
-    };
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the {phase} process reports within the test's timeout"));
     child.start_kill().unwrap();
     let status = child.wait().await.unwrap();
     #[cfg(unix)]

@@ -100,7 +100,7 @@ impl<'a> Condition<'a> for BoxFuture<'a, bool> {
 }
 
 /// The hang guard of a case.
-const TEST_TIMEOUT: Duration = Duration::from_millis(120_000);
+pub const TEST_TIMEOUT: Duration = Duration::from_millis(120_000);
 
 /// Flushes macrotask turns until `check` holds; no bound of its own (a count of turns raced the machine's speed under
 /// load: the case's timeout is the hang guard, and names this wait).
