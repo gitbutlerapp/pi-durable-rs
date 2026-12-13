@@ -15,8 +15,7 @@ use pi_durable_rs::codemode::models::CLASSIFY_TOOL;
 use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::tool::TOOL_TASK;
 use pi_durable_rs::harness::types::{
-    BeforeToolDecision, Conversation, GateSleep, Harness, Submission, ToolExecutionMode, ToolHooks,
-    Wake,
+    BeforeToolDecision, GateSleep, Harness, ToolExecutionMode, ToolHooks, Wake,
 };
 use pi_durable_rs::signals::SignalResult;
 use pi_durable_rs::storage::memory::MemoryStorage;
@@ -29,41 +28,14 @@ use serde_json::{Value, json};
 
 use crate::chat_support::all_entries;
 use crate::codemode_park_support::{
-    ANSWER, GO, ParkChat, ParkChatOptions, answer, done, harness_commit, has_result, input,
-    journal_ids, nested_by_label, on_gated_park, open_park, park_chat, parked_call, script,
-    script_call, script_result, script_task, signal, snapshot, status_of, tasks_of,
-    tool_result_message, until_parked,
+    ANSWER, GO, ParkChat, ParkChatOptions, Started, answer, done, harness_commit, has_result,
+    input, journal_ids, nested_by_label, on_gated_park, open_park, park_chat, parked_call, script,
+    script_call, script_result, script_task, settled, signal, snapshot, start, status_of, tasks_of,
+    tool_result_message, until_parked, until_task,
 };
 use crate::harness_support::{add_hooks, add_tool, tool};
 use crate::session_support::{ControlledStorage, context, flush};
 use crate::task_support::{deferred, eventually};
-
-/// What `start()` opened, and the submission it made.
-struct Started {
-    harness: Arc<dyn Harness>,
-    root: Arc<dyn Conversation>,
-    submission: Arc<dyn Submission>,
-}
-
-async fn start(chat: &ParkChat, code: &str) -> Started {
-    chat.setup.faux.set_responses(vec![script(code), done()]);
-    let opened = open_park(chat, Arc::new(MemoryStorage::new())).await;
-    let submission = opened.root.submit(input("go"), &context()).await.unwrap();
-    Started {
-        harness: opened.harness,
-        root: opened.root,
-        submission,
-    }
-}
-
-/// The settled submission's status: `done` or `unanswered`.
-async fn settled(submission: &dyn Submission) -> String {
-    let settled = submission.wait(&context()).await.unwrap();
-    serde_json::to_value(&settled).unwrap()["status"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
 
 /// The labelled nested call's task.
 async fn child(harness: &dyn Harness, name: &str, label: &str) -> TaskId {
@@ -87,11 +59,6 @@ async fn until_status(harness: &dyn Harness, name: &str, label: &str, status: &s
     let id = child(harness, name, label).await;
     eventually(|| async move { status_of(harness, id).await == Some(status) }.boxed()).await;
     id
-}
-
-/// Wait until the task has `status`.
-async fn until_task(harness: &dyn Harness, id: TaskId, status: &str) {
-    eventually(|| async move { status_of(harness, id).await == Some(status) }.boxed()).await;
 }
 
 /// Wait until the code mode call runs (an invocation) and the Session is active: no park.

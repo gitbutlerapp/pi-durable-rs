@@ -21,14 +21,16 @@ use pi_durable_rs::harness::harness::harness_impl;
 use pi_durable_rs::harness::parks::{BaseParks, ParkCarrier};
 use pi_durable_rs::harness::tool::TOOL_TASK;
 use pi_durable_rs::harness::types::{
-    Agent, BeforeToolDecision, CommitValue, ConversationHandle, Extension, GateSleep, Harness,
-    NestedCallOptions, NestedToolCall, NestedToolExecutionResult, OutputChunk, RegistrySnapshot,
-    RetainedOutput, SettledTask, ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolHooks,
-    ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolTaskOptions,
+    Agent, BeforeToolDecision, CommitValue, Conversation, ConversationHandle, Extension, GateSleep,
+    Harness, NestedCallOptions, NestedToolCall, NestedToolExecutionResult, OutputChunk,
+    RegistrySnapshot, RetainedOutput, SettledTask, Submission, ToolDiagnostic, ToolExecutionApi,
+    ToolExecutionResult, ToolHooks, ToolPark, ToolRegistration, ToolReplay, ToolReturn,
+    ToolTaskOptions,
 };
 use pi_durable_rs::signals::{
     SignalDefinition, SignalResult, SignalState, SignalToken, define_signal,
 };
+use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::types::{
     CommitChangeFn, CommitOptions, ConversationId, CreatableTask, DocArgs, DocumentObserver,
     DocumentReader, DocumentWatch, EntryId, JoinPolicy, JsonObject, Session, Storage, StorageWrite,
@@ -1031,6 +1033,39 @@ pub async fn open_park(chat: &ParkChat, storage: Arc<dyn Storage>) -> OpenedChat
     opened
 }
 
+/// What `start()` opened, and the submission it made.
+pub struct Started {
+    pub harness: Arc<dyn Harness>,
+    pub root: Arc<dyn Conversation>,
+    pub submission: Arc<dyn Submission>,
+}
+
+/// Open the chat over `storage`, answering a first prompt with `code` and the next with `done`, and submit it.
+pub async fn start_on(chat: &ParkChat, code: &str, storage: Arc<dyn Storage>) -> Started {
+    chat.setup.faux.set_responses(vec![script(code), done()]);
+    let opened = open_park(chat, storage).await;
+    let submission = opened.root.submit(input("go"), &context()).await.unwrap();
+    Started {
+        harness: opened.harness,
+        root: opened.root,
+        submission,
+    }
+}
+
+/// [`start_on`] a new in-memory storage.
+pub async fn start(chat: &ParkChat, code: &str) -> Started {
+    start_on(chat, code, Arc::new(MemoryStorage::new())).await
+}
+
+/// The settled submission's status: `done` or `unanswered`.
+pub async fn settled(submission: &dyn Submission) -> String {
+    let settled = submission.wait(&context()).await.unwrap();
+    serde_json::to_value(&settled).unwrap()["status"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 /// `harness.commit(change, context)`.
 pub async fn harness_commit<T: Send + 'static>(
     harness: &dyn Harness,
@@ -1167,6 +1202,11 @@ async fn until_parked_where(
     })
     .await;
     found.into_inner().unwrap()
+}
+
+/// Wait until the task has `status`.
+pub async fn until_task(harness: &dyn Harness, id: TaskId, status: &str) {
+    eventually(|| async move { status_of(harness, id).await == Some(status) }.boxed()).await;
 }
 
 /// Deliver the gate's answer to the gated call `label`.

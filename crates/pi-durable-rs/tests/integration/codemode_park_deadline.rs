@@ -14,16 +14,16 @@ use pi_durable_rs::harness::types::{
     Wake, downcast_commit,
 };
 use pi_durable_rs::storage::memory::MemoryStorage;
-use pi_durable_rs::types::{DocArgs, Storage, TaskId, TaskOptions, TaskOwnership, TaskState};
+use pi_durable_rs::types::{DocArgs, TaskId, TaskOptions, TaskOwnership, TaskState};
 use pi_durable_rs_ai::types::{TextContent, TextOrImageContent};
 use serde_json::{Value, json};
 
 use crate::chat_support::{ChatEnv, OpenChatOptions, all_entries, open_chat};
 use crate::codemode::HookedEnv;
 use crate::codemode_park_support::{
-    ParkChat, ParkChatOptions, answer, done, find_script_task, harness_commit, input,
+    ParkChat, ParkChatOptions, Started, answer, done, find_script_task, harness_commit, input,
     nested_by_label, on_gated_park, open_park, park_chat, parked_call, script, script_result,
-    script_task, status_of, tasks_of, until_parked,
+    script_task, settled, start, start_on, status_of, tasks_of, until_parked, until_task,
 };
 use crate::harness_support::{add_tool, tool};
 use crate::session_support::{ControlledStorage, context};
@@ -34,37 +34,6 @@ const HOUR: f64 = 60.0 * 60.0 * 1000.0;
 /// The script's options line: a deadline an hour after it starts, on the Harness clock.
 fn timed(code: &str) -> String {
     format!("// @options: {{\"timeout_ms\": {}}}\n{code}", HOUR as u64)
-}
-
-/// What `start()` opened, and the submission it made.
-struct Started {
-    harness: Arc<dyn Harness>,
-    root: Arc<dyn Conversation>,
-    submission: Arc<dyn Submission>,
-}
-
-async fn start_on(chat: &ParkChat, code: &str, storage: Arc<dyn Storage>) -> Started {
-    chat.setup.faux.set_responses(vec![script(code), done()]);
-    let opened = open_park(chat, storage).await;
-    let submission = opened.root.submit(input("go"), &context()).await.unwrap();
-    Started {
-        harness: opened.harness,
-        root: opened.root,
-        submission,
-    }
-}
-
-async fn start(chat: &ParkChat, code: &str) -> Started {
-    start_on(chat, code, Arc::new(MemoryStorage::new())).await
-}
-
-/// The settled submission's status: `done` or `unanswered`.
-async fn settled(submission: &dyn Submission) -> String {
-    let settled = submission.wait(&context()).await.unwrap();
-    serde_json::to_value(&settled).unwrap()["status"]
-        .as_str()
-        .unwrap()
-        .to_owned()
 }
 
 /// Reacquire the submission and wait for it.
@@ -165,11 +134,6 @@ fn rows(message: &Value) -> Vec<(Value, Value, Value)> {
             )
         })
         .collect()
-}
-
-/// Wait until the task has `status`.
-async fn until_task(harness: &dyn Harness, id: TaskId, status: &str) {
-    eventually(|| async move { status_of(harness, id).await == Some(status) }.boxed()).await;
 }
 
 /// The nested call `gated:<label>`'s task, once created.
@@ -543,8 +507,7 @@ mod a_timed_script_that_parks {
         if when == Stop::Replay {
             let (root, hooked, attempts) = (root.clone(), harness.clone(), attempts.clone());
             chat.hooks.before_attempt.set(move |()| {
-                let harness = &hooked;
-                let (root, harness, attempts) = (root.clone(), harness.clone(), attempts.clone());
+                let (root, harness, attempts) = (root.clone(), hooked.clone(), attempts.clone());
                 async move {
                     if attempts.fetch_add(1, Ordering::SeqCst) + 1 > 1 {
                         return;

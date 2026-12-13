@@ -34,10 +34,13 @@ enum When {
     After,
 }
 
-/// A transition of the script's run: the commit that makes it, and which of those commits.
+/// A transition of the script's run: the commit that makes it, and which of those commits. The constants below are in
+/// the order the run makes them.
 struct Transition {
     name: &'static str,
+    /// Matches a tag of the commit.
     pattern: &'static str,
+    /// Which matching commit: 1 for the first.
     count: usize,
 }
 
@@ -48,117 +51,125 @@ impl Transition {
     }
 }
 
-/// Every commit transition, in order; `count` picks the nth such commit.
-const TRANSITIONS: &[Transition] = &[
-    Transition {
-        name: "start persisted",
-        pattern: r"^doc:pi\.codemode\.run:create$",
-        count: 1,
-    },
-    Transition {
-        name: "VM fingerprint",
-        pattern: r"^doc:pi\.codemode\.run:change$",
-        count: 1,
-    },
-    Transition {
-        name: "first idle acknowledged",
-        pattern: r"^doc:pi\.codemode\.journal:change$",
-        count: 1,
-    },
-    Transition {
-        name: "first result journaled",
-        pattern: r"^doc:pi\.codemode\.journal:change$",
-        count: 2,
-    },
-    Transition {
-        name: "the call's intent",
-        pattern: r"^task:pi\.tool:model:running:execute:",
-        count: 1,
-    },
-    Transition {
-        name: "gated call admitted",
-        pattern: r"^task:pi\.tool:nested gated:pending:call:$",
-        count: 1,
-    },
-    Transition {
-        name: "gated call parked",
-        pattern: r"^task:pi\.tool:nested gated:sleeping:call:$",
-        count: 1,
-    },
-    Transition {
-        name: "deadline task created",
-        pattern: r"^task:pi\.codemode\.deadline::pending:arm:$",
-        count: 1,
-    },
-    Transition {
-        name: "the call's wait stored",
-        pattern: r"^task:pi\.tool:model:waiting:parked:",
-        count: 1,
-    },
-    Transition {
-        name: "answer accepted",
-        pattern: r"^task:pi\.tool:nested gated:sleeping:call:signal$",
-        count: 1,
-    },
-    Transition {
-        name: "answer consumed",
-        pattern: r"^task:pi\.tool:nested gated:running:call:consumed$",
-        count: 1,
-    },
-    Transition {
-        name: "gated call's intent",
-        pattern: r"^task:pi\.tool:nested gated:running:execute:",
-        count: 1,
-    },
-    Transition {
-        name: "gated call's result",
-        pattern: r"^task:pi\.tool:nested gated:terminal:",
-        count: 1,
-    },
-    Transition {
-        name: "the call woken",
-        pattern: r"^task:pi\.tool:model:running:parked:",
-        count: 1,
-    },
-    Transition {
-        name: "the woken call's intent",
-        pattern: r"^task:pi\.tool:model:running:execute:",
-        count: 2,
-    },
-    Transition {
-        name: "the answer journaled",
-        pattern: r"^doc:pi\.codemode\.journal:change$",
-        count: 4,
-    },
-    Transition {
-        name: "its acknowledgment",
-        pattern: r"^doc:pi\.codemode\.journal:change$",
-        count: 5,
-    },
-    Transition {
-        name: "the second wait stored",
-        pattern: r"^task:pi\.tool:model:waiting:parked:",
-        count: 2,
-    },
-    Transition {
-        name: "the outcome stored, the deadline disarmed",
-        pattern: r"^task:pi\.codemode\.deadline::sleeping:end:signal$",
-        count: 1,
-    },
-    Transition {
-        name: "the call settled",
-        pattern: r"^task:pi\.tool:model:(terminal|completing):",
-        count: 1,
-    },
-];
+const START_PERSISTED: Transition = Transition {
+    name: "start persisted",
+    pattern: r"^doc:pi\.codemode\.run:create$",
+    count: 1,
+};
 
-/// The transition named `name`.
-fn transition(name: &str) -> &'static Transition {
-    TRANSITIONS
-        .iter()
-        .find(|candidate| candidate.name == name)
-        .unwrap()
-}
+const VM_FINGERPRINT: Transition = Transition {
+    name: "VM fingerprint",
+    pattern: r"^doc:pi\.codemode\.run:change$",
+    count: 1,
+};
+
+const FIRST_IDLE_ACKNOWLEDGED: Transition = Transition {
+    name: "first idle acknowledged",
+    pattern: r"^doc:pi\.codemode\.journal:change$",
+    count: 1,
+};
+
+const FIRST_RESULT_JOURNALED: Transition = Transition {
+    name: "first result journaled",
+    pattern: r"^doc:pi\.codemode\.journal:change$",
+    count: 2,
+};
+
+const THE_CALLS_INTENT: Transition = Transition {
+    name: "the call's intent",
+    pattern: r"^task:pi\.tool:model:running:execute:",
+    count: 1,
+};
+
+const GATED_CALL_ADMITTED: Transition = Transition {
+    name: "gated call admitted",
+    pattern: r"^task:pi\.tool:nested gated:pending:call:$",
+    count: 1,
+};
+
+const GATED_CALL_PARKED: Transition = Transition {
+    name: "gated call parked",
+    pattern: r"^task:pi\.tool:nested gated:sleeping:call:$",
+    count: 1,
+};
+
+const DEADLINE_TASK_CREATED: Transition = Transition {
+    name: "deadline task created",
+    pattern: r"^task:pi\.codemode\.deadline::pending:arm:$",
+    count: 1,
+};
+
+const THE_CALLS_WAIT_STORED: Transition = Transition {
+    name: "the call's wait stored",
+    pattern: r"^task:pi\.tool:model:waiting:parked:",
+    count: 1,
+};
+
+const ANSWER_ACCEPTED: Transition = Transition {
+    name: "answer accepted",
+    pattern: r"^task:pi\.tool:nested gated:sleeping:call:signal$",
+    count: 1,
+};
+
+const ANSWER_CONSUMED: Transition = Transition {
+    name: "answer consumed",
+    pattern: r"^task:pi\.tool:nested gated:running:call:consumed$",
+    count: 1,
+};
+
+const GATED_CALLS_INTENT: Transition = Transition {
+    name: "gated call's intent",
+    pattern: r"^task:pi\.tool:nested gated:running:execute:",
+    count: 1,
+};
+
+const GATED_CALLS_RESULT: Transition = Transition {
+    name: "gated call's result",
+    pattern: r"^task:pi\.tool:nested gated:terminal:",
+    count: 1,
+};
+
+const THE_CALL_WOKEN: Transition = Transition {
+    name: "the call woken",
+    pattern: r"^task:pi\.tool:model:running:parked:",
+    count: 1,
+};
+
+const THE_WOKEN_CALLS_INTENT: Transition = Transition {
+    name: "the woken call's intent",
+    pattern: r"^task:pi\.tool:model:running:execute:",
+    count: 2,
+};
+
+const THE_ANSWER_JOURNALED: Transition = Transition {
+    name: "the answer journaled",
+    pattern: r"^doc:pi\.codemode\.journal:change$",
+    count: 4,
+};
+
+const ITS_ACKNOWLEDGMENT: Transition = Transition {
+    name: "its acknowledgment",
+    pattern: r"^doc:pi\.codemode\.journal:change$",
+    count: 5,
+};
+
+const THE_SECOND_WAIT_STORED: Transition = Transition {
+    name: "the second wait stored",
+    pattern: r"^task:pi\.tool:model:waiting:parked:",
+    count: 2,
+};
+
+const THE_OUTCOME_STORED_THE_DEADLINE_DISARMED: Transition = Transition {
+    name: "the outcome stored, the deadline disarmed",
+    pattern: r"^task:pi\.codemode\.deadline::sleeping:end:signal$",
+    count: 1,
+};
+
+const THE_CALL_SETTLED: Transition = Transition {
+    name: "the call settled",
+    pattern: r"^task:pi\.tool:model:(terminal|completing):",
+    count: 1,
+};
 
 const SCRIPT: &str = r#"// @options: {"timeout_ms": 3600000}
 const p = await tools.fast({ label: "p" });
@@ -385,8 +396,8 @@ fn effect(chat: &ParkChat, label: &str) -> u64 {
     chat.counters.effects()[label].as_u64().unwrap_or(0)
 }
 
-async fn run_cut(name: &str, when: When) {
-    let transition = transition(name);
+async fn run_cut(transition: &Transition, when: When) {
+    let name = transition.name;
     let chat = park_chat(ParkChatOptions::default());
     let storage = CuttingStorage::new();
     chat.setup
@@ -454,7 +465,7 @@ async fn run_cut(name: &str, when: When) {
     );
     // An effect whose result was stored is never run again; one cut off before its result reruns (the tool is
     // replay-safe), at most once.
-    let rerun = name == "gated call's result" && when == When::Before;
+    let rerun = name == GATED_CALLS_RESULT.name && when == When::Before;
     assert_eq!(effect(&chat, "p"), 1, "{name} {when:?}");
     assert_eq!(
         effect(&chat, "a") + effect(&chat, "b"),
@@ -475,13 +486,13 @@ async fn run_cut(name: &str, when: When) {
 
 /// One test per transition and side of it.
 macro_rules! cuts {
-    ($($test:ident => $name:literal,)*) => {
+    ($($test:ident => $transition:ident,)*) => {
         mod before {
             use super::*;
             $(
                 #[tokio::test(flavor = "multi_thread")]
                 async fn $test() {
-                    run_cut($name, When::Before).await;
+                    run_cut(&$transition, When::Before).await;
                 }
             )*
         }
@@ -491,7 +502,7 @@ macro_rules! cuts {
             $(
                 #[tokio::test(flavor = "multi_thread")]
                 async fn $test() {
-                    run_cut($name, When::After).await;
+                    run_cut(&$transition, When::After).await;
                 }
             )*
         }
@@ -502,26 +513,26 @@ mod a_parked_script_after_the_process_died {
     use super::*;
 
     cuts! {
-        start_persisted => "start persisted",
-        vm_fingerprint => "VM fingerprint",
-        first_idle_acknowledged => "first idle acknowledged",
-        first_result_journaled => "first result journaled",
-        the_calls_intent => "the call's intent",
-        gated_call_admitted => "gated call admitted",
-        gated_call_parked => "gated call parked",
-        deadline_task_created => "deadline task created",
-        the_calls_wait_stored => "the call's wait stored",
-        answer_accepted => "answer accepted",
-        answer_consumed => "answer consumed",
-        gated_calls_intent => "gated call's intent",
-        gated_calls_result => "gated call's result",
-        the_call_woken => "the call woken",
-        the_woken_calls_intent => "the woken call's intent",
-        the_answer_journaled => "the answer journaled",
-        its_acknowledgment => "its acknowledgment",
-        the_second_wait_stored => "the second wait stored",
-        the_outcome_stored_the_deadline_disarmed => "the outcome stored, the deadline disarmed",
-        the_call_settled => "the call settled",
+        start_persisted => START_PERSISTED,
+        vm_fingerprint => VM_FINGERPRINT,
+        first_idle_acknowledged => FIRST_IDLE_ACKNOWLEDGED,
+        first_result_journaled => FIRST_RESULT_JOURNALED,
+        the_calls_intent => THE_CALLS_INTENT,
+        gated_call_admitted => GATED_CALL_ADMITTED,
+        gated_call_parked => GATED_CALL_PARKED,
+        deadline_task_created => DEADLINE_TASK_CREATED,
+        the_calls_wait_stored => THE_CALLS_WAIT_STORED,
+        answer_accepted => ANSWER_ACCEPTED,
+        answer_consumed => ANSWER_CONSUMED,
+        gated_calls_intent => GATED_CALLS_INTENT,
+        gated_calls_result => GATED_CALLS_RESULT,
+        the_call_woken => THE_CALL_WOKEN,
+        the_woken_calls_intent => THE_WOKEN_CALLS_INTENT,
+        the_answer_journaled => THE_ANSWER_JOURNALED,
+        its_acknowledgment => ITS_ACKNOWLEDGMENT,
+        the_second_wait_stored => THE_SECOND_WAIT_STORED,
+        the_outcome_stored_the_deadline_disarmed => THE_OUTCOME_STORED_THE_DEADLINE_DISARMED,
+        the_call_settled => THE_CALL_SETTLED,
     }
 }
 
@@ -556,21 +567,25 @@ mod a_parked_script_after_several_deaths_a_close_and_an_unsafe_call_cut_off {
             .unwrap()
             .id();
         let cuts = [
-            ("the call's wait stored", When::After),
-            ("the woken call's intent", When::After),
-            ("the second wait stored", When::Before),
+            (&THE_CALLS_WAIT_STORED, When::After),
+            (&THE_WOKEN_CALLS_INTENT, When::After),
+            (&THE_SECOND_WAIT_STORED, When::Before),
         ];
-        for (name, when) in cuts {
+        for (transition, when) in cuts {
             // The first such commit of this process: an earlier one was the last process's.
             storage.cut_done.store(false, Ordering::SeqCst);
             storage.cut(Some(CutAt {
-                matches: Box::new(transition(name).matches()),
+                matches: Box::new(transition.matches()),
                 count: 1,
                 when,
                 harness: Arc::downgrade(&opened.harness),
             }));
             assert!(!drive(opened.harness.as_ref(), submission).await);
-            assert!(storage.cut_done.load(Ordering::SeqCst), "{name}");
+            assert!(
+                storage.cut_done.load(Ordering::SeqCst),
+                "{}",
+                transition.name
+            );
             opened.harness.closed().await;
             opened = open_park(&chat, storage.reopen()).await;
         }

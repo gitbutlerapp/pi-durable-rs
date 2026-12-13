@@ -1,6 +1,6 @@
 //! A parked script survives real process deaths on SQLite: a child process parks it and is killed, a second one
 //! answers and is killed inside the woken call's replay, and this process finishes it. The child processes run this
-//! same test with `PROCESS_VAR` set, as the park process.
+//! same test with `PHASE_VAR` set, as the park process.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,8 +19,11 @@ use crate::env_node::test_name;
 use crate::session_support::context;
 use crate::task_support::TEST_TIMEOUT;
 
-/// Set in a child process to `<phase>\n<path>`: it runs as the park process instead of the test.
-const PROCESS_VAR: &str = "PI_DURABLE_CODEMODE_PARK_PROCESS";
+/// Set in a child process to its phase: it runs as the park process instead of the test.
+const PHASE_VAR: &str = "PI_DURABLE_CODEMODE_PARK_PHASE";
+
+/// Set in a child process to the path of the SQLite session it opens.
+const PATH_VAR: &str = "PI_DURABLE_CODEMODE_PARK_PATH";
 
 /// The prefix of the line a park process reports on.
 const REPORT: &str = "pi-durable-codemode-park-report: ";
@@ -78,7 +81,8 @@ async fn park_process(phase: &str, path: &Path) {
 async fn run_and_kill(test: &str, path: &Path, phase: &str) -> Value {
     let mut child = pi_durable_rs_spawn::Command::new(std::env::current_exe().unwrap())
         .args([test, "--exact", "--nocapture", "--test-threads=1"])
-        .env(PROCESS_VAR, format!("{phase}\n{}", path.display()))
+        .env(PHASE_VAR, phase)
+        .env(PATH_VAR, path)
         .stdout(pi_durable_rs_spawn::Stdio::piped())
         .kill_on_drop(true)
         .spawn()
@@ -115,9 +119,9 @@ mod a_parked_script_and_sigkill {
     #[tokio::test(flavor = "multi_thread")]
     async fn is_parked_by_one_process_woken_by_another_killed_in_its_replay_and_finished_by_a_third_each_effect_once()
      {
-        if let Ok(process) = std::env::var(PROCESS_VAR) {
-            let (phase, path) = process.split_once('\n').unwrap();
-            park_process(phase, Path::new(path)).await;
+        if let Ok(phase) = std::env::var(PHASE_VAR) {
+            let path = std::env::var_os(PATH_VAR).unwrap();
+            park_process(&phase, Path::new(&path)).await;
             return;
         }
         let test = test_name!(
