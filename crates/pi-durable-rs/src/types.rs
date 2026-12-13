@@ -1788,7 +1788,8 @@ pub struct TaskRecord<I = JsonValue, S = JsonValue, R = JsonValue> {
     /// Set from `TaskOptions.abandonOnRestart`, always `true` when present. Immutable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abandon_on_restart: Option<bool>,
-    // The record's `Deserialize` reads the state's key order from the object it already holds.
+    // The record's `Deserialize` reads the state's key order from the object it already holds, so this is the
+    // derived deserializer that `#[serde(remote = "Self")]` generates, which doesn't buffer the state again.
     #[serde(
         deserialize_with = "TaskState::deserialize",
         bound(deserialize = "S: Deserialize<'de>, R: Deserialize<'de>")

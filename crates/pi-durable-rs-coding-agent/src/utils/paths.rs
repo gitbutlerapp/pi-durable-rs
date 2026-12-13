@@ -6,7 +6,7 @@
 //!   `test-hooks` feature, which pi-coding-agent's own tests turn on.
 //! - `url.fileURLToPath` is [`file_url_to_path`] for the file URLs `normalizePath` accepts. It throws in
 //!   Node, so [`normalize_path`] and [`resolve_path`] return a [`FileUrlToPathError`] with Node's message.
-//! - `url.pathToFileURL(path).href` is `path_to_file_url`, which the `url` crate encodes as Node does.
+//! - `url.pathToFileURL(path).href` is `path_to_file_url`, which the `url` crate encodes as Node does for ordinary paths.
 //! - `getFileRevision` reads `dev`, `ino` and the nanosecond times on Unix. Elsewhere `dev` and `ino` are 0 and the
 //!   times are the modification time, which std reads.
 //! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.
