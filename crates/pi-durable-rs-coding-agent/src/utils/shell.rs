@@ -127,9 +127,8 @@ fn is_windows_bash_path(path: &str) -> bool {
 }
 
 // Matches `path_exists` in crates/pi-durable-rs/src/env/node.rs.
-// On Unix this is identical to existsSync() (both are access(F_OK)), just
-// spelled with try/catch. On Windows we explicitly avoid existsSync(): its
-// extra stat check rejects runnable Store aliases (nodejs/node#36790).
+// The check is access(F_OK) on Unix. On Windows it reads the attributes of the path itself without following a
+// reparse point: following a Store (MSIX) app execution alias fails, yet the alias runs.
 fn shell_path_exists(path: &str) -> bool {
     #[cfg(unix)]
     {
@@ -141,7 +140,7 @@ fn shell_path_exists(path: &str) -> bool {
     }
     #[cfg(not(unix))]
     {
-        std::path::Path::new(path).exists()
+        std::fs::symlink_metadata(path).is_ok()
     }
 }
 
@@ -288,8 +287,9 @@ pub fn get_shell_config(custom_shell_path: Option<&str>) -> Result<ShellConfig, 
 
 /// On Windows, wrap a shell lookup so it runs again only when the shell it found is gone; elsewhere call it each time,
 /// as without the wrapper. A Windows lookup may start `where.exe` and `git` synchronously (~100 to 250 ms); checking
-/// the found file is one access() call (~50 us), which also accepts Store (MSIX) app execution aliases such as
-/// `WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe`. A failed lookup returns its error and is not kept.
+/// the found file reads its attributes without following a reparse point (~50 us), so it also accepts Store (MSIX)
+/// app execution aliases such as `WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe`. A failed lookup returns
+/// its error and is not kept.
 pub fn cache_shell_config<E>(
     resolve: impl Fn() -> Result<ShellConfig, E> + Send + Sync,
 ) -> impl Fn() -> Result<ShellConfig, E> + Send + Sync {
@@ -497,7 +497,7 @@ mod tests {
                 "Microsoft.PowerShell_8wekyb3d8bbwe",
                 "pwsh.exe",
             ]);
-            if !shell_path_exists(&msix_pwsh) {
+            if std::fs::symlink_metadata(&msix_pwsh).is_err() {
                 return;
             }
             let calls = std::sync::atomic::AtomicUsize::new(0);

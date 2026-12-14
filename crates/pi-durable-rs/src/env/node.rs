@@ -428,8 +428,17 @@ async fn run_blocking<T: Send + 'static>(
         })
 }
 
+// On Unix, stat agrees with access(F_OK): both follow symlinks. On Windows the check reads the attributes of the path
+// itself without following a reparse point: following a Store (MSIX) app execution alias fails, yet the alias runs.
 async fn path_exists(path: &str) -> bool {
-    tokio::fs::metadata(path).await.is_ok()
+    #[cfg(unix)]
+    {
+        tokio::fs::metadata(path).await.is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::fs::symlink_metadata(path).await.is_ok()
+    }
 }
 
 async fn run_command(command: &str, args: &[&str], timeout_ms: u64) -> (String, Option<i32>) {
