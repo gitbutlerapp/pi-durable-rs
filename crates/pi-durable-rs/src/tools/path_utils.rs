@@ -46,17 +46,13 @@ pub async fn resolve_read_tool_path(
     path: &str,
     context: &Context,
 ) -> Result<ToolPath, AbortReason> {
-    let mut spellings = spellings(path).into_iter();
-    let written = spellings
-        .next()
-        .expect("a path's spellings start with the path");
+    let (written, others) = spellings(path);
     let absolute_path = resolve_write_tool_path(env, &written, context).await?;
     let written = ToolPath {
         spelling: written,
         absolute_path,
     };
-    let mut others = spellings.peekable();
-    if others.peek().is_none() || exists(env, &written.absolute_path, context).await? {
+    if others.is_empty() || exists(env, &written.absolute_path, context).await? {
         return Ok(written);
     }
     let mut tried = HashSet::from([written.absolute_path.clone()]);
@@ -92,19 +88,18 @@ async fn exists(
         .map_err(AbortReason::error)
 }
 
-/// `path`'s spellings in the order tried, each once: the path as written first. A `file://` URL as given, then its
-/// changed forms as URLs, so the environment still places each; a malformed one is an ordinary path, as the
+/// `path`'s spellings in the order tried, each once: the path as written, and the others. A `file://` URL's others
+/// are its changed forms as URLs, so the environment still places each; a malformed one is an ordinary path, as the
 /// environment keeps it.
-fn spellings(path: &str) -> IndexSet<String> {
+fn spellings(path: &str) -> (String, IndexSet<String>) {
     let urls = if path.starts_with("file://") {
         url_forms(path)
     } else {
         None
     };
-    match urls {
-        None => forms(path).into_iter().collect(),
-        Some(urls) => std::iter::once(path.to_owned()).chain(urls).collect(),
-    }
+    let mut others: IndexSet<String> = urls.unwrap_or_else(|| forms(path)).into_iter().collect();
+    others.shift_remove(path);
+    (path.to_owned(), others)
 }
 
 /// The changed spellings of file URL `href`: the forms of its decoded path, name by name, each name written back
@@ -134,7 +129,7 @@ fn url_forms(href: &str) -> Option<Vec<String>> {
     Some(changed)
 }
 
-/// What `encodeURIComponent` leaves as it is.
+/// The bytes a percent-encoded name keeps as they are: ASCII letters and digits, and `-_.!~*'()`.
 const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'_')
@@ -146,12 +141,13 @@ const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'(')
     .remove(b')');
 
-/// `encodeURIComponent`.
+/// `text` with each UTF-8 byte outside [`URI_COMPONENT`] percent-encoded, `/`, `:`, `%`, `\`, `?` and `#` included.
 fn encode_uri_component(text: &str) -> String {
     utf8_percent_encode(text, URI_COMPONENT).to_string()
 }
 
-/// `decodeURIComponent`: `None` where it throws, for a `%` without two hex digits or escapes that are not UTF-8.
+/// `text` with its percent escapes decoded, `%2F` to `/` included. `None` for a `%` not followed by two hex digits, or
+/// for escapes whose bytes are not UTF-8.
 fn decode_uri_component(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let well_formed = bytes.iter().enumerate().all(|(index, byte)| {
@@ -288,16 +284,32 @@ mod tests {
         );
     }
 
-    #[test]
-    fn decodes_uri_components_as_decode_uri_component() {
-        assert_eq!(decode_uri_component("caf%C3%A9").as_deref(), Some("café"));
-        assert_eq!(decode_uri_component("100%"), None);
-        assert_eq!(decode_uri_component("%zz"), None);
-        assert_eq!(decode_uri_component("%FF"), None);
+    fn decodes(text: &str, expected: Option<&str>) {
+        assert_eq!(decode_uri_component(text).as_deref(), expected);
     }
 
     #[test]
-    fn encodes_uri_components_as_encode_uri_component() {
+    fn decodes_the_escapes_of_utf_8() {
+        decodes("caf%C3%A9", Some("café"));
+    }
+
+    #[test]
+    fn does_not_decode_a_percent_at_the_end() {
+        decodes("100%", None);
+    }
+
+    #[test]
+    fn does_not_decode_a_percent_without_two_hex_digits() {
+        decodes("%zz", None);
+    }
+
+    #[test]
+    fn does_not_decode_escapes_that_are_not_utf_8() {
+        decodes("%FF", None);
+    }
+
+    #[test]
+    fn encodes_all_but_letters_digits_and_unreserved_marks() {
         assert_eq!(
             encode_uri_component("a b/c:d%e\\f#g?h'i(j)*~!"),
             "a%20b%2Fc%3Ad%25e%5Cf%23g%3Fh'i(j)*~!"
