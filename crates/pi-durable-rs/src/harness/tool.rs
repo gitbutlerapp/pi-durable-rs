@@ -48,7 +48,7 @@ use crate::harness::types::{
     NestedToolCall, NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot,
     RetainedOutput, SettledTask, ToolCallParent, ToolControl, ToolDiagnostic,
     ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult, ToolHookCall, ToolHooks,
-    ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolTaskOptions,
+    ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject, ToolTaskOptions,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
@@ -1018,19 +1018,20 @@ fn intended_at(
     }
 }
 
-/// What a nested call's tool's `subject()` reads: the tool and the call's final arguments (its recorded intent). None
-/// for a model-issued call, without the tool, or for a tool without `subject`.
+/// What a nested call's tool's `subject()` reads: the tool's name and `subject`, and the call's final arguments (its
+/// recorded intent). None for a model-issued call, without the tool, or for a tool without `subject`.
 fn intended_of(
     input: &ToolTaskInput,
     tool: Option<&ToolRegistration>,
     args: &JsonMap,
 ) -> Option<Intended> {
     let tool = tool?;
-    if !matches!(input, ToolTaskInput::Nested { .. }) || tool.subject.is_none() {
+    if !matches!(input, ToolTaskInput::Nested { .. }) {
         return None;
     }
     Some(Intended {
-        tool: tool.clone(),
+        name: tool.name.clone(),
+        subject: tool.subject.clone()?,
         args: args.clone(),
     })
 }
@@ -2437,7 +2438,7 @@ async fn cancel(
         {
             return Err(error);
         }
-        report_tool_error(runtime, tool, error, context)
+        report_tool_error(runtime, &tool.name, error, context)
             .returned()
             .await?;
     }
@@ -2713,7 +2714,7 @@ async fn final_result(
             harness.push(tool_diagnostic("invalid_structured_output", &broken));
         } else {
             // The model never sees structured output, so its call stands; the host learns of the broken tool.
-            report_tool_error(runtime, tool, plain_error(broken), context)
+            report_tool_error(runtime, &tool.name, plain_error(broken), context)
                 .returned()
                 .await?;
         }
@@ -2848,10 +2849,11 @@ fn same_output(
     }
 }
 
-/// Report a failure of the tool's code as an `extension_error`, naming its extension when the agent resolves.
+/// Report a failure of the code of the tool named `tool` as an `extension_error`, naming its extension when the agent
+/// resolves.
 async fn report_tool_error(
     runtime: &Runtime,
-    tool: &ToolRegistration,
+    tool: &str,
     error: AbortReason,
     context: &Context,
 ) -> Result<(), AbortReason> {
@@ -2859,7 +2861,7 @@ async fn report_tool_error(
         .agent(context)
         .await
         .ok()
-        .and_then(|agent| tool_extension(&agent, &tool.name));
+        .and_then(|agent| tool_extension(&agent, tool));
     runtime.report(
         error,
         Some(ReportFrom::Extension {
@@ -3034,7 +3036,7 @@ async fn settle(
     if let (Some(intended), Some(dropped)) = (intended, &listed.dropped) {
         report_tool_error(
             runtime,
-            &intended.tool,
+            &intended.name,
             plain_error(dropped.message.clone()),
             context,
         )
@@ -3164,9 +3166,10 @@ async fn settle(
         .await
 }
 
-/// A nested call's tool with `subject` and the call's final arguments, as recorded before the tool's code ran.
+/// A nested call's tool's name and `subject`, with the call's final arguments, as recorded before the tool's code ran.
 struct Intended {
-    tool: ToolRegistration,
+    name: String,
+    subject: ToolSubject,
     args: JsonMap,
 }
 
@@ -3182,27 +3185,24 @@ struct Listed {
 /// long file path (1,024 is macOS's `PATH_MAX`) and its JSON quoting.
 const MAX_NESTED_SUBJECT_CHARS: usize = 1024;
 
-/// `intended.tool`'s `subject()` of the call's final arguments, as strict JSON; an error, a value that is not strict
-/// JSON, or one longer than [`MAX_NESTED_SUBJECT_CHARS`] is dropped whole (a cut would not be JSON), with a warning.
+/// `intended.subject` of the call's final arguments, as strict JSON; an error, a value that is not strict JSON, or one
+/// longer than [`MAX_NESTED_SUBJECT_CHARS`] is dropped whole (a cut would not be JSON), with a warning.
 fn listed_subject(intended: &Intended) -> Listed {
-    let Intended { tool, args } = intended;
-    let subject = tool
-        .subject
-        .as_ref()
-        .expect("`intended_of` keeps only a tool that declares `subject`");
+    let Intended {
+        name,
+        subject,
+        args,
+    } = intended;
     let subject = subject(args).and_then(|subject| {
         // A value nested too deep to copy is dropped without the recursion of `Value`'s drop.
         let subject = pi_durable_rs_js::DropDeep(JsonValue::Object(subject));
-        match pi_durable_rs_chord::json::copy_json(
+        pi_durable_rs_chord::json::copy_json(
             &subject.0,
             Some(pi_durable_rs_chord::json::CopyJsonOptions {
                 omit_undefined_properties: true,
             }),
-        ) {
-            Ok(JsonValue::Object(copy)) => Ok(copy),
-            Ok(_) => unreachable!("a copy of an object is an object"),
-            Err(error) => Err(error.into_abort_reason()),
-        }
+        )
+        .map_err(|error| error.into_abort_reason())
     });
     let subject = match subject {
         Ok(subject) => subject,
@@ -3210,17 +3210,17 @@ fn listed_subject(intended: &Intended) -> Listed {
             return Listed {
                 subject: None,
                 dropped: Some(subject_dropped(format!(
-                    "Tool {}'s subject() failed: {}",
-                    tool.name,
+                    "Tool {name}'s subject() failed: {}",
                     error_message(&error)
                 ))),
             };
         }
     };
-    let length = pi_durable_rs_js::utf16_len(&pi_durable_rs_js::stringify(&JsonValue::Object(
-        subject.clone(),
-    )));
+    let length = pi_durable_rs_js::utf16_len(&pi_durable_rs_js::stringify(&subject));
     if length <= MAX_NESTED_SUBJECT_CHARS {
+        let JsonValue::Object(subject) = subject else {
+            unreachable!("a copy of an object is an object");
+        };
         return Listed {
             subject: Some(subject),
             dropped: None,
@@ -3229,8 +3229,7 @@ fn listed_subject(intended: &Intended) -> Listed {
     Listed {
         subject: None,
         dropped: Some(subject_dropped(format!(
-            "Tool {}'s subject has {length} characters of JSON, more than {MAX_NESTED_SUBJECT_CHARS}: not kept",
-            tool.name
+            "Tool {name}'s subject has {length} characters of JSON, more than {MAX_NESTED_SUBJECT_CHARS}: not kept"
         ))),
     }
 }

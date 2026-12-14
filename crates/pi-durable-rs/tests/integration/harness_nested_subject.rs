@@ -1075,6 +1075,14 @@ mod its_bound_and_failures {
     }
 
     #[tokio::test]
+    async fn counts_a_character_outside_the_bmp_as_two_utf_16_code_units() {
+        // 507 emoji of two UTF-16 code units each: 1,025 code units of JSON in 518 characters, dropped.
+        let SubjectOf { result, .. } = subject_of(of_path("😀".repeat(507))).await;
+        assert_eq!(result.subject, None);
+        assert_eq!(codes(&result), [Some("subject_dropped".to_owned())]);
+    }
+
+    #[tokio::test]
     async fn counts_escapes_as_written() {
         // 507 newlines are 1,014 characters of JSON (`\n` each), with the rest 1,025: dropped.
         let SubjectOf { result, .. } = subject_of(of_path("\n".repeat(507))).await;
