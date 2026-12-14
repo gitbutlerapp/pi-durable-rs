@@ -99,9 +99,10 @@ use crate::harness::define::{define_extension, define_tool, section};
 use crate::harness::namespaces::pending_namespaces;
 use crate::harness::tool::{NESTED_CALL_DOC, NestedCallState, ToolTaskInput};
 use crate::harness::types::{
-    AnyTask, CommitValue, Extension, NestedCallOptions, NestedToolCall, NestedToolExecutionResult,
-    ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
-    ToolOutputLimits, ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolTaskOptions,
+    AnyTask, CommitValue, Extension, JsonMap, NestedCallOptions, NestedToolCall,
+    NestedToolExecutionResult, ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity,
+    ToolExecutionApi, ToolExecutionResult, ToolOutputLimits, ToolPark, ToolRegistration,
+    ToolReplay, ToolReturn, ToolTaskOptions,
 };
 use crate::types::{
     CommonDocDefinition, ConversationDocToken, DocArgs, DocDefinition, DocumentFork,
@@ -301,6 +302,11 @@ pub struct CodemodeNestedCall {
     pub status: CodemodeNestedCallStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
+    /// What the call acted on (`NestedToolExecutionResult.subject`, from `ToolRegistration.subject`: a file tool's
+    /// `{ path }`), kept whole where `args` is cut; absent when its result has none (see there) and for a call without
+    /// a result (`cancelled`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<JsonMap>,
     /// Error text, cut for display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -453,6 +459,7 @@ pub fn create_codemode_tool(options: CodemodeToolOptions) -> ToolRegistration {
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: None,
+        subject: None,
         callers: Some(vec![ToolCaller::Model]),
         deferred: false,
         output_limits: Some(ToolOutputLimits {
@@ -786,6 +793,7 @@ struct RowEnd {
     is_error: bool,
     duration_ms: Option<f64>,
     error: Option<String>,
+    subject: Option<JsonMap>,
 }
 
 impl CallEnd {
@@ -823,6 +831,7 @@ impl CallEnd {
                 duration_ms: result.duration_ms,
                 error: (result.is_error && !error.is_empty())
                     .then(|| cut(&error, ERROR_PREVIEW_CHARS)),
+                subject: result.subject.clone(),
             },
         }
     }
@@ -2472,12 +2481,13 @@ impl CodemodeCall {
                 args: cut(&args, ARGS_PREVIEW_CHARS),
                 status: CodemodeNestedCallStatus::Running,
                 duration_ms: None,
+                subject: None,
                 error: None,
             },
         );
     }
 
-    /// The call ended: its row takes its status, duration, and error.
+    /// The call ended: its row takes its status, duration, error, and subject.
     fn finish_row(&mut self, id: u64, end: RowEnd) {
         let Some(row) = self.rows.get_mut(&id) else {
             return;
@@ -2489,6 +2499,9 @@ impl CodemodeCall {
         };
         if let Some(duration) = end.duration_ms {
             row.duration_ms = Some(duration);
+        }
+        if let Some(subject) = end.subject {
+            row.subject = Some(subject);
         }
         if let Some(error) = end.error {
             row.error = Some(error);
@@ -3080,6 +3093,7 @@ mod tests {
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: None,
+            subject: None,
             callers: None,
             deferred: false,
             output_limits: None,
@@ -3191,6 +3205,7 @@ mod tests {
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: None,
+            subject: None,
             callers: None,
             deferred: false,
             output_limits: None,
@@ -3348,6 +3363,7 @@ mod tests {
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: None,
+            subject: None,
             callers: None,
             deferred: false,
             output_limits: None,

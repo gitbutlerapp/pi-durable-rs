@@ -566,6 +566,7 @@ async fn parked_phase(
             ending,
             "tool_unavailable",
             &message,
+            None,
             &context,
         )
         .returned()
@@ -687,6 +688,8 @@ async fn execute_phase(
         .returned()
         .await;
     }
+    // Not cut off too often (checked above), so the hooks and `subject` run.
+    let intended = intended_at(&task.input, tool.as_ref(), task.state.checkpoint());
     // A woken run may have restarted external work that nothing will collect now.
     if wake.is_some()
         && let Some(tool) = tool.as_ref()
@@ -712,7 +715,6 @@ async fn execute_phase(
         message: message.clone(),
         reason: None,
     };
-    // Not cut off too often (checked above), so the hooks run.
     settle_from_slot(
         &runtime,
         &task.input,
@@ -721,6 +723,7 @@ async fn execute_phase(
         ending,
         "interrupted",
         &message,
+        intended.as_ref(),
         &context,
     )
     .returned()
@@ -762,6 +765,14 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
     let tool = tool_for_limits(&runtime, &task.input, name, &context)
         .returned()
         .await;
+    // The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the
+    // hooks, which may be what cuts it off, and `subject` with them.
+    let hooks = if f64::from(task.restarts.unwrap_or(0)) < runtime.settings().restart_limit - 1.0 {
+        Some(tool.as_ref())
+    } else {
+        None
+    };
+    let intended = intended_at(&task.input, hooks.flatten(), checkpoint.as_ref());
     // External work may be live while no code of the tool runs: parked, or woken and cut off before it parked again.
     // The scheduler ends an abort handler cut off `restartLimit` times itself, so `cancel` cannot keep it from ending.
     let parked = match &checkpoint {
@@ -801,13 +812,6 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
             )?;
         }
     }
-    // The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the
-    // hooks, which may be what cuts it off.
-    let hooks = if f64::from(task.restarts.unwrap_or(0)) < runtime.settings().restart_limit - 1.0 {
-        Some(tool.as_ref())
-    } else {
-        None
-    };
     settle_from_slot(
         &runtime,
         &task.input,
@@ -816,6 +820,7 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
         Ending::Aborted,
         code,
         &message,
+        intended.as_ref(),
         &context,
     )
     .returned()
@@ -972,7 +977,8 @@ async fn end_cut_off(
         message: message.clone(),
         reason: Some("restart_limit".into()),
     };
-    // Past the limit the hooks may be what keeps cutting the task off (`salvageable`).
+    // Past the limit the hooks may be what keeps cutting the task off (`salvageable`), and so may the tool's own code:
+    // no `subject` then either.
     let tool = if salvageable(task.restarts, runtime.settings().restart_limit) {
         Some(
             tool_for_limits(runtime, &task.input, &call.call.name, context)
@@ -982,18 +988,51 @@ async fn end_cut_off(
     } else {
         None
     };
+    let hooks = tool.as_ref().map(Option::as_ref);
+    let intended = intended_at(&task.input, hooks.flatten(), task.state.checkpoint());
     settle_from_slot(
         runtime,
         &task.input,
         call,
-        tool.as_ref().map(Option::as_ref),
+        hooks,
         ending,
         "restart_limit",
         &message,
+        intended.as_ref(),
         context,
     )
     .returned()
     .await
+}
+
+/// What a nested call settling from its checkpoint was to run ([`intended_of`]); none before intent (`call`).
+fn intended_at(
+    input: &ToolTaskInput,
+    tool: Option<&ToolRegistration>,
+    checkpoint: Option<&ToolTaskCheckpoint>,
+) -> Option<Intended> {
+    match checkpoint? {
+        ToolTaskCheckpoint::Call => None,
+        ToolTaskCheckpoint::Execute { arguments, .. }
+        | ToolTaskCheckpoint::Parked { arguments, .. } => intended_of(input, tool, arguments),
+    }
+}
+
+/// What a nested call's tool's `subject()` reads: the tool and the call's final arguments (its recorded intent). None
+/// for a model-issued call, without the tool, or for a tool without `subject`.
+fn intended_of(
+    input: &ToolTaskInput,
+    tool: Option<&ToolRegistration>,
+    args: &JsonMap,
+) -> Option<Intended> {
+    let tool = tool?;
+    if !matches!(input, ToolTaskInput::Nested { .. }) || tool.subject.is_none() {
+        return None;
+    }
+    Some(Intended {
+        tool: tool.clone(),
+        args: args.clone(),
+    })
 }
 
 /// Settle a result the Harness decided in the `call` phase, without running the tool: the tool did not resolve, the
@@ -1009,12 +1048,14 @@ async fn reject(
     let settled = after_harness_result(runtime, input, call, tool, result, None, context)
         .returned()
         .await?;
+    // Before intent: nothing ran, so no subject.
     settle(
         runtime,
         input,
         call,
         Ending::Completed,
         settled,
+        None,
         context,
         None,
     )
@@ -1038,6 +1079,7 @@ async fn settle_from_slot(
     ending: Ending,
     code: &str,
     message: &str,
+    intended: Option<&Intended>,
     context: &Context,
 ) -> Result<(), AbortReason> {
     let live = runtime
@@ -1069,9 +1111,11 @@ async fn settle_from_slot(
             }
         },
     };
-    settle(runtime, input, call, ending, settled, context, None)
-        .returned()
-        .await
+    settle(
+        runtime, input, call, ending, settled, intended, context, None,
+    )
+    .returned()
+    .await
 }
 
 /// The tool whose output limits bound a hooks' result: the called tool, or none when it, or the agent, fails to
@@ -1399,6 +1443,7 @@ async fn run(
     resumed: Resumed,
     context: &Context,
 ) -> Result<(), AbortReason> {
+    let intended = intended_of(input, Some(tool), &args);
     let attempt = start_attempt(runtime, input, call, tool, resumed, false, context)
         .returned()
         .await?;
@@ -1496,6 +1541,7 @@ async fn run(
             call,
             ending.clone(),
             settled,
+            intended.as_ref(),
             context,
             Some(Executed {
                 measured,
@@ -2937,14 +2983,20 @@ struct Executed {
 /// Commit the tool's terminal state and mark its slot done. A model-issued call appends its result entry and ends
 /// with the entry ID; a nested call writes its result to the caller's `NestedCallDoc`, records its usage, and ends
 /// with a small receipt. Nested calls this call left running are aborted first, so they report into their slots
-/// before the slots below the call leave `pi.live`. `control` applies only when the task completes. `executed`: set
-/// when the tool ran.
+/// before the slots below the call leave `pi.live`. `control` applies only when the task completes. `intended`: a
+/// nested call that reached intent, with the tool and final arguments its `subject()` reads. `executed`: set when the
+/// tool ran.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the call needs every one of them"
+)]
 async fn settle(
     runtime: &Runtime,
     input: &ToolTaskInput,
     call: &ToolHookCall,
     ending: Ending,
     result: ToolExecutionResult,
+    intended: Option<&Intended>,
     context: &Context,
     executed: Option<Executed>,
 ) -> Result<(), AbortReason> {
@@ -2975,6 +3027,19 @@ async fn settle(
     for aborted in aborted {
         aborted?;
     }
+    // Tool code: outside the commit, once per settling attempt (an abort winning before the commit, or a crash, settles
+    // again and calls it again; only the committed result counts).
+    let listed = intended.map(listed_subject).unwrap_or_default();
+    // A tool's bug, as a broken `structuredOutput` is: reported as its extension's, so its author hears of it.
+    if let (Some(intended), Some(dropped)) = (intended, &listed.dropped) {
+        report_tool_error(
+            runtime,
+            &intended.tool,
+            plain_error(dropped.message.clone()),
+            context,
+        )
+        .await?;
+    }
     let task_id = runtime.task_id();
     let conversation_id = runtime.conversation_id();
     let now = {
@@ -2998,7 +3063,8 @@ async fn settle(
                     let settled = match &input {
                         ToolTaskInput::Nested { parent, key, .. } => {
                             let structured = executed.is_some_and(|executed| executed.structured);
-                            let nested = nested_result(task_id, &result, duration_ms, structured);
+                            let nested =
+                                nested_result(task_id, &result, duration_ms, structured, listed);
                             if let Some(usage) = &nested.usage {
                                 record_usage(
                                     tx,
@@ -3098,23 +3164,108 @@ async fn settle(
         .await
 }
 
+/// A nested call's tool with `subject` and the call's final arguments, as recorded before the tool's code ran.
+struct Intended {
+    tool: ToolRegistration,
+    args: JsonMap,
+}
+
+/// What a nested call's result keeps of its tool's `subject()`: the subject, or why it was dropped.
+#[derive(Default)]
+struct Listed {
+    subject: Option<JsonMap>,
+    dropped: Option<ToolDiagnostic>,
+}
+
+/// The longest compact JSON of a nested call's subject, in UTF-16 code units: a caller listing its calls keeps every
+/// subject whole (code mode in its result entry) and their number is not bounded, so each stays small, with room for a
+/// long file path (1,024 is macOS's `PATH_MAX`) and its JSON quoting.
+const MAX_NESTED_SUBJECT_CHARS: usize = 1024;
+
+/// `intended.tool`'s `subject()` of the call's final arguments, as strict JSON; an error, a value that is not strict
+/// JSON, or one longer than [`MAX_NESTED_SUBJECT_CHARS`] is dropped whole (a cut would not be JSON), with a warning.
+fn listed_subject(intended: &Intended) -> Listed {
+    let Intended { tool, args } = intended;
+    let subject = tool
+        .subject
+        .as_ref()
+        .expect("`intended_of` keeps only a tool that declares `subject`");
+    let subject = subject(args).and_then(|subject| {
+        // A value nested too deep to copy is dropped without the recursion of `Value`'s drop.
+        let subject = pi_durable_rs_js::DropDeep(JsonValue::Object(subject));
+        match pi_durable_rs_chord::json::copy_json(
+            &subject.0,
+            Some(pi_durable_rs_chord::json::CopyJsonOptions {
+                omit_undefined_properties: true,
+            }),
+        ) {
+            Ok(JsonValue::Object(copy)) => Ok(copy),
+            Ok(_) => unreachable!("a copy of an object is an object"),
+            Err(error) => Err(error.into_abort_reason()),
+        }
+    });
+    let subject = match subject {
+        Ok(subject) => subject,
+        Err(error) => {
+            return Listed {
+                subject: None,
+                dropped: Some(subject_dropped(format!(
+                    "Tool {}'s subject() failed: {}",
+                    tool.name,
+                    error_message(&error)
+                ))),
+            };
+        }
+    };
+    let length = pi_durable_rs_js::utf16_len(&pi_durable_rs_js::stringify(&JsonValue::Object(
+        subject.clone(),
+    )));
+    if length <= MAX_NESTED_SUBJECT_CHARS {
+        return Listed {
+            subject: Some(subject),
+            dropped: None,
+        };
+    }
+    Listed {
+        subject: None,
+        dropped: Some(subject_dropped(format!(
+            "Tool {}'s subject has {length} characters of JSON, more than {MAX_NESTED_SUBJECT_CHARS}: not kept",
+            tool.name
+        ))),
+    }
+}
+
+/// The warning a dropped subject leaves in the nested result.
+fn subject_dropped(message: String) -> ToolDiagnostic {
+    ToolDiagnostic {
+        severity: ToolDiagnosticSeverity::Warn,
+        code: Some("subject_dropped".to_owned()),
+        message,
+        key_order: Default::default(),
+    }
+}
+
 /// A nested call's result, as stored and returned: strict JSON, without `output`, which only the model reads, and
-/// without `control`, which only model-issued calls apply.
+/// without `control`, which only model-issued calls apply; with what `listed` kept of its tool's `subject()`.
 fn nested_result(
     task_id: TaskId,
     result: &ToolExecutionResult,
     duration_ms: Option<f64>,
     structured: bool,
+    listed: Listed,
 ) -> NestedToolExecutionResult {
+    let mut diagnostics = result.diagnostics.clone().unwrap_or_default();
+    diagnostics.extend(listed.dropped);
     NestedToolExecutionResult {
         task_id,
         structured_output: result.structured_output.clone(),
         structured,
         is_error: result.is_error.unwrap_or(false),
         details: result.details.clone(),
-        diagnostics: result.diagnostics.clone().unwrap_or_default(),
+        diagnostics,
         usage: result.usage.clone(),
         duration_ms,
+        subject: listed.subject,
     }
 }
 
@@ -3292,6 +3443,7 @@ fn fallback_result<R>(
         diagnostics: error.diagnostics.unwrap_or_default(),
         usage: None,
         duration_ms: None,
+        subject: None,
     }
 }
 
@@ -3961,6 +4113,7 @@ mod tests {
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: None,
+            subject: None,
             callers: None,
             deferred: false,
             output_limits: None,
@@ -4988,6 +5141,7 @@ mod tests {
                 execution_mode: None,
                 prepare_arguments: None,
                 structured_output_schema: None,
+                subject: None,
                 callers: None,
                 deferred: false,
                 output_limits: None,
@@ -5745,6 +5899,7 @@ mod tests {
                 execution_mode: None,
                 prepare_arguments: None,
                 structured_output_schema: None,
+                subject: None,
                 callers: None,
                 deferred: false,
                 output_limits: None,

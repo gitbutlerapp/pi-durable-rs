@@ -259,6 +259,7 @@ pub fn create_read_tool(options: ReadToolOptions) -> ToolRegistration {
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: Some(READ_STRUCTURED_OUTPUT_SCHEMA.clone()),
+        subject: None,
         callers: None,
         deferred: false,
         output_limits: None,

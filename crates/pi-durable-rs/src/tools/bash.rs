@@ -320,6 +320,7 @@ pub fn create_bash_tool(options: Option<BashToolOptions>) -> ToolRegistration {
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: Some(SHELL_STRUCTURED_OUTPUT_SCHEMA.clone()),
+        subject: None,
         callers: None,
         deferred: false,
         output_limits: Some(ToolOutputLimits {
@@ -380,6 +381,7 @@ pub fn create_power_shell_tool(options: Option<PowerShellToolOptions>) -> ToolRe
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: Some(SHELL_STRUCTURED_OUTPUT_SCHEMA.clone()),
+        subject: None,
         callers: None,
         deferred: false,
         output_limits: Some(ToolOutputLimits {

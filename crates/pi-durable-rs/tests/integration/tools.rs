@@ -1154,6 +1154,16 @@ mod durable_tools {
     mod write {
         use super::*;
 
+        #[test]
+        fn names_the_file_it_writes_as_a_call_s_subject_for_callers_that_list_their_calls() {
+            let subject = create_write_tool().subject.unwrap();
+            let args = json!({ "path": "src/a.ts", "content": "x".repeat(10_000) });
+            assert_eq!(
+                JsonValue::Object(subject(args.as_object().unwrap()).unwrap()),
+                json!({ "path": "src/a.ts" })
+            );
+        }
+
         #[tokio::test]
         async fn writes_files_and_creates_parent_directories() {
             let (env, _dir) = create_env();
@@ -1217,6 +1227,16 @@ mod durable_tools {
 
     mod edit {
         use super::*;
+
+        #[test]
+        fn names_the_file_it_edits_as_a_call_s_subject_for_callers_that_list_their_calls() {
+            let subject = create_edit_tool().subject.unwrap();
+            let args = json!({ "path": "src/a.ts", "edits": [{ "oldText": "a".repeat(5000), "newText": "b" }] });
+            assert_eq!(
+                JsonValue::Object(subject(args.as_object().unwrap()).unwrap()),
+                json!({ "path": "src/a.ts" })
+            );
+        }
 
         #[tokio::test]
         async fn applies_disjoint_edits_and_returns_both_diff_formats() {

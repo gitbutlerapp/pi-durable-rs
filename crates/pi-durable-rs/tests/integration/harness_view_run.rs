@@ -270,6 +270,7 @@ fn tool(
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: None,
+        subject: None,
         callers: None,
         deferred: false,
         output_limits,

@@ -495,6 +495,7 @@ fn model_tool(
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: Some(unknown().into_value()),
+        subject: None,
         callers: Some(vec![ToolCaller::Tools]),
         deferred: false,
         output_limits: None,

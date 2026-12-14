@@ -41,6 +41,7 @@ mod harness_input_entries;
 mod harness_inspect;
 mod harness_lifecycle;
 mod harness_live_deltas;
+mod harness_nested_subject;
 mod harness_nested_tools;
 mod harness_nested_tools_restart;
 mod harness_observers;

@@ -42,6 +42,7 @@ fn tool(name: &str, description: &str, extra: Extra) -> ToolRegistration {
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: extra.structured_output_schema,
+        subject: None,
         callers: extra.callers,
         deferred: extra.deferred,
         output_limits: None,

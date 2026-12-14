@@ -2285,6 +2285,7 @@ mod owned_conversations_from_tools_and_supervisors {
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: None,
+            subject: None,
             callers: None,
             deferred: false,
             output_limits: None,

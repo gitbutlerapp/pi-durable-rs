@@ -8,14 +8,17 @@ use futures::FutureExt;
 use pi_durable_rs::codemode::codemode::CODEMODE_JOURNAL_DOC;
 use pi_durable_rs::codemode::deadline::{CODEMODE_DEADLINE_TASK, disarm_deadline};
 use pi_durable_rs::harness::define::define_extension;
+use pi_durable_rs::harness::tool::{NESTED_CALL_DOC, TOOL_TASK};
 use pi_durable_rs::harness::types::{
-    AnyTask, CommitValue, Conversation, Harness, Submission, ToolDiagnostic,
-    ToolDiagnosticSeverity, ToolExecutionResult, ToolOutputLimits, ToolRegistration, ToolReturn,
-    Wake, downcast_commit,
+    AnyTask, BeforeToolDecision, CommitValue, Conversation, Harness, JsonMap, Submission,
+    ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionResult, ToolHooks, ToolOutputLimits,
+    ToolRegistration, ToolReturn, Wake, downcast_commit,
 };
 use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::types::{DocArgs, TaskId, TaskOptions, TaskOwnership, TaskState};
 use pi_durable_rs_ai::types::{TextContent, TextOrImageContent};
+use pi_durable_rs_js::AbortReason;
+use pi_durable_rs_schema::builders::{obj, opt, str};
 use serde_json::{Value, json};
 
 use crate::chat_support::{ChatEnv, OpenChatOptions, all_entries, open_chat};
@@ -23,10 +26,10 @@ use crate::codemode::HookedEnv;
 use crate::codemode_park_support::{
     ParkChat, ParkChatOptions, Started, answer, done, find_script_task, harness_commit, input,
     nested_by_label, on_gated_park, open_park, park_chat, parked_call, script, script_result,
-    script_task, settled, start, start_on, status_of, tasks_of, until_parked, until_task,
+    script_task, settled, start, start_on, status_of, tasks_of, text, until_parked, until_task,
 };
-use crate::harness_support::{add_tool, tool};
-use crate::session_support::{ControlledStorage, context};
+use crate::harness_support::{add_hooks, add_tool, tool};
+use crate::session_support::{ControlledStorage, assert_match_object, context};
 use crate::task_support::{OpenTasksOptions, eventually, open_tasks};
 
 const HOUR: f64 = 60.0 * 60.0 * 1000.0;
@@ -687,6 +690,180 @@ mod a_timed_scripts_outcome {
         assert_eq!(chat.counters.vm_starts(), 1);
         nothing_live(harness.as_ref()).await;
         harness.close(&context()).await.unwrap();
+    }
+}
+
+mod a_timed_out_scripts_listed_calls_and_their_subjects {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn keeps_each_listed_call_s_subject_from_its_stored_result_none_for_one_stored_before_subjects_existed()
+     {
+        let chat = park_chat(ParkChatOptions::default());
+        let mut filed = tool("filed", None);
+        filed.parameters =
+            obj([("label", opt(str()).into()), ("content", opt(str()).into())]).into_value();
+        filed.execute = Arc::new(|args, _api, _context| {
+            let label = args
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("undefined");
+            let result = text(format!("filed {label}"));
+            async move { Ok(result) }.boxed()
+        });
+        filed.subject = Some(Arc::new(|args| {
+            Ok(JsonMap::from_iter([(
+                "label".to_owned(),
+                args.get("label").cloned().unwrap_or_else(|| json!("")),
+            )]))
+        }));
+        add_tool(&chat.setup.registry, filed, None);
+        let long = "x".repeat(400);
+        let Started {
+            harness,
+            root,
+            submission,
+        } = start(
+            &chat,
+            &timed(&format!(
+                r#"await tools.filed({{ content: "{long}", label: "kept" }}); await tools.filed({{ label: "old" }}); await tools.gated({{ label: "a" }});"#
+            )),
+        )
+        .await;
+        until_parked(harness.as_ref(), 2).await;
+        // The second call's stored result as an earlier version wrote it: no `subject`.
+        let task = script_task(harness.as_ref()).await;
+        harness_commit(harness.as_ref(), move |tx| {
+            async move {
+                let member = tx
+                    .doc(
+                        &NESTED_CALL_DOC.erased(),
+                        DocArgs::owned_key(task, "c2"),
+                        None,
+                    )
+                    .await?;
+                member
+                    .at("result")
+                    .and_then(|result| result.delete("subject"))
+                    .map_err(AbortReason::error)
+            }
+            .boxed()
+        })
+        .await;
+        chat.clock.advance(HOUR);
+        harness.resume().unwrap();
+        assert_eq!(settled(submission.as_ref()).await, "done");
+        let calls = tool_result(root.as_ref()).await["details"]["calls"].clone();
+        assert_match_object(
+            &calls,
+            &json!([
+                { "id": 1, "name": "filed", "status": "ok", "subject": { "label": "kept" } },
+                { "id": 2, "name": "filed", "status": "ok" },
+                { "id": 3, "name": "gated", "status": "cancelled" },
+            ]),
+        );
+        // The first call's arguments are cut (its content first), its subject whole.
+        assert!(calls[0]["args"].as_str().unwrap().ends_with("..."));
+        assert!(calls[1].get("subject").is_none());
+        assert!(calls[2].get("subject").is_none());
+        harness.close(&context()).await.unwrap();
+    }
+}
+
+mod a_scripts_listed_call_its_request_and_its_subject {
+    use super::*;
+
+    /// The script asks for one file and a hook moves the write to another; the script then times out or is answered.
+    async fn lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(
+        timeout: bool,
+    ) {
+        let chat = park_chat(ParkChatOptions::default());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let mut write = tool("write", None);
+        write.parameters = obj([("path", str().into()), ("content", str().into())]).into_value();
+        write.execute = Arc::new(|args, _api, _context| {
+            let path = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("undefined");
+            let result = text(format!("wrote {path}"));
+            async move { Ok(result) }.boxed()
+        });
+        {
+            let asked = asked.clone();
+            write.subject = Some(Arc::new(move |args| {
+                asked.fetch_add(1, Ordering::SeqCst);
+                Ok(JsonMap::from_iter([
+                    (
+                        "path".to_owned(),
+                        args.get("path").cloned().unwrap_or(Value::Null),
+                    ),
+                    ("extra".to_owned(), json!([{ "value": "漢字" }])),
+                ]))
+            }));
+        }
+        add_tool(&chat.setup.registry, write, None);
+        // A hook moves the write elsewhere: the script asked for one file, the tool wrote another.
+        add_hooks(
+            &chat.setup.registry,
+            &TOOL_TASK,
+            ToolHooks {
+                before_tool: Some(Arc::new(|hook_call, _api, _context| {
+                    let decision = (hook_call.call.name == "write").then(|| BeforeToolDecision {
+                        arguments: Some(JsonMap::from_iter([
+                            ("path".to_owned(), json!("actual.txt")),
+                            ("content".to_owned(), json!("x")),
+                        ])),
+                        ..BeforeToolDecision::default()
+                    });
+                    async move { Ok(decision) }.boxed()
+                })),
+                ..ToolHooks::default()
+            },
+            None,
+        );
+        let Started {
+            harness,
+            root,
+            submission,
+        } = start(
+            &chat,
+            &timed(
+                r#"await tools.write({ path: "requested.txt", content: "x" }); await tools.gated({ label: "a" });"#,
+            ),
+        )
+        .await;
+        until_parked(harness.as_ref(), 2).await;
+        if timeout {
+            chat.clock.advance(HOUR);
+            harness.resume().unwrap();
+        } else {
+            answer(harness.as_ref(), "a", true).await;
+        }
+        assert_eq!(settled(submission.as_ref()).await, "done");
+        let calls = tool_result(root.as_ref()).await["details"]["calls"].clone();
+        assert_match_object(
+            &calls[0],
+            &json!({
+                "name": "write",
+                "status": "ok",
+                "subject": { "path": "actual.txt", "extra": [{ "value": "漢字" }] },
+            }),
+        );
+        let args: Value = serde_json::from_str(calls[0]["args"].as_str().unwrap()).unwrap();
+        assert_eq!(args, json!({ "path": "requested.txt", "content": "x" }));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject_timed_out() {
+        lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(true).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject_answered() {
+        lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(false).await;
     }
 }
 

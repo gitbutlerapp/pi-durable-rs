@@ -209,6 +209,7 @@ fn registration(name: &str, description: &str, execute: ToolExecute) -> ToolRegi
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: None,
+        subject: None,
         callers: None,
         deferred: false,
         output_limits: None,

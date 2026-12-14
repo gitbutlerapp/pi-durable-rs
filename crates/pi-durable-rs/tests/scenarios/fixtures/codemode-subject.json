@@ -1,0 +1,97 @@
+{
+ "description": "Code mode: a script writes a file, fails to write another, writes a third whose path is too long to keep as a subject, and echoes. Each file tool names the path it acted on as its subject: the nested results and the result's listed calls keep the first two whole where the arguments are cut, the third's is dropped with a warning and a report, and the echo has none.",
+ "codemode": true,
+ "extensions": [
+  {
+   "name": "files",
+   "tools": [
+    {
+     "name": "write",
+     "description": "The write tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "content": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "subject": [
+      "path"
+     ],
+     "run": [
+      {
+       "output": "wrote\n"
+      }
+     ]
+    },
+    {
+     "name": "refused",
+     "description": "The refused tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "content": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "subject": [
+      "path"
+     ],
+     "run": [
+      {
+       "throw": "read-only file system"
+      }
+     ]
+    },
+    {
+     "name": "echo",
+     "description": "The echo tool",
+     "run": [
+      {
+       "output": "echoed\n"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "await tools.write({ content: \"x\".repeat(300), path: \"notes.md\" });\ntry { await tools.refused({ path: \"ro.md\" }); } catch {}\nawait tools.write({ path: \"p\".repeat(1100) });\nawait tools.echo({ text: \"a\" });\nreturn 1;"
+     }
+    }
+   ]
+  },
+  "The script wrote the files."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Use code mode to write the files"
+   }
+  }
+ ]
+}

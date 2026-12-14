@@ -56,9 +56,9 @@ use pi_durable_rs::harness::live::LIVE_DOC;
 use pi_durable_rs::harness::registry::create_registry;
 use pi_durable_rs::harness::types::{
     AgentChange, Conversation, ConversationCreateOptions, Extension, Harness, HarnessModels,
-    HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, NestedCallOptions,
+    HarnessOptions, HarnessSettings, HarnessSettingsSource, JsonMap, ModelRef, NestedCallOptions,
     OutputChunk, RootOptions, Submission, ToolExecutionApi, ToolExecutionResult, ToolNamespace,
-    ToolPark, ToolRegistration, ToolReplay, ToolReturn,
+    ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject,
 };
 use pi_durable_rs::session::core_thread::CoreHandle;
 use pi_durable_rs::session::core_thread::Returned;
@@ -1956,6 +1956,14 @@ fn build_tool(
         execution_mode: spec.execution_mode,
         prepare_arguments: None,
         structured_output_schema: spec.structured_output_schema.clone(),
+        subject: spec.subject.clone().map(|keys| {
+            Arc::new(move |args: &JsonMap| {
+                Ok(keys
+                    .iter()
+                    .filter_map(|key| Some((key.clone(), args.get(key)?.clone())))
+                    .collect())
+            }) as ToolSubject
+        }),
         callers: spec.callers.clone(),
         deferred: false,
         output_limits: spec.output_limits,
@@ -2263,6 +2271,7 @@ fn mcp_server_extension(
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: None,
+            subject: None,
             callers: None,
             deferred,
             output_limits: None,

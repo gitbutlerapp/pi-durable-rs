@@ -536,6 +536,13 @@ pub struct NestedToolExecutionResult {
     /// Execution time of the attempt that produced the result; absent when it never executed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
+    /// What the call acted on, as its tool's `subject()` says from the call's final arguments, for a caller that lists
+    /// its calls (code mode's `details.calls`). Absent when the tool declares none; when the call never reached intent
+    /// (the tool was unavailable, its arguments invalid, a hook blocked it); when the tool no longer resolved after
+    /// intent or the last abort attempt skipped the hooks; for a result synthesized for a faulted or orphaned task; and
+    /// when the subject was dropped (too long, not strict JSON, or an error: a `subject_dropped` warning says why).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<JsonMap>,
 }
 
 /// What `execute()` returns instead of a result to park the call: kind `sleep` until `until`,
@@ -841,6 +848,9 @@ pub struct ToolOutputLimits {
 /// `ToolRegistration.prepareArguments`.
 pub type PrepareArguments = Arc<dyn Fn(&JsonValue) -> Result<JsonValue, AbortReason> + Send + Sync>;
 
+/// `ToolRegistration.subject`: what a call with these final arguments acts on.
+pub type ToolSubject = Arc<dyn Fn(&JsonMap) -> Result<JsonMap, AbortReason> + Send + Sync>;
+
 /// `ToolRegistration.execute`.
 pub type ToolExecute = Arc<
     dyn Fn(
@@ -886,6 +896,17 @@ pub struct ToolRegistration {
     /// Schema of `structuredOutput`, which programs that call the tool receive. Omitted: they receive the result's
     /// bounded output, success or error, as `NestedToolExecutionResult.structuredOutput` describes.
     pub structured_output_schema: Option<JsonValue>,
+    /// What a call of this tool acts on, for a caller that lists its nested calls (code mode's `details.calls`), kept
+    /// whole where the arguments are cut for display: a small object from the call's recorded final arguments (after
+    /// `prepareArguments`, validation and `beforeTool`, as stored, whatever `execute` later does with the value it
+    /// gets), such as the path a file tool acts on. Pure and fast: called when a nested call that reached intent
+    /// settles, whatever its ending, never for a model-issued call; once per settling attempt, so again when an abort
+    /// wins before the result's commit or a crash cuts the attempt off. Only the committed result keeps a value, and a
+    /// stored result is never computed again. Its compact JSON may have at most 1,024 characters (every listed call of
+    /// a script keeps it, and a script's calls are not bounded in number): a longer subject, a value that is not strict
+    /// JSON, or an error is dropped, never cut, with a `subject_dropped` warning in the nested result and a report
+    /// (`HarnessOptions.onReport`).
+    pub subject: Option<ToolSubject>,
     /// Who may call the tool: the model, other tools through `executeTool()`, or both (default). A code mode tool is
     /// `["model"]`, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can be `["tools"]`, so
     /// the model is never offered them.

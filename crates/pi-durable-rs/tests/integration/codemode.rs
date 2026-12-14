@@ -30,7 +30,9 @@ use pi_durable_rs::harness::types::{
     ToolNamespace, ToolOutputLimits, ToolRegistration, ToolReplay, ToolReturn,
 };
 use pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage;
+use pi_durable_rs::tools::edit::create_edit_tool;
 use pi_durable_rs::tools::read::create_read_tool;
+use pi_durable_rs::tools::write::create_write_tool;
 use pi_durable_rs::types::{
     ConversationOwnership, DocArgs, Session, TaskId, TaskQuery, TaskRecord, Tx,
 };
@@ -77,6 +79,7 @@ fn tool(name: &str, execute: Execute, replay: ToolReplay) -> ToolRegistration {
         execution_mode: None,
         prepare_arguments: None,
         structured_output_schema: None,
+        subject: None,
         callers: None,
         deferred: false,
         output_limits: None,
@@ -1367,6 +1370,91 @@ mod durable_code_mode {
         opened.harness.close(&context()).await.unwrap();
     }
 
+    /// A tool whose subject is the path it acts on, answering `<name> <path>`.
+    fn filed(name: &str, is_error: bool) -> ToolRegistration {
+        let mut filed = tool(
+            name,
+            {
+                let name = name.to_owned();
+                Arc::new(move |args, _, _| {
+                    let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                    let result = ToolExecutionResult {
+                        is_error: Some(is_error),
+                        ..text_result(format!("{name} {path}"))
+                    };
+                    async move { Ok(ToolReturn::Result(result)) }.boxed()
+                })
+            },
+            ToolReplay::Unsafe,
+        );
+        filed.parameters =
+            obj([("path", opt(str()).into()), ("content", opt(str()).into())]).into_value();
+        filed.subject = Some(Arc::new(|args| {
+            Ok(Map::from_iter([(
+                "path".to_owned(),
+                args.get("path").cloned().unwrap_or_else(|| json!("")),
+            )]))
+        }));
+        define_tool(filed)
+    }
+
+    #[tokio::test]
+    async fn keeps_each_listed_call_s_subject_whole_where_its_arguments_are_cut_also_for_a_failed_call()
+     {
+        let chat = codemode_chat(Vec::new());
+        add_tool(&chat.setup.registry, filed("write", false), None);
+        add_tool(&chat.setup.registry, filed("refused", true), None);
+        let long = "x".repeat(400);
+        chat.setup.faux.set_responses(vec![
+            script(&format!(
+                r#"await tools.write({{ content: "{long}", path: "notes.md" }}); try {{ await tools.refused({{ path: "ro.md" }}); }} catch {{}} await tools.echo({{ text: "a" }}); return 1;"#
+            )),
+            done(),
+        ]);
+        let (opened, _directory) = open_sqlite_chat(&chat, OpenChatOptions::default()).await;
+        submit_and_wait(opened.root.as_ref(), "go").await;
+        let calls = tool_result_message(opened.root.as_ref()).await["details"]["calls"].clone();
+        assert_match_object(
+            &calls,
+            &json!([
+                { "id": 1, "name": "write", "status": "ok", "subject": { "path": "notes.md" } },
+                { "id": 2, "name": "refused", "status": "error", "subject": { "path": "ro.md" } },
+                { "id": 3, "name": "echo", "status": "ok" },
+            ]),
+        );
+        let args = calls[0]["args"].as_str().unwrap();
+        assert_eq!(args.chars().count(), 200);
+        assert!(args.ends_with("..."));
+        assert!(calls[2].get("subject").is_none());
+        opened.harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn keeps_the_subject_of_every_one_of_a_script_s_many_calls_in_call_order() {
+        let chat = codemode_chat(Vec::new());
+        add_tool(&chat.setup.registry, filed("write", false), None);
+        chat.setup.faux.set_responses(vec![
+            script(
+                r#"for (let i = 0; i < 300; i++) await tools.write({ content: "y".repeat(300), path: "f" + i + ".txt" }); return 1;"#,
+            ),
+            done(),
+        ]);
+        let (opened, _directory) = open_sqlite_chat(&chat, OpenChatOptions::default()).await;
+        submit_and_wait(opened.root.as_ref(), "go").await;
+        let calls = tool_result_message(opened.root.as_ref()).await["details"]["calls"].clone();
+        let listed: Vec<_> = calls
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|call| (call["id"].clone(), call["subject"]["path"].clone()))
+            .collect();
+        let expected: Vec<_> = (0..300)
+            .map(|at| (json!(at + 1), json!(format!("f{at}.txt"))))
+            .collect();
+        assert_eq!(listed, expected);
+        opened.harness.close(&context()).await.unwrap();
+    }
+
     #[tokio::test]
     async fn stores_no_outcome_when_the_host_closes_the_sandbox_and_replays_the_script_after_a_restart()
      {
@@ -1717,6 +1805,7 @@ mod durable_code_mode {
             execution_mode: None,
             prepare_arguments: None,
             structured_output_schema: Some(exit),
+            subject: None,
             callers: None,
             deferred: false,
             output_limits: None,
@@ -1789,6 +1878,7 @@ mod durable_code_mode {
                 execution_mode: None,
                 prepare_arguments: None,
                 structured_output_schema: None,
+                subject: None,
                 callers: None,
                 deferred: false,
                 output_limits: None,
@@ -2167,6 +2257,36 @@ mod durable_code_mode_output_and_tool_search {
             retain: None,
         });
         big
+    }
+
+    #[tokio::test]
+    async fn lists_a_script_s_write_and_edit_with_the_files_they_acted_on_their_contents_cut_from_the_arguments()
+     {
+        let chat = codemode_chat(Vec::new());
+        add_tool(&chat.setup.registry, create_write_tool(), None);
+        add_tool(&chat.setup.registry, create_edit_tool(), None);
+        let ran = run_script(
+            r#"await tools.write({ content: "a".repeat(500), path: "from-script.txt" });
+			await tools.edit({ edits: [{ oldText: "a".repeat(400), newText: "b" }], path: "from-script.txt" });
+			return 1;"#,
+            Some(chat),
+        )
+        .await;
+        let calls = &ran.message["details"]["calls"];
+        assert_match_object(
+            calls,
+            &json!([
+                { "name": "write", "status": "ok", "subject": { "path": "from-script.txt" } },
+                { "name": "edit", "status": "ok", "subject": { "path": "from-script.txt" } },
+            ]),
+        );
+        let cut: Vec<bool> = calls
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|call| call["args"].as_str().unwrap().ends_with("..."))
+            .collect();
+        assert_eq!(cut, [true, true]);
     }
 
     // The VM gets only the retained text; the model gets the warning separately.

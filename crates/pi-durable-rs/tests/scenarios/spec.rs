@@ -359,6 +359,8 @@ pub struct Tool {
     pub execution_mode: Option<ToolExecutionMode>,
     pub callers: Option<Vec<ToolCaller>>,
     pub structured_output_schema: Option<Value>,
+    /// The argument names a call's `subject` keeps, in this order, each one the arguments have.
+    pub subject: Option<Vec<String>>,
     pub output_limits: Option<ToolOutputLimits>,
     /// What a call does, in order. Without a `return`, the result is one text block: `<tool name> <arguments JSON>`,
     /// then a line `nested <structuredOutput JSON> <isError>` per nested result and `signal <state JSON>` per signal

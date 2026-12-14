@@ -12,6 +12,7 @@ use pi_durable_rs_js::AbortReason;
 use regex::Regex;
 
 use crate::env::ExecutionEnv;
+use crate::harness::types::JsonMap;
 
 /// A file a tool works on: the spelling that names it (the path as written, or one varied from it) and its place.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +73,13 @@ pub async fn resolve_read_tool_path(
         }
     }
     Ok(written)
+}
+
+/// The `{ path }` of a file tool's arguments: its `subject`.
+pub(crate) fn path_subject(args: &JsonMap) -> JsonMap {
+    args.get("path")
+        .map(|path| JsonMap::from_iter([("path".to_owned(), path.clone())]))
+        .unwrap_or_default()
 }
 
 async fn exists(

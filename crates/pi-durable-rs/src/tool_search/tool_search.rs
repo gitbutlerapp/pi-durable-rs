@@ -74,6 +74,7 @@ pub fn create_tool_search_tool() -> ToolRegistration {
         prepare_arguments: None,
         structured_output_schema: None,
         // Searching changes what the model is offered; scripts have their own `searchTools()`.
+        subject: None,
         callers: Some(vec![ToolCaller::Model]),
         deferred: false,
         output_limits: None,
