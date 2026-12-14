@@ -1257,18 +1257,17 @@ impl ModelsInner {
         let Some(api_key) = &provider.auth.api_key else {
             return Ok(None);
         };
+        let credential = match credential {
+            Some(Credential::ApiKey(credential)) => Some(credential.clone()),
+            _ => None,
+        };
+        let input = ApiKeyAuthInput {
+            ctx: self.auth_context.clone(),
+            credential,
+            signal: signal.clone(),
+        };
         if let Some(check) = &api_key.check {
-            let credential = match credential {
-                Some(Credential::ApiKey(credential)) => Some(credential.clone()),
-                _ => None,
-            };
-            return check(ApiKeyAuthInput {
-                ctx: self.auth_context.clone(),
-                credential,
-                signal: signal.clone(),
-            })
-            .await
-            .map_err(|error| {
+            return check(input).await.map_err(|error| {
                 models_error(
                     ModelsErrorCode::Auth,
                     format!("API key auth check failed for provider {}", provider.id),
@@ -1277,19 +1276,15 @@ impl ModelsInner {
             });
         }
 
-        let resolution = resolve_provider_auth(
-            AuthProvider {
-                id: &provider.id,
-                auth: &provider.auth,
-            },
-            &*self.credentials,
-            &self.auth_context,
-            Some(&AuthResolutionOverrides {
-                signal: Some(signal.clone()),
-                ..AuthResolutionOverrides::default()
-            }),
-        )
-        .await?;
+        // Resolve with the credential read above. Reading it again could find an expired OAuth
+        // credential written meanwhile and refresh it, which checking auth must never do.
+        let resolution = (api_key.resolve)(input).await.map_err(|error| {
+            models_error(
+                ModelsErrorCode::Auth,
+                format!("API key auth failed for provider {}", provider.id),
+                Some(error),
+            )
+        })?;
         Ok(resolution.map(|resolution| AuthCheck {
             source: resolution.source,
             type_: AuthType::ApiKey,

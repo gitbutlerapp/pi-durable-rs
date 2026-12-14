@@ -1965,6 +1965,75 @@ mod models_runtime {
         );
     }
 
+    // A second read inside the check could find an expired OAuth credential written after the first read and
+    // refresh it.
+    #[tokio::test]
+    async fn checks_api_key_auth_with_the_credential_it_read_without_reading_it_again() {
+        let stored = InMemoryCredentialStore::new();
+        store(&stored, "both", oauth("expired", "refresh", 0.0)).await;
+        let reads = Arc::new(AtomicUsize::new(0));
+        let (read_base, list_base, modify_base, delete_base) = (
+            stored.clone(),
+            stored.clone(),
+            stored.clone(),
+            stored.clone(),
+        );
+        let counter = reads.clone();
+        let credentials = FnCredentialStore {
+            // The first read misses the OAuth credential, as when it is written between two reads.
+            read: Box::new(move |provider_id| {
+                if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return Ok(None);
+                }
+                read_base
+                    .read(provider_id, AuthOperationOptions::default())
+                    .now_or_never()
+                    .expect("the in-memory store reads synchronously")
+            }),
+            list: Box::new(move || {
+                list_base
+                    .list(AuthOperationOptions::default())
+                    .now_or_never()
+                    .expect("the in-memory store lists synchronously")
+            }),
+            modify: Box::new(move |provider_id, f| {
+                modify_base.modify(provider_id, f, AuthOperationOptions::default())
+            }),
+            delete: Box::new(move |provider_id| {
+                delete_base.delete(provider_id, AuthOperationOptions::default())
+            }),
+        };
+        let refreshes = Arc::new(AtomicUsize::new(0));
+        let refresh_counter = refreshes.clone();
+        let models = create_models(Some(CreateModelsOptions {
+            credentials: Some(Arc::new(credentials)),
+            ..CreateModelsOptions::default()
+        }));
+        models.set_provider(test_provider(TestProviderInput {
+            auth: Some(ProviderAuth {
+                api_key: Some(env_key_auth(Some("env-key"))),
+                oauth: Some(test_oauth_with_refresh(move |credential| {
+                    refresh_counter.fetch_add(1, Ordering::SeqCst);
+                    async move { Ok(credential) }
+                })),
+            }),
+            ..input("both")
+        }));
+
+        assert_eq!(
+            models
+                .check_auth("both", AuthOperationOptions::default())
+                .await
+                .unwrap(),
+            Some(AuthCheck {
+                source: Some("env".to_owned()),
+                type_: AuthType::ApiKey,
+            })
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert_eq!(refreshes.load(Ordering::SeqCst), 0);
+    }
+
     #[tokio::test]
     async fn runs_provider_login_and_logout_through_the_credential_store() {
         let credentials = Arc::new(InMemoryCredentialStore::new());

@@ -5,6 +5,7 @@ mod frontmatter;
 mod model_runtime_auth_options;
 mod model_runtime_classifiers;
 mod model_runtime_credential_sync;
+mod model_runtime_dispose;
 mod model_runtime_images;
 mod model_runtime_modify_models_compat;
 mod model_runtime_test_utils;

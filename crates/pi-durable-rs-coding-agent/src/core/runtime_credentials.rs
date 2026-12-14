@@ -56,14 +56,16 @@ impl RuntimeCredentials {
     /// Resolves when every modification started so far is written or failed. An OAuth refresh may
     /// already have spent the single-use refresh token, so exiting before its result is written would
     /// leave only the spent token in auth.json.
-    pub async fn settled(&self) {
+    pub fn settled(&self) -> impl Future<Output = ()> + Send + 'static {
         let pending: Vec<PendingModification> = self
             .pending_modifications
             .lock()
             .values()
             .cloned()
             .collect();
-        futures::future::join_all(pending).await;
+        async move {
+            futures::future::join_all(pending).await;
+        }
     }
 }
 

@@ -367,6 +367,8 @@ struct Inner {
     state: Mutex<State>,
     credential_operations: Mutex<HashMap<String, CredentialOperationTail>>,
     next_credential_operation: AtomicU64,
+    /// Aborted by dispose(), so a replaced runtime starts no new OAuth refresh.
+    lifetime: AbortController,
 }
 
 /// Configured pi-ai Models collection used by coding-agent and SDK consumers.
@@ -415,6 +417,7 @@ impl ModelRuntime {
                 }),
                 credential_operations: Mutex::new(HashMap::new()),
                 next_credential_operation: AtomicU64::new(0),
+                lifetime: AbortController::new(),
             }),
         };
         runtime.rebuild_providers();
@@ -895,6 +898,11 @@ impl ModelRuntime {
         target: AuthTarget<'_>,
         overrides: ModelRuntimeAuthOverrides,
     ) -> Result<Option<AuthResult>, AuthError> {
+        // Auth resolution refreshes an expiring OAuth token, so it stops with the runtime.
+        let overrides = ModelRuntimeAuthOverrides {
+            signal: Some(self.with_lifetime(overrides.signal.as_ref())),
+            ..overrides
+        };
         let model = match target {
             AuthTarget::Provider(provider_id) => {
                 return self
@@ -1114,6 +1122,23 @@ impl ModelRuntime {
     /// background catalog refresh. Call before the process exits so a rotated token is not lost.
     pub async fn settle_credential_writes(&self) {
         self.inner.credentials.settled().await;
+    }
+
+    /// Retire this runtime when a session replaces it: its catalog refreshes and auth resolution stop,
+    /// so it starts no new OAuth refresh. Resolves when credential writes in progress have finished. pi-ai
+    /// finishes and saves an OAuth refresh whose token request has started even when it is aborted, so
+    /// exiting after this does not lose a rotated refresh token.
+    pub fn dispose(&self) -> impl Future<Output = ()> + Send + 'static {
+        self.inner.lifetime.abort(None);
+        self.inner.credentials.settled()
+    }
+
+    fn with_lifetime(&self, signal: Option<&AbortSignal>) -> AbortSignal {
+        let lifetime = self.inner.lifetime.signal();
+        match signal {
+            Some(signal) => AbortSignal::any(&[signal.clone(), lifetime.clone()]),
+            None => lifetime.clone(),
+        }
     }
 
     pub async fn list_credentials(
@@ -1639,6 +1664,14 @@ impl Models for ModelRuntime {
     }
 
     async fn refresh(&self, options: ModelsRefreshOptions) -> ModelsRefreshResult {
+        // A catalog refresh resolves (and so refreshes) expired OAuth credentials; it stops with the runtime.
+        let signal = self.with_lifetime(options.signal.as_ref());
+        if self.inner.lifetime.signal().aborted() {
+            return ModelsRefreshResult {
+                aborted: true,
+                errors: Default::default(),
+            };
+        }
         let config = ModelConfig::load(self.inner.models_path.as_deref()).await;
         self.inner.state.lock().config = Arc::new(config);
         self.configure_radius_providers();
@@ -1656,6 +1689,7 @@ impl Models for ModelRuntime {
             None => self.rebuild_providers(),
         }
         let refresh_options = ModelsRefreshOptions {
+            signal: Some(signal.clone()),
             allow_network: Some(
                 options
                     .allow_network
@@ -1666,24 +1700,20 @@ impl Models for ModelRuntime {
         let result = self.inner.models.refresh(refresh_options).await;
         let mut errors = result.errors;
         self.update_model_snapshot();
-        let caller_aborted = || options.signal.as_ref().is_some_and(AbortSignal::aborted);
         match &providers {
             Some(providers) => {
-                let caller_signal = options.signal.as_ref();
+                let signal = &signal;
                 let refreshed =
                     futures::future::join_all(providers.iter().map(|provider_id| async move {
                         let result = self
-                            .refresh_provider_availability(
-                                provider_id,
-                                operation_signal(caller_signal),
-                            )
+                            .refresh_provider_availability(provider_id, signal.clone())
                             .await;
                         (provider_id.clone(), result)
                     }))
                     .await;
                 for (provider_id, result) in refreshed {
                     if let Err(error) = result
-                        && !caller_aborted()
+                        && !signal.aborted()
                     {
                         errors.insert(provider_id, error);
                     }
@@ -1691,13 +1721,11 @@ impl Models for ModelRuntime {
             }
             None => {
                 // Availability errors are recorded by the latest pass; refreshed models remain usable.
-                let _ = self
-                    .queue_availability_refresh(options.signal.clone())
-                    .await;
+                let _ = self.queue_availability_refresh(Some(signal.clone())).await;
             }
         }
         ModelsRefreshResult {
-            aborted: result.aborted || caller_aborted(),
+            aborted: result.aborted || signal.aborted(),
             errors,
         }
     }
