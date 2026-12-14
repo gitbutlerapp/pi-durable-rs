@@ -286,6 +286,32 @@ pub fn get_shell_config(custom_shell_path: Option<&str>) -> Result<ShellConfig, 
     })
 }
 
+/// On Windows, wrap a shell lookup so it runs again only when the shell it found is gone; elsewhere call it each time,
+/// as without the wrapper. A Windows lookup may start `where.exe` and `git` synchronously (~100 to 250 ms); checking
+/// the found file is one access() call (~50 us), which also accepts Store (MSIX) app execution aliases such as
+/// `WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe`. A failed lookup returns its error and is not kept.
+pub fn cache_shell_config<E>(
+    resolve: impl Fn() -> Result<ShellConfig, E> + Send + Sync,
+) -> impl Fn() -> Result<ShellConfig, E> + Send + Sync {
+    // Unix lookups are already one access() call for /bin/bash; keep them exactly as they are.
+    let windows = platform() == "win32";
+    let cached = parking_lot::Mutex::new(None::<ShellConfig>);
+    move || {
+        if !windows {
+            return resolve();
+        }
+        let mut cached = cached.lock();
+        if let Some(config) = cached.as_ref()
+            && shell_path_exists(&config.shell)
+        {
+            return Ok(config.clone());
+        }
+        let config = resolve()?;
+        *cached = Some(config.clone());
+        Ok(config)
+    }
+}
+
 /// `process.env[name]` where it is set and not empty.
 fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
@@ -383,6 +409,138 @@ mod tests {
             ": \"${PI_BASH_COMMAND?pi: the command was not passed in PI_BASH_COMMAND}\"; eval -- \"unset PI_BASH_COMMAND; $PI_BASH_COMMAND\""
         );
         assert_eq!(git_for_windows_shell_suffix(), "usr\\bin\\sh.exe");
+    }
+
+    mod cache_shell_config_on_windows {
+        use super::*;
+
+        /// A lookup that finds `shell` and counts its calls.
+        fn counting_lookup(
+            shell: &str,
+            calls: &std::sync::atomic::AtomicUsize,
+        ) -> impl Fn() -> Result<ShellConfig, ShellConfigError> + Send + Sync {
+            move || {
+                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(ShellConfig {
+                    shell: shell.to_owned(),
+                    args: vec!["-c".to_owned()],
+                    command_transport: None,
+                })
+            }
+        }
+
+        fn create_shell_file(dir: &tempfile::TempDir) -> String {
+            let shell = dir.path().join("shell");
+            std::fs::write(&shell, "").unwrap();
+            shell.to_string_lossy().into_owned()
+        }
+
+        #[test]
+        fn looks_up_once_while_the_found_shell_exists() {
+            let _platform = simulate_platform("win32");
+            let dir = tempfile::tempdir().unwrap();
+            let shell = create_shell_file(&dir);
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let resolve = cache_shell_config(counting_lookup(&shell, &calls));
+
+            assert_eq!(resolve().unwrap(), resolve().unwrap());
+            assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        }
+
+        #[test]
+        fn looks_up_again_once_the_found_shell_is_gone() {
+            let _platform = simulate_platform("win32");
+            let dir = tempfile::tempdir().unwrap();
+            let shell = create_shell_file(&dir);
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let resolve = cache_shell_config(counting_lookup(&shell, &calls));
+            resolve().unwrap();
+
+            std::fs::remove_file(&shell).unwrap();
+            resolve().unwrap();
+            resolve().unwrap();
+            assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        }
+
+        #[test]
+        fn does_not_keep_a_failed_lookup() {
+            let _platform = simulate_platform("win32");
+            let dir = tempfile::tempdir().unwrap();
+            let shell = create_shell_file(&dir);
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let resolve = cache_shell_config(|| {
+                if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                    return Err("No shell found");
+                }
+                Ok(ShellConfig {
+                    shell: shell.clone(),
+                    args: vec!["-c".to_owned()],
+                    command_transport: None,
+                })
+            });
+
+            assert_eq!(resolve().unwrap_err(), "No shell found");
+            assert_eq!(resolve().unwrap().shell, shell);
+            resolve().unwrap();
+            assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        }
+
+        // The Store (MSIX) PowerShell is an app execution alias: a reparse point that a stat-based existence check
+        // rejects but that runs.
+        #[cfg(windows)]
+        #[test]
+        fn keeps_a_store_msix_powershell_alias() {
+            let msix_pwsh = win32::join(&[
+                &std::env::var("LOCALAPPDATA").unwrap_or_default(),
+                "Microsoft",
+                "WindowsApps",
+                "Microsoft.PowerShell_8wekyb3d8bbwe",
+                "pwsh.exe",
+            ]);
+            if !shell_path_exists(&msix_pwsh) {
+                return;
+            }
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let resolve = cache_shell_config(counting_lookup(&msix_pwsh, &calls));
+
+            resolve().unwrap();
+            resolve().unwrap();
+            assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        }
+    }
+
+    mod cache_shell_config_elsewhere {
+        use super::*;
+
+        fn looks_up_on_every_call(platform: &'static str) {
+            let _platform = simulate_platform(platform);
+            let dir = tempfile::tempdir().unwrap();
+            let shell = dir.path().join("shell");
+            std::fs::write(&shell, "").unwrap();
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let resolve = cache_shell_config(|| {
+                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok::<_, ShellConfigError>(ShellConfig {
+                    shell: shell.to_string_lossy().into_owned(),
+                    args: vec!["-c".to_owned()],
+                    command_transport: None,
+                })
+            });
+
+            resolve().unwrap();
+            resolve().unwrap();
+            assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        }
+
+        #[test]
+        fn looks_up_on_every_call_on_linux() {
+            looks_up_on_every_call("linux");
+        }
+
+        #[test]
+        fn looks_up_on_every_call_on_darwin() {
+            looks_up_on_every_call("darwin");
+        }
     }
 
     #[cfg(unix)]
