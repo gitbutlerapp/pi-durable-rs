@@ -58,9 +58,9 @@ pub struct OAuthCallbackServerOptions<T> {
     pub redirect_host: Option<String>,
     /// Expected `state` parameter. Omit when the provider does not send one.
     pub state: Option<String>,
-    /// Finishes the sign-in with the received code before the browser page is sent, so the page can
-    /// show exchange failures. Pass `async (code) => code` to exchange the code later. Gets the
-    /// `redirect_uri` the token request repeats.
+    /// Finishes the sign-in with the received code and the `redirect_uri` the token request repeats, before the
+    /// browser page is sent, so the page can show exchange failures. Pass
+    /// `Arc::new(|code, _redirect_uri| async move { Ok(code) }.boxed())` to exchange the code later.
     pub complete: OAuthCallbackCompleteFn<T>,
     pub signal: Option<AbortSignal>,
     pub timeout_ms: Option<u64>,
@@ -80,22 +80,36 @@ struct State<T> {
 struct Inner<T> {
     provider_name: String,
     redirect_uri: String,
-    path: String,
     expected_state: Option<String>,
     complete: OAuthCallbackCompleteFn<T>,
     signal: Option<AbortSignal>,
     state: Mutex<State<T>>,
     settled: Notify,
-    accept: Mutex<Option<JoinHandle<()>>>,
-    listener: ListenerSlot,
-    /// Set by `close()`: every connection closes (`server.closeAllConnections()`).
-    closing: watch::Sender<bool>,
-    /// For a redirect the app catches: aborted once the wait settles or closes, so the app stops catching.
-    app_stop: Option<AbortController>,
+    /// The accept loop, or the task that waits for the app's redirect; `close()` aborts it.
+    task: Mutex<Option<JoinHandle<()>>>,
+    source: Source,
 }
 
-/// The listener, shared by the accept task and `close()`, which takes it out to stop listening.
-type ListenerSlot = Arc<Mutex<Option<TcpListener>>>;
+/// Where the redirect arrives.
+enum Source {
+    /// At the callback server's listener.
+    Loopback(Arc<Loopback>),
+    /// At the app, which catches it.
+    App {
+        /// Aborted once the wait settles or closes, so the app stops catching.
+        stop: AbortController,
+    },
+}
+
+/// A callback server's listener, shared by the accept task and `close()`.
+struct Loopback {
+    /// `close()` takes it out to stop listening.
+    listener: Mutex<Option<TcpListener>>,
+    /// Set by `close()`: every connection closes.
+    closing: watch::Sender<bool>,
+    /// The callback route.
+    path: String,
+}
 
 impl<T> Inner<T> {
     fn finish(&self, result: WaitResult<T>) {
@@ -114,13 +128,20 @@ impl<T> Inner<T> {
             state.result = Some(result);
         }
         self.settled.notify_waiters();
-        if let Some(stop) = &self.app_stop {
-            stop.abort(None);
+        match &self.source {
+            Source::Loopback(_) => {}
+            Source::App { stop } => stop.abort(None),
         }
     }
 
     fn fail(&self, message: String) {
         self.finish(Err(Arc::new(crate::auth::types::AuthMessageError(message))));
+    }
+
+    fn abort_task(&self) {
+        if let Some(task) = self.task.lock().take() {
+            task.abort();
+        }
     }
 }
 
@@ -153,22 +174,32 @@ impl<T> OAuthCallbackServer<T> {
         }
     }
 
+    /// Stop waiting: a `wait()` that has not settled rejects. The callback server frees its port before this returns
+    /// and drops its connections; for a redirect the app catches, the app stops catching.
     pub fn close(&self) {
-        let message = match (&self.inner.app_stop, &self.inner.signal) {
-            (None, _) => "OAuth callback server closed",
-            (Some(_), Some(signal)) if signal.aborted() => "Login cancelled",
-            (Some(_), _) => "OAuth redirect closed",
-        };
-        self.inner.fail(message.into());
-        drop(self.inner.listener.lock().take());
-        if let Some(accept) = self.inner.accept.lock().take() {
-            accept.abort();
+        let inner = &self.inner;
+        match &inner.source {
+            Source::Loopback(loopback) => {
+                inner.fail("OAuth callback server closed".into());
+                drop(loopback.listener.lock().take());
+                inner.abort_task();
+                // Closing the listener only stops accepting new connections. A browser may keep a connection open
+                // that has not sent a request (a preconnect or a spare keep-alive socket). It stays attached to
+                // this server, so the callback of a later login on the same port can arrive here and fail with
+                // "State mismatch.". The callback page has been sent by now, so drop them all.
+                loopback.closing.send_replace(true);
+            }
+            Source::App { .. } => {
+                let cancelled = inner.signal.as_ref().is_some_and(AbortSignal::aborted);
+                let message = if cancelled {
+                    "Login cancelled"
+                } else {
+                    "OAuth redirect closed"
+                };
+                inner.fail(message.into());
+                inner.abort_task();
+            }
         }
-        // close() only stops accepting new connections. A browser may keep a connection open that has not
-        // sent a request (a preconnect or a spare keep-alive socket), and Node does not count it as idle.
-        // It stays attached to this server, so the callback of a later login on the same port can arrive
-        // here and fail with "State mismatch.". The callback page has been sent by now, so drop them all.
-        self.inner.closing.send_replace(true);
     }
 }
 
@@ -201,6 +232,7 @@ fn search_param(url: &Url, name: &str) -> Option<String> {
 
 async fn handle_request<T>(
     inner: Arc<Inner<T>>,
+    path: &str,
     request: Request<Incoming>,
 ) -> Response<Full<Bytes>> {
     let provider_name = &inner.provider_name;
@@ -213,7 +245,7 @@ async fn handle_request<T>(
     let Ok(url) = base.join(target) else {
         return send_page(404, oauth_error_html("Callback route not found.", None));
     };
-    if request.method() != Method::GET || url.path() != inner.path {
+    if request.method() != Method::GET || url.path() != path {
         return send_page(404, oauth_error_html("Callback route not found.", None));
     }
     if let Some(expected) = &inner.expected_state
@@ -283,9 +315,9 @@ async fn handle_request<T>(
     }
 }
 
-async fn accept_loop<T: Send + 'static>(listener: ListenerSlot, inner: Weak<Inner<T>>) {
+async fn accept_loop<T: Send + 'static>(loopback: Arc<Loopback>, inner: Weak<Inner<T>>) {
     loop {
-        let accepted = std::future::poll_fn(|cx| match listener.lock().as_ref() {
+        let accepted = std::future::poll_fn(|cx| match loopback.listener.lock().as_ref() {
             Some(listener) => listener.poll_accept(cx).map(Some),
             None => Poll::Ready(None),
         })
@@ -298,7 +330,8 @@ async fn accept_loop<T: Send + 'static>(listener: ListenerSlot, inner: Weak<Inne
         };
         match accepted {
             Ok((stream, _)) => {
-                let mut closing = server.closing.subscribe();
+                let mut closing = loopback.closing.subscribe();
+                let loopback = loopback.clone();
                 tokio::spawn(async move {
                     // Whether the connection has sent a request: closing drops one that has not at once.
                     let requested = Arc::new(AtomicBool::new(false));
@@ -307,7 +340,12 @@ async fn accept_loop<T: Send + 'static>(listener: ListenerSlot, inner: Weak<Inne
                         move |request| {
                             requested.store(true, Ordering::SeqCst);
                             let server = server.clone();
-                            async move { Ok::<_, Infallible>(handle_request(server, request).await) }
+                            let loopback = loopback.clone();
+                            async move {
+                                Ok::<_, Infallible>(
+                                    handle_request(server, &loopback.path, request).await,
+                                )
+                            }
                         }
                     });
                     let connection =
@@ -340,7 +378,11 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
 
     let listener = pi_durable_rs_spawn::bind_tcp_listener(&options.host, options.port).await?;
     let port = listener.local_addr()?.port();
-    let listener: ListenerSlot = Arc::new(Mutex::new(Some(listener)));
+    let loopback = Arc::new(Loopback {
+        listener: Mutex::new(Some(listener)),
+        closing: watch::channel(false).0,
+        path: options.path.clone(),
+    });
     let redirect_host = options.redirect_host.as_deref().unwrap_or(&options.host);
     let redirect_host = if redirect_host.contains(':') {
         format!("[{redirect_host}]")
@@ -352,7 +394,6 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
     let inner = Arc::new(Inner {
         provider_name: options.provider_name.clone(),
         redirect_uri: redirect_uri.clone(),
-        path: options.path.clone(),
         expected_state: options.state.clone(),
         complete: options.complete.clone(),
         signal: signal.clone(),
@@ -364,12 +405,10 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
             abort_listener: None,
         }),
         settled: Notify::new(),
-        accept: Mutex::new(None),
-        listener: listener.clone(),
-        closing: watch::channel(false).0,
-        app_stop: None,
+        task: Mutex::new(None),
+        source: Source::Loopback(loopback.clone()),
     });
-    *inner.accept.lock() = Some(tokio::spawn(accept_loop(listener, Arc::downgrade(&inner))));
+    *inner.task.lock() = Some(tokio::spawn(accept_loop(loopback, Arc::downgrade(&inner))));
 
     if let Some(signal) = &signal {
         let weak = Arc::downgrade(&inner);
@@ -406,6 +445,7 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
 pub struct AppOAuthRedirectOptions<T> {
     /// Provider name used in error messages, for example `Radius`.
     pub provider_name: String,
+    /// The addresses the provider accepts to send the browser back to; the app picks one of them.
     pub accepts: AuthRedirectAccepts,
     /// Expected `state` parameter. Omit when the provider does not send one.
     pub state: Option<String>,
@@ -439,7 +479,6 @@ pub async fn catch_oauth_redirect_in_app<T: Send + 'static>(
     let inner = Arc::new(Inner {
         provider_name: options.provider_name,
         redirect_uri: redirect.uri.clone(),
-        path: String::new(),
         expected_state: options.state,
         complete: options.complete,
         signal: Some(interaction.signal.clone()),
@@ -451,10 +490,8 @@ pub async fn catch_oauth_redirect_in_app<T: Send + 'static>(
             abort_listener: None,
         }),
         settled: Notify::new(),
-        accept: Mutex::new(None),
-        listener: Arc::new(Mutex::new(None)),
-        closing: watch::channel(false).0,
-        app_stop: Some(stop),
+        task: Mutex::new(None),
+        source: Source::App { stop },
     });
     let weak = Arc::downgrade(&inner);
     let listener = interaction.signal.add_abort_listener_or_run(move || {
@@ -492,7 +529,7 @@ pub async fn catch_oauth_redirect_in_app<T: Send + 'static>(
         };
         inner.finish(result.map(Some).map_err(Arc::from));
     });
-    *inner.accept.lock() = Some(caught);
+    *inner.task.lock() = Some(caught);
 
     Ok(Some(OAuthCallbackServer {
         redirect_uri: inner.redirect_uri.clone(),

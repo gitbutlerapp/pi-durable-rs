@@ -652,6 +652,8 @@ pub enum AuthRedirectAccepts {
 /// A login flow's request to the app to catch the browser's redirect for it.
 #[derive(Clone, Debug)]
 pub struct AuthRedirectRequest {
+    /// The addresses the provider accepts to send the browser back to; the app's [`AuthRedirect::uri`] is one of
+    /// them.
     pub accepts: AuthRedirectAccepts,
     /// The `state` the redirect carries; absent when the provider sends none. The app catches only a redirect with
     /// this `state`; the flow checks it again.
@@ -676,7 +678,8 @@ pub struct AuthRedirect {
 }
 
 impl AuthRedirect {
-    /// `redirect.wait()`.
+    /// Wait for the redirect with the `wait` function: resolves with the full address the browser reached, or rejects
+    /// when the app can no longer catch it.
     pub fn wait(&self) -> BoxFuture<'static, Result<String, AuthError>> {
         (self.wait)()
     }
