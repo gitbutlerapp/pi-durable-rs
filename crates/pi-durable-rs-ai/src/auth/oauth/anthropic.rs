@@ -235,7 +235,7 @@ async fn login_anthropic(
             path: CALLBACK_PATH.into(),
             redirect_host: Some("localhost".into()),
             state: Some(verifier),
-            complete: Arc::new(|code| async move { Ok(code) }.boxed()),
+            complete: Arc::new(|code, _| async move { Ok(code) }.boxed()),
             signal: Some(signal),
             timeout_ms: None,
         })
@@ -404,6 +404,7 @@ pub fn anthropic_oauth() -> OAuthAuth {
                                     description: None,
                                 },
                             ],
+                            default: Some(ANTHROPIC_BROWSER_LOGIN_METHOD.into()),
                         },
                     })
                     .await?;

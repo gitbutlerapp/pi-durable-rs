@@ -28,17 +28,18 @@ use pi_durable_rs_ai::auth::resolve::AuthResolutionOverrides;
 use pi_durable_rs_ai::{
     AbortedError, AnyModel, ApiKeyAuth, ApiKeyAuthInput, ApiKeyCredential, AssistantContent,
     AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream, AuthCheck, AuthError,
-    AuthInteraction, AuthNotifyFn, AuthOperationOptions, AuthPromptFn, AuthResult, AuthTarget,
-    AuthType, Context, CreateModelsOptions, CreateProviderOptions, Credential, CredentialInfo,
-    CredentialStore, CredentialType, FetchModelsFn, GetModelsFn, InMemoryCredentialStore,
-    InMemoryModelsStore, Message, Model, ModelAuth, ModelCost, ModelCostTier, ModelInputModality,
-    ModelsError, ModelsErrorCode, ModelsPersist, ModelsPublication, ModelsRefreshOptions,
-    ModelsSimpleStreamOptions, ModelsStore, ModelsStoreEntry, ModelsStoreError,
-    ModelsStoreOperationOptions, ModifyCredentialFn, MutableModels, OAuthAuth, OAuthCredential,
-    Provider, ProviderApi, ProviderAuth, ProviderEnv, ProviderError, ProviderHeaders,
-    ProviderStreams, RefreshModelsAuth, RefreshModelsContext, RefreshModelsFn, StopReason,
-    StreamOptions, TextContent, Usage, UsageCost, UserMessage, UserMessageContent, auth_error,
-    calculate_cost, create_models, create_provider, has_api,
+    AuthInteraction, AuthNotifyFn, AuthOperationOptions, AuthPromptFn, AuthRedirectAccepts,
+    AuthRedirectRequest, AuthResult, AuthTarget, AuthType, Context, CreateModelsOptions,
+    CreateProviderOptions, Credential, CredentialInfo, CredentialStore, CredentialType,
+    FetchModelsFn, GetModelsFn, InMemoryCredentialStore, InMemoryModelsStore, Message, Model,
+    ModelAuth, ModelCost, ModelCostTier, ModelInputModality, ModelsError, ModelsErrorCode,
+    ModelsPersist, ModelsPublication, ModelsRefreshOptions, ModelsSimpleStreamOptions, ModelsStore,
+    ModelsStoreEntry, ModelsStoreError, ModelsStoreOperationOptions, ModifyCredentialFn,
+    MutableModels, OAuthAuth, OAuthCredential, Provider, ProviderApi, ProviderAuth,
+    ProviderAuthInteraction, ProviderEnv, ProviderError, ProviderHeaders, ProviderStreams,
+    RefreshModelsAuth, RefreshModelsContext, RefreshModelsFn, StopReason, StreamOptions,
+    TextContent, Usage, UsageCost, UserMessage, UserMessageContent, auth_error, calculate_cost,
+    create_models, create_provider, has_api,
 };
 use pi_durable_rs_js::abort::{AbortController, AbortSignal, DomException};
 use tokio::sync::Notify;
@@ -302,6 +303,7 @@ fn no_interaction(signal: Option<AbortSignal>) -> AuthInteraction {
         signal,
         prompt,
         notify,
+        catch_redirect: None,
     }
 }
 
@@ -1999,6 +2001,64 @@ mod models_runtime {
             .await
             .unwrap();
         assert_eq!(read(credentials.as_ref(), "p1").await, None);
+    }
+
+    #[tokio::test]
+    async fn forwards_the_apps_redirect_catcher_to_the_login_flow() {
+        let requests = Arc::new(Mutex::new(Vec::<AuthRedirectAccepts>::new()));
+        let seen = Arc::new(Mutex::new(Vec::<bool>::new()));
+        let models = create_models(None);
+        let login_seen = seen.clone();
+        models.set_provider(test_provider(TestProviderInput {
+            auth: Some(oauth_auth(OAuthAuth {
+                login: Arc::new(move |interaction: ProviderAuthInteraction, _| {
+                    let seen = login_seen.clone();
+                    async move {
+                        seen.lock().push(interaction.catch_redirect.is_some());
+                        if let Some(catch_redirect) = &interaction.catch_redirect {
+                            catch_redirect(AuthRedirectRequest {
+                                accepts: AuthRedirectAccepts::Loopback { path: None },
+                                state: None,
+                                signal: interaction.signal.clone(),
+                            })
+                            .await?;
+                        }
+                        Ok(OAuthCredential {
+                            access: "a".to_owned(),
+                            refresh: "r".to_owned(),
+                            expires: now() + 60_000.0,
+                            ..OAuthCredential::default()
+                        })
+                    }
+                    .boxed()
+                }),
+                ..test_oauth()
+            })),
+            ..input("p1")
+        }));
+
+        let recorded = requests.clone();
+        let app = AuthInteraction {
+            catch_redirect: Some(Arc::new(move |request: AuthRedirectRequest| {
+                recorded.lock().push(request.accepts);
+                async { Ok(None) }.boxed()
+            })),
+            ..no_interaction(None)
+        };
+        models
+            .login("p1", AuthType::OAuth, app, None)
+            .await
+            .unwrap();
+        models
+            .login("p1", AuthType::OAuth, no_interaction(None), None)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            *requests.lock(),
+            [AuthRedirectAccepts::Loopback { path: None }]
+        );
+        assert_eq!(*seen.lock(), [true, false]);
     }
 
     #[tokio::test]

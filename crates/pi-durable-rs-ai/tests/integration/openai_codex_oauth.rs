@@ -163,6 +163,7 @@ fn login_openai_codex_device_code_for_test(
                     on_device_code(info);
                 }
             }),
+            catch_redirect: None,
         },
         None,
     );
@@ -355,7 +356,8 @@ mod openai_codex_oauth {
     }
 
     #[tokio::test]
-    async fn offers_browser_login_first_and_uses_the_selected_openai_codex_device_code_flow() {
+    async fn offers_browser_login_first_as_the_default_and_an_app_ignoring_it_uses_the_selected_device_code_flow()
+     {
         let access_token = create_access_token("account-456");
         let select_prompts = Arc::new(Mutex::new(Vec::<Value>::new()));
         let device_infos = Arc::new(Mutex::new(Vec::<DeviceInfo>::new()));
@@ -402,6 +404,7 @@ mod openai_codex_oauth {
                             notify_infos.lock().push(info);
                         }
                     }),
+                    catch_redirect: None,
                 },
                 None,
             )
@@ -421,6 +424,7 @@ mod openai_codex_oauth {
                     { "id": "browser", "label": "Browser login (default)" },
                     { "id": "device_code", "label": "Device code login (headless)" },
                 ],
+                "default": "browser",
             })]
         );
         assert_eq!(
@@ -442,6 +446,7 @@ mod openai_codex_oauth {
                     signal: never_aborted_signal(),
                     prompt: Arc::new(|_| async { Err(auth_error("Login cancelled")) }.boxed()),
                     notify: Arc::new(|_| {}),
+                    catch_redirect: None,
                 },
                 None,
             )
@@ -665,6 +670,7 @@ mod openai_codex_oauth {
                         }
                     }),
                     prompt: pasted_redirect_prompt(prompt_auth_url),
+                    catch_redirect: None,
                 },
                 Some(LoginOptions {
                     agent_name: Some("my-app".into()),
@@ -706,6 +712,7 @@ mod openai_codex_oauth {
                         }
                     }),
                     prompt: pasted_redirect_prompt(auth_url.clone()),
+                    catch_redirect: None,
                 },
                 None,
             )

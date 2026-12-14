@@ -69,6 +69,7 @@ fn interaction(
         signal: never_aborted_signal(),
         prompt,
         notify: Arc::new(notify),
+        catch_redirect: None,
     }
 }
 
@@ -171,7 +172,8 @@ mod anthropic_oauth {
     }
 
     #[tokio::test]
-    async fn offers_browser_login_first_and_uses_the_selected_anthropic_copy_code_flow() {
+    async fn offers_browser_login_first_as_the_default_and_an_app_ignoring_it_uses_the_selected_copy_code_flow()
+     {
         let _sequential = SEQUENTIAL.lock().await;
         let select_prompts = Arc::new(Mutex::new(Vec::<Value>::new()));
         let auth_url = Arc::new(Mutex::new(String::new()));
@@ -247,6 +249,7 @@ mod anthropic_oauth {
                     { "id": "browser", "label": "Browser login (default)" },
                     { "id": "copy_code", "label": "Copy code login (headless)" },
                 ],
+                "default": "browser",
             })]
         );
     }

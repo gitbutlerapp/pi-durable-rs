@@ -1,3 +1,6 @@
+//! Loopback OAuth redirect handler shared by the browser sign-in flows, and the adapter for an app that catches the
+//! redirect itself (`AuthInteraction::catch_redirect`).
+//!
 //! - The server is hyper on a tokio listener. A port that is taken fails with the `io::Error` of kind
 //!   `AddrInUse`. A fixed port is bound while no child starts (`pi_durable_rs_spawn::bind_tcp_listener`), so a child that is
 //!   starting on another thread holds no copy of a socket that was on the port.
@@ -33,14 +36,15 @@ use tokio::task::JoinHandle;
 use url::Url;
 
 use crate::auth::types::{
-    AuthError, AuthPrompt, AuthPromptKind, ProviderAuthInteraction, auth_error,
+    AuthError, AuthPrompt, AuthPromptKind, AuthRedirectAccepts, AuthRedirectRequest,
+    ProviderAuthInteraction, auth_error,
 };
 use crate::utils::oauth_page::{oauth_error_html, oauth_success_html};
-use pi_durable_rs_js::abort::{AbortListenerId, AbortOnDrop, AbortSignal};
+use pi_durable_rs_js::abort::{AbortController, AbortListenerId, AbortOnDrop, AbortSignal};
 
-/// `complete` of `OAuthCallbackServerOptions`.
+/// `complete` of `OAuthCallbackServerOptions`: gets the code and the `redirect_uri` the token request repeats.
 pub type OAuthCallbackCompleteFn<T> =
-    Arc<dyn Fn(String) -> BoxFuture<'static, Result<T, AuthError>> + Send + Sync>;
+    Arc<dyn Fn(String, String) -> BoxFuture<'static, Result<T, AuthError>> + Send + Sync>;
 
 pub struct OAuthCallbackServerOptions<T> {
     /// Provider name used on the browser page, for example `OpenAI`.
@@ -55,7 +59,8 @@ pub struct OAuthCallbackServerOptions<T> {
     /// Expected `state` parameter. Omit when the provider does not send one.
     pub state: Option<String>,
     /// Finishes the sign-in with the received code before the browser page is sent, so the page can
-    /// show exchange failures. Pass `async (code) => code` to exchange the code later.
+    /// show exchange failures. Pass `async (code) => code` to exchange the code later. Gets the
+    /// `redirect_uri` the token request repeats.
     pub complete: OAuthCallbackCompleteFn<T>,
     pub signal: Option<AbortSignal>,
     pub timeout_ms: Option<u64>,
@@ -74,6 +79,7 @@ struct State<T> {
 
 struct Inner<T> {
     provider_name: String,
+    redirect_uri: String,
     path: String,
     expected_state: Option<String>,
     complete: OAuthCallbackCompleteFn<T>,
@@ -84,6 +90,8 @@ struct Inner<T> {
     listener: ListenerSlot,
     /// Set by `close()`: every connection closes (`server.closeAllConnections()`).
     closing: watch::Sender<bool>,
+    /// For a redirect the app catches: aborted once the wait settles or closes, so the app stops catching.
+    app_stop: Option<AbortController>,
 }
 
 /// The listener, shared by the accept task and `close()`, which takes it out to stop listening.
@@ -106,6 +114,9 @@ impl<T> Inner<T> {
             state.result = Some(result);
         }
         self.settled.notify_waiters();
+        if let Some(stop) = &self.app_stop {
+            stop.abort(None);
+        }
     }
 
     fn fail(&self, message: String) {
@@ -143,7 +154,12 @@ impl<T> OAuthCallbackServer<T> {
     }
 
     pub fn close(&self) {
-        self.inner.fail("OAuth callback server closed".into());
+        let message = match (&self.inner.app_stop, &self.inner.signal) {
+            (None, _) => "OAuth callback server closed",
+            (Some(_), Some(signal)) if signal.aborted() => "Login cancelled",
+            (Some(_), _) => "OAuth redirect closed",
+        };
+        self.inner.fail(message.into());
         drop(self.inner.listener.lock().take());
         if let Some(accept) = self.inner.accept.lock().take() {
             accept.abort();
@@ -242,7 +258,7 @@ async fn handle_request<T>(
         }
         Ok(Ok(code)) => code,
     };
-    match (inner.complete)(code).await {
+    match (inner.complete)(code, inner.redirect_uri.clone()).await {
         Ok(value) => {
             let page = send_page(
                 200,
@@ -325,9 +341,17 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
     let listener = pi_durable_rs_spawn::bind_tcp_listener(&options.host, options.port).await?;
     let port = listener.local_addr()?.port();
     let listener: ListenerSlot = Arc::new(Mutex::new(Some(listener)));
+    let redirect_host = options.redirect_host.as_deref().unwrap_or(&options.host);
+    let redirect_host = if redirect_host.contains(':') {
+        format!("[{redirect_host}]")
+    } else {
+        redirect_host.to_owned()
+    };
+    let redirect_uri = format!("http://{redirect_host}:{port}{}", options.path);
 
     let inner = Arc::new(Inner {
         provider_name: options.provider_name.clone(),
+        redirect_uri: redirect_uri.clone(),
         path: options.path.clone(),
         expected_state: options.state.clone(),
         complete: options.complete.clone(),
@@ -343,6 +367,7 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
         accept: Mutex::new(None),
         listener: listener.clone(),
         closing: watch::channel(false).0,
+        app_stop: None,
     });
     *inner.accept.lock() = Some(tokio::spawn(accept_loop(listener, Arc::downgrade(&inner))));
 
@@ -371,16 +396,137 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
             state.timer = Some(timer);
         }
     }
-    let redirect_host = options.redirect_host.as_deref().unwrap_or(&options.host);
-    let redirect_host = if redirect_host.contains(':') {
-        format!("[{redirect_host}]")
-    } else {
-        redirect_host.to_owned()
-    };
     Ok(OAuthCallbackServer {
-        redirect_uri: format!("http://{redirect_host}:{port}{}", options.path),
+        redirect_uri,
         inner,
     })
+}
+
+/// The options of [`catch_oauth_redirect_in_app`].
+pub struct AppOAuthRedirectOptions<T> {
+    /// Provider name used in error messages, for example `Radius`.
+    pub provider_name: String,
+    pub accepts: AuthRedirectAccepts,
+    /// Expected `state` parameter. Omit when the provider does not send one.
+    pub state: Option<String>,
+    /// As the callback server's `complete`, with the app's redirect URI.
+    pub complete: OAuthCallbackCompleteFn<T>,
+}
+
+/// Ask the app to catch the browser's redirect (`AuthInteraction::catch_redirect`). Resolves `None` when the app has
+/// no catcher or cannot catch this request; the flow then starts its own callback server. The result behaves as a
+/// callback server, so `wait_for_callback_or_manual_input` races it against the pasted redirect URL. The request's
+/// signal aborts once the flow no longer waits: the redirect was handled, the code was pasted, or the login ended.
+pub async fn catch_oauth_redirect_in_app<T: Send + 'static>(
+    interaction: &ProviderAuthInteraction,
+    options: AppOAuthRedirectOptions<T>,
+) -> Result<Option<OAuthCallbackServer<T>>, AuthError> {
+    let Some(catch_redirect) = &interaction.catch_redirect else {
+        return Ok(None);
+    };
+    let stop = AbortController::new();
+    let signal = AbortSignal::any(&[interaction.signal.clone(), stop.signal().clone()]);
+    let request = AuthRedirectRequest {
+        accepts: options.accepts,
+        state: options.state.clone(),
+        signal,
+    };
+    let Some(redirect) = catch_redirect(request).await? else {
+        stop.abort(None);
+        return Ok(None);
+    };
+
+    let inner = Arc::new(Inner {
+        provider_name: options.provider_name,
+        redirect_uri: redirect.uri.clone(),
+        path: String::new(),
+        expected_state: options.state,
+        complete: options.complete,
+        signal: Some(interaction.signal.clone()),
+        state: Mutex::new(State {
+            claimed: false,
+            settled: false,
+            result: None,
+            timer: None,
+            abort_listener: None,
+        }),
+        settled: Notify::new(),
+        accept: Mutex::new(None),
+        listener: Arc::new(Mutex::new(None)),
+        closing: watch::channel(false).0,
+        app_stop: Some(stop),
+    });
+    let weak = Arc::downgrade(&inner);
+    let listener = interaction.signal.add_abort_listener_or_run(move || {
+        if let Some(inner) = weak.upgrade() {
+            inner.fail("Login cancelled".into());
+        }
+    });
+    inner.state.lock().abort_listener = listener;
+
+    let weak = Arc::downgrade(&inner);
+    let caught = tokio::spawn(async move {
+        let address = redirect.wait().await;
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let address = match address {
+            Ok(address) => address,
+            Err(error) => return inner.finish(Err(Arc::from(error))),
+        };
+        {
+            let mut state = inner.state.lock();
+            if state.settled {
+                return;
+            }
+            state.claimed = true;
+        }
+        let code = authorization_code_from_redirect(
+            &address,
+            &inner.provider_name,
+            inner.expected_state.as_deref(),
+        );
+        let result = match code {
+            Ok(code) => (inner.complete)(code, inner.redirect_uri.clone()).await,
+            Err(error) => Err(error),
+        };
+        inner.finish(result.map(Some).map_err(Arc::from));
+    });
+    *inner.accept.lock() = Some(caught);
+
+    Ok(Some(OAuthCallbackServer {
+        redirect_uri: inner.redirect_uri.clone(),
+        inner,
+    }))
+}
+
+/// The authorization code in the address the browser was sent back to, caught by the app or pasted by the user.
+/// Fails when the address carries another `state` than `state` (when given), the provider's `error`, or no code.
+pub fn authorization_code_from_redirect(
+    address: &str,
+    provider_name: &str,
+    state: Option<&str>,
+) -> Result<String, AuthError> {
+    let Ok(url) = Url::parse(pi_durable_rs_js::trim(address)) else {
+        return Err(auth_error(
+            "Expected the full address from the browser's address bar",
+        ));
+    };
+    if let Some(state) = state
+        && search_param(&url, "state").as_deref() != Some(state)
+    {
+        return Err(auth_error("State mismatch"));
+    }
+    if let Some(error) = search_param(&url, "error").filter(|error| !error.is_empty()) {
+        let description = search_param(&url, "error_description").unwrap_or(error);
+        return Err(auth_error(format!(
+            "{provider_name} authorization failed: {description}"
+        )));
+    }
+    match search_param(&url, "code").filter(|code| !code.is_empty()) {
+        Some(code) => Ok(code),
+        None => Err(auth_error("Missing authorization code")),
+    }
 }
 
 /// The `prompt` argument of `wait_for_callback_or_manual_input`.
@@ -462,7 +608,7 @@ mod tests {
             path: "/callback".into(),
             redirect_host: None,
             state: None,
-            complete: Arc::new(|code| async move { Ok(code) }.boxed()),
+            complete: Arc::new(|code, _| async move { Ok(code) }.boxed()),
             signal: None,
             timeout_ms: None,
         })
@@ -487,6 +633,7 @@ mod tests {
                 futures::future::pending().boxed()
             }),
             notify: Arc::new(|_| {}),
+            catch_redirect: None,
         };
         let wait = wait_for_callback_or_manual_input::<String>(
             &interaction,

@@ -27,6 +27,9 @@ pub struct ModelsStoreEntry {
     /// Opaque validator from the remote catalog's ETag header, stored verbatim
     /// (quotes included) and echoed back as If-None-Match.
     pub etag: Option<String>,
+    /// Where the provider fetched the catalog from, for a provider whose source can change between runs (Radius: its
+    /// gateway's origin). Stored verbatim; the provider ignores a catalog of another source.
+    pub source: Option<String>,
     /// The JSON object the entry was read from: see [`EntryJson`].
     pub json: EntryJson,
 }
@@ -57,7 +60,7 @@ impl PartialEq for EntryJson {
     }
 }
 
-const ENTRY_KEYS: [&str; 4] = ["models", "lastModified", "checkedAt", "etag"];
+const ENTRY_KEYS: [&str; 5] = ["models", "lastModified", "checkedAt", "etag", "source"];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +72,8 @@ struct EntryFields<'a> {
     checked_at: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     etag: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'a str>,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +83,7 @@ struct ReadFields {
     last_modified: Option<f64>,
     checked_at: Option<f64>,
     etag: Option<String>,
+    source: Option<String>,
 }
 
 impl ModelsStoreEntry {
@@ -109,6 +115,7 @@ impl ModelsStoreEntry {
             last_modified: fields.last_modified,
             checked_at: fields.checked_at,
             etag: fields.etag,
+            source: fields.source,
             json: EntryJson(Some(Arc::new(ReadEntry {
                 keys,
                 unmodeled,
@@ -130,6 +137,7 @@ impl ModelsStoreEntry {
             last_modified: self.last_modified,
             checked_at: self.checked_at,
             etag: self.etag.as_deref(),
+            source: self.source.as_deref(),
         };
         let Ok(Value::Object(mut fields)) = serde_json::to_value(&fields) else {
             unreachable!("an entry serializes as an object");
@@ -270,6 +278,7 @@ mod tests {
         let store = InMemoryModelsStore::new();
         let mut entry = ModelsStoreEntry {
             etag: Some("\"v1\"".to_owned()),
+            source: Some("https://gateway.example".to_owned()),
             ..Default::default()
         };
         store.write("p", &entry, None).await.unwrap();
@@ -278,7 +287,11 @@ mod tests {
         assert_eq!(read.etag.as_deref(), Some("\"v1\""));
         assert_eq!(
             serde_json::to_value(&read).unwrap(),
-            serde_json::json!({ "models": [], "etag": "\"v1\"" })
+            serde_json::json!({
+                "models": [],
+                "etag": "\"v1\"",
+                "source": "https://gateway.example"
+            })
         );
 
         let controller = AbortController::new();

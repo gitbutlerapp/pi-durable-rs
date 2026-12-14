@@ -597,7 +597,7 @@ async fn login_openai_codex(
         path: "/auth/callback".into(),
         redirect_host: None,
         state: Some(flow.state.clone()),
-        complete: Arc::new(|code| async move { Ok(code) }.boxed()),
+        complete: Arc::new(|code, _| async move { Ok(code) }.boxed()),
         signal: Some(interaction.signal.clone()),
         timeout_ms: None,
     })
@@ -681,6 +681,7 @@ pub fn openai_codex_oauth() -> OAuthAuth {
                                     description: None,
                                 },
                             ],
+                            default: Some(OPENAI_CODEX_BROWSER_LOGIN_METHOD.into()),
                         },
                     })
                     .await?;

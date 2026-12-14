@@ -243,6 +243,7 @@ mod extension_provider_model_lifecycle {
                     signal: None,
                     prompt: Arc::new(|_| async { Ok("secret".to_owned()) }.boxed()),
                     notify: Arc::new(|_| {}),
+                    catch_redirect: None,
                 },
                 None,
             )

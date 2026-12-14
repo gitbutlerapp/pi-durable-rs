@@ -55,6 +55,7 @@ fn interaction(prompt: PromptFn, signal: Option<AbortSignal>) -> ProviderAuthInt
         signal: signal.unwrap_or_else(|| AbortController::new().signal().clone()),
         notify: Arc::new(|_| {}),
         prompt,
+        catch_redirect: None,
     }
 }
 
@@ -91,7 +92,7 @@ fn identity_options() -> OAuthCallbackServerOptions<String> {
         path: "/callback".into(),
         redirect_host: None,
         state: None,
-        complete: Arc::new(|code| async move { Ok(code) }.boxed()),
+        complete: Arc::new(|code, _| async move { Ok(code) }.boxed()),
         signal: None,
         timeout_ms: None,
     }
@@ -103,7 +104,7 @@ mod oauth_callback_server {
     fn options() -> OAuthCallbackServerOptions<String> {
         OAuthCallbackServerOptions {
             state: Some("expected-state".into()),
-            complete: Arc::new(|code| async move { Ok(format!("completed:{code}")) }.boxed()),
+            complete: Arc::new(|code, _| async move { Ok(format!("completed:{code}")) }.boxed()),
             ..identity_options()
         }
     }
@@ -212,7 +213,7 @@ mod oauth_callback_server {
     async fn shows_completion_failures_on_the_page_and_rejects_the_wait() {
         let _env = crate::env_lock::lock_env_async().await;
         let server = start(OAuthCallbackServerOptions {
-            complete: Arc::new(|_| async { Err(auth_error("token exchange failed")) }.boxed()),
+            complete: Arc::new(|_, _| async { Err(auth_error("token exchange failed")) }.boxed()),
             ..options()
         })
         .await;
@@ -264,7 +265,7 @@ mod oauth_callback_server {
             Arc::new(Mutex::new(None));
         let slot = finish_exchange.clone();
         let server = start(OAuthCallbackServerOptions {
-            complete: Arc::new(move |_| {
+            complete: Arc::new(move |_, _| {
                 let (resolve, value) = tokio::sync::oneshot::channel();
                 *slot.lock() = Some(resolve);
                 async move { Ok(value.await.unwrap()) }.boxed()
@@ -550,5 +551,277 @@ mod waitforcallbackormanualinput {
         .await;
         assert!(result.unwrap_err().to_string().contains("prompt cancelled"));
         server.close();
+    }
+}
+
+mod catch_oauth_redirect_in_app {
+    use pi_durable_rs_ai::auth::oauth::callback_server::{
+        AppOAuthRedirectOptions, catch_oauth_redirect_in_app,
+    };
+    use pi_durable_rs_ai::auth::types::{AuthRedirect, AuthRedirectAccepts, AuthRedirectRequest};
+    use tokio::sync::oneshot;
+
+    use super::*;
+
+    const APP_URI: &str = "http://127.0.0.1:8080/auth/callback";
+
+    /// An app catcher on [`APP_URI`]: records each request, and `deliver` sends the browser's redirect to the flow.
+    struct AppCatcher {
+        requests: Arc<Mutex<Vec<AuthRedirectRequest>>>,
+        deliver: Mutex<Option<oneshot::Sender<Result<String, String>>>>,
+    }
+
+    impl AppCatcher {
+        /// The catcher and an interaction using it; `catch` false declines every request.
+        fn new(catch: bool, signal: Option<AbortSignal>) -> (Arc<Self>, ProviderAuthInteraction) {
+            let (deliver, caught) = oneshot::channel::<Result<String, String>>();
+            let caught = caught.shared();
+            let app = Arc::new(Self {
+                requests: Arc::default(),
+                deliver: Mutex::new(Some(deliver)),
+            });
+            let requests = app.requests.clone();
+            let interaction = ProviderAuthInteraction {
+                catch_redirect: Some(Arc::new(move |request: AuthRedirectRequest| {
+                    requests.lock().push(request);
+                    let caught = caught.clone();
+                    let redirect = catch.then(|| AuthRedirect {
+                        uri: APP_URI.to_owned(),
+                        wait: Arc::new(move || {
+                            let caught = caught.clone();
+                            async move {
+                                match caught.await {
+                                    Ok(Ok(address)) => Ok(address),
+                                    Ok(Err(message)) => Err(auth_error(message)),
+                                    Err(_) => std::future::pending().await,
+                                }
+                            }
+                            .boxed()
+                        }),
+                    });
+                    async move { Ok(redirect) }.boxed()
+                })),
+                ..interaction(pending_prompt(None), signal)
+            };
+            (app, interaction)
+        }
+
+        fn deliver(&self, address: Result<String, String>) {
+            let _ = self.deliver.lock().take().unwrap().send(address);
+        }
+
+        /// Sends the browser back with `params`.
+        fn redirect(&self, params: &[(&str, &str)]) {
+            self.deliver(Ok(callback_url(APP_URI, params)));
+        }
+
+        fn request_signal(&self) -> AbortSignal {
+            self.requests.lock()[0].signal.clone()
+        }
+    }
+
+    /// Completes with the code and the redirect URI it got.
+    fn options() -> AppOAuthRedirectOptions<String> {
+        AppOAuthRedirectOptions {
+            provider_name: "Example".into(),
+            accepts: AuthRedirectAccepts::Loopback { path: None },
+            state: Some("expected-state".into()),
+            complete: Arc::new(|code, redirect_uri| {
+                async move { Ok(format!("{code} via {redirect_uri}")) }.boxed()
+            }),
+        }
+    }
+
+    async fn caught(app_interaction: &ProviderAuthInteraction) -> OAuthCallbackServer<String> {
+        catch_oauth_redirect_in_app(app_interaction, options())
+            .await
+            .unwrap()
+            .expect("the app catches the redirect")
+    }
+
+    async fn wait_error(server: &OAuthCallbackServer<String>) -> String {
+        server.wait().await.unwrap_err().to_string()
+    }
+
+    #[tokio::test]
+    async fn resolves_none_without_a_catcher() {
+        let interaction = interaction(pending_prompt(None), None);
+        let server = catch_oauth_redirect_in_app(&interaction, options())
+            .await
+            .unwrap();
+        assert!(server.is_none());
+    }
+
+    #[tokio::test]
+    async fn resolves_none_and_stops_the_request_when_the_app_declines() {
+        let (app, interaction) = AppCatcher::new(false, None);
+        let server = catch_oauth_redirect_in_app(&interaction, options())
+            .await
+            .unwrap();
+        assert!(server.is_none());
+        assert!(app.request_signal().aborted());
+    }
+
+    #[tokio::test]
+    async fn completes_the_caught_redirect_with_the_apps_redirect_uri() {
+        let (app, interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        assert_eq!(server.redirect_uri, APP_URI);
+        {
+            let requests = app.requests.lock();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(
+                requests[0].accepts,
+                AuthRedirectAccepts::Loopback { path: None }
+            );
+            assert_eq!(requests[0].state.as_deref(), Some("expected-state"));
+        }
+        assert!(!app.request_signal().aborted());
+        app.redirect(&[("code", "app-code"), ("state", "expected-state")]);
+        assert_eq!(
+            server.wait().await.unwrap().as_deref(),
+            Some(format!("app-code via {APP_URI}").as_str())
+        );
+        assert!(app.request_signal().aborted());
+    }
+
+    #[tokio::test]
+    async fn refuses_a_caught_redirect_with_another_state() {
+        let (app, interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        app.redirect(&[("code", "app-code"), ("state", "other")]);
+        assert_eq!(wait_error(&server).await, "State mismatch");
+    }
+
+    #[tokio::test]
+    async fn rejects_with_the_providers_error() {
+        let (app, interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        app.redirect(&[
+            ("error", "access_denied"),
+            ("error_description", "User denied access"),
+            ("state", "expected-state"),
+        ]);
+        assert_eq!(
+            wait_error(&server).await,
+            "Example authorization failed: User denied access"
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_when_the_app_can_no_longer_catch_it() {
+        let (app, interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        app.deliver(Err("app server stopped".into()));
+        assert_eq!(wait_error(&server).await, "app server stopped");
+    }
+
+    #[tokio::test]
+    async fn resolves_none_after_cancel_and_stops_the_request() {
+        let (app, interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        server.cancel();
+        assert_eq!(server.wait().await.unwrap(), None);
+        assert!(app.request_signal().aborted());
+    }
+
+    #[tokio::test]
+    async fn rejects_when_closed() {
+        let (app, interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        server.close();
+        assert_eq!(wait_error(&server).await, "OAuth redirect closed");
+        assert!(app.request_signal().aborted());
+    }
+
+    #[tokio::test]
+    async fn rejects_when_the_login_is_cancelled() {
+        let controller = AbortController::new();
+        let (app, interaction) = AppCatcher::new(true, Some(controller.signal().clone()));
+        let server = caught(&interaction).await;
+        controller.abort(None);
+        assert_eq!(wait_error(&server).await, "Login cancelled");
+        assert!(app.request_signal().aborted());
+    }
+
+    #[tokio::test]
+    async fn races_against_the_pasted_redirect_url() {
+        let (app, mut interaction) = AppCatcher::new(true, None);
+        let server = caught(&interaction).await;
+        interaction.prompt = returning("http://127.0.0.1:8080/auth/callback?code=pasted");
+        let result = wait_for_callback_or_manual_input(
+            &interaction,
+            Some(&server),
+            ManualInputPrompt {
+                message: "Paste".into(),
+                placeholder: APP_URI.into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            result,
+            CallbackOrManualInput::Manual {
+                input: "http://127.0.0.1:8080/auth/callback?code=pasted".into()
+            }
+        );
+        assert!(app.request_signal().aborted());
+    }
+}
+
+mod authorization_code_from_redirect {
+    use pi_durable_rs_ai::auth::oauth::callback_server::authorization_code_from_redirect;
+
+    fn code(address: &str, state: Option<&str>) -> Result<String, String> {
+        authorization_code_from_redirect(address, "Example", state)
+            .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn reads_the_code_of_a_trimmed_address() {
+        assert_eq!(
+            code(" http://localhost:1/cb?code=abc&state=s \n", Some("s")),
+            Ok("abc".to_owned())
+        );
+    }
+
+    #[test]
+    fn skips_the_state_check_when_none_is_expected() {
+        assert_eq!(
+            code("http://localhost:1/cb?code=abc", None),
+            Ok("abc".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_another_state() {
+        assert_eq!(
+            code("http://localhost:1/cb?code=abc&state=other", Some("s")),
+            Err("State mismatch".to_owned())
+        );
+    }
+
+    #[test]
+    fn reports_the_providers_error_without_a_description() {
+        assert_eq!(
+            code("http://localhost:1/cb?error=access_denied", None),
+            Err("Example authorization failed: access_denied".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_an_address_without_a_code() {
+        assert_eq!(
+            code("http://localhost:1/cb?code=", None),
+            Err("Missing authorization code".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_what_is_not_an_address() {
+        assert_eq!(
+            code("abc", None),
+            Err("Expected the full address from the browser's address bar".to_owned())
+        );
     }
 }

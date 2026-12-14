@@ -1160,6 +1160,7 @@ fn adapt_oauth(config: &ExtensionOAuthConfig) -> OAuthAuth {
                                         description: None,
                                     })
                                     .collect(),
+                                default: None,
                             },
                         })
                         .map(|result| result.map(Some))

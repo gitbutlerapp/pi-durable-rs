@@ -1621,6 +1621,7 @@ impl Models for ModelsImpl {
             signal: signal.clone(),
             prompt: interaction.prompt.clone(),
             notify: interaction.notify.clone(),
+            catch_redirect: interaction.catch_redirect.clone(),
         };
         let login_operation: BoxFuture<'static, Result<Credential, AuthError>> = match r#type {
             AuthType::OAuth => match &provider.auth.oauth {
@@ -2622,6 +2623,7 @@ mod tests {
             signal: None,
             prompt,
             notify,
+            catch_redirect: None,
         }
     }
 

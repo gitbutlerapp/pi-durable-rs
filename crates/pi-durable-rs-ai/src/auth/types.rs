@@ -572,6 +572,10 @@ pub enum AuthPromptKind {
     Select {
         message: String,
         options: Vec<AuthSelectOption>,
+        /// The option an app may pick without asking (one of `options`' ids), e.g. a browser login over a headless
+        /// one; a CLI may preselect it. Apps that ignore it ask as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<String>,
     },
     ManualCode {
         message: String,
@@ -630,6 +634,69 @@ pub enum AuthEvent {
     },
 }
 
+/// Addresses a login flow can send the browser back to, as its provider accepts them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AuthRedirectAccepts {
+    /// Only this address, e.g. `http://localhost:1455/auth/callback` registered for OpenAI Codex.
+    Exact { uri: String },
+    /// Any `http://localhost` or `http://127.0.0.1` address with an explicit port; with `path`, only that path.
+    Loopback {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    /// Any `https` address, or a loopback address as for `Loopback`.
+    Any,
+}
+
+/// A login flow's request to the app to catch the browser's redirect for it.
+#[derive(Clone, Debug)]
+pub struct AuthRedirectRequest {
+    pub accepts: AuthRedirectAccepts,
+    /// The `state` the redirect carries; absent when the provider sends none. The app catches only a redirect with
+    /// this `state`; the flow checks it again.
+    pub state: Option<String>,
+    /// Aborted once the flow no longer waits for the redirect (it arrived, the code was pasted, the login failed or
+    /// was cancelled): stop catching.
+    pub signal: AbortSignal,
+}
+
+/// `wait()` of an [`AuthRedirect`].
+pub type AuthRedirectWaitFn =
+    Arc<dyn Fn() -> BoxFuture<'static, Result<String, AuthError>> + Send + Sync>;
+
+/// A redirect the app catches for a login flow.
+#[derive(Clone)]
+pub struct AuthRedirect {
+    /// The address the flow puts into the authorization request; one of the request's `accepts`.
+    pub uri: String,
+    /// Resolves with the full address the browser reached (with `code` and `state`, or `error`), as a pasted
+    /// redirect URL would give it. Rejects when the app can no longer catch it; the login then fails.
+    pub wait: AuthRedirectWaitFn,
+}
+
+impl AuthRedirect {
+    /// `redirect.wait()`.
+    pub fn wait(&self) -> BoxFuture<'static, Result<String, AuthError>> {
+        (self.wait)()
+    }
+}
+
+impl fmt::Debug for AuthRedirect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthRedirect")
+            .field("uri", &self.uri)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `catchRedirect()` of an interaction.
+pub type AuthCatchRedirectFn = Arc<
+    dyn Fn(AuthRedirectRequest) -> BoxFuture<'static, Result<Option<AuthRedirect>, AuthError>>
+        + Send
+        + Sync,
+>;
+
 /// `prompt()` of an interaction.
 pub type AuthPromptFn =
     Arc<dyn Fn(AuthPrompt) -> BoxFuture<'static, Result<String, AuthError>> + Send + Sync>;
@@ -647,6 +714,11 @@ pub struct AuthInteraction {
 
     pub prompt: AuthPromptFn,
     pub notify: AuthNotifyFn,
+
+    /// Optional: the app catches the browser's redirect for a browser sign-in itself, e.g. on its own web server
+    /// when the browser cannot reach the flow's loopback listener. Answers `None` when it cannot for this request;
+    /// the flow then listens itself, as without this member. Pasting the redirect URL stays possible either way.
+    pub catch_redirect: Option<AuthCatchRedirectFn>,
 }
 
 /// Normalized interaction passed to provider login implementations.
@@ -656,6 +728,8 @@ pub struct ProviderAuthInteraction {
 
     pub prompt: AuthPromptFn,
     pub notify: AuthNotifyFn,
+    /// As [`AuthInteraction::catch_redirect`].
+    pub catch_redirect: Option<AuthCatchRedirectFn>,
 }
 
 impl ProviderAuthInteraction {

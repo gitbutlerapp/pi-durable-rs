@@ -144,6 +144,7 @@ mod modelruntime_credential_synchronization {
             signal,
             prompt: Arc::new(|_| async { Ok("unused".to_owned()) }.boxed()),
             notify: Arc::new(|_| {}),
+            catch_redirect: None,
         }
     }
 
