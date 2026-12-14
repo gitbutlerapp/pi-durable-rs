@@ -198,7 +198,10 @@ pub trait WatchHandle<T>: Send + Sync {
 pub trait Watchable<T>: Send + Sync {
     /// The current value.
     fn value(&self) -> T;
-    /// A watch holding the current value, then its changes; aborting the context ends it.
+    /// A watch holding the current value, then its changes; aborting the context ends it. A member or derive with no
+    /// value to start at (none yet, or a failure before its first) is waited for, through failures: the watch rejects
+    /// only when the source ends or the context aborts first. A reference member's direct keyed open rejects with the
+    /// failure instead.
     async fn watch(&self, context: &Context) -> Result<Arc<dyn WatchHandle<T>>, AbortReason>;
 }
 
@@ -208,7 +211,9 @@ pub trait Watchable<T>: Send + Sync {
 pub trait NativeWatchable<T>: Send + Sync {
     /// The current value.
     fn value(&self) -> T;
-    /// A watch holding the current value, then one frame per new value; aborting the context ends it.
+    /// A watch holding the current value, then one frame per new value; aborting the context ends it. A failure with
+    /// no last value to start at (a registry whose first `compose` failed) rejects with it: a native source is not
+    /// waited for.
     async fn watch(&self, context: &Context) -> Result<Arc<dyn NativeWatchHandle<T>>, AbortReason>;
 }
 
