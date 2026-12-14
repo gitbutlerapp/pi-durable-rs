@@ -21,12 +21,10 @@ use pi_durable_rs::harness::types::{
 };
 use pi_durable_rs::session::session::create_session;
 use pi_durable_rs::storage::memory::MemoryStorage;
-use pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable_rs::tasks::define_task;
 use pi_durable_rs::types::{
     ConversationOwnership, DocArgs, EntryDraft, EntryId, EntryQuery, EntryRecord, PhaseHandler,
-    ScanOrder, Session, Storage, Task, TaskDefinition, TaskId, TaskOptions, TaskOwnership,
-    TaskQuery, Tx,
+    ScanOrder, Session, Task, TaskDefinition, TaskId, TaskOptions, TaskOwnership, TaskQuery, Tx,
 };
 use pi_durable_rs_ai::providers::faux::FauxResponseStep;
 use pi_durable_rs_ai::types::{Message, UserMessageContent};
@@ -34,11 +32,11 @@ use pi_durable_rs_chord::delta::{Json, track};
 use pi_durable_rs_js::AbortReason;
 use serde_json::{Value as JsonValue, json};
 
-use crate::chat_support::{ChatSetup, OpenChatOptions, all_entries, open_chat, text_of, wait_for};
+use crate::chat_support::{ChatSetup, all_entries, text_of, wait_for};
 use crate::harness_inbox::{
     answer, calls, input, json_of, open, setup, streaming_setup, submit, tool, tool_result, wait,
 };
-use crate::harness_turn_limit::KillableStorage;
+use crate::harness_turn_limit::{Killed, open_killable};
 use crate::session_support::{assert_match_object, context, message, plain_error, tx_change};
 use crate::task_support::{
     Deferred, aborted, aborted_without_reason, completed, deferred, settled,
@@ -53,55 +51,6 @@ fn sqlite_path() -> (tempfile::TempDir, PathBuf) {
         .unwrap();
     let path = directory.path().join("session.sqlite");
     (directory, path)
-}
-
-/// Storages of killed Harnesses, never closed by them: closed when the test ends.
-#[derive(Default)]
-struct Killed(Mutex<Vec<Arc<dyn Storage>>>);
-
-impl Killed {
-    async fn close(&self) {
-        let storages: Vec<_> = self.0.lock().drain(..).collect();
-        for storage in storages {
-            let _ = storage.close(&context()).await;
-        }
-    }
-}
-
-/// A chat over killable storage.
-struct Killable {
-    harness: Arc<dyn Harness>,
-    root: Arc<dyn Conversation>,
-    storage: Arc<KillableStorage>,
-}
-
-impl Killable {
-    /// Simulate a crash: every later storage call hangs, so nothing more lands.
-    fn kill(&self, killed: &Killed) {
-        self.storage.dead.store(true, Ordering::SeqCst);
-        killed.0.lock().push(self.storage.inner.clone());
-    }
-}
-
-/// Open a chat over SQLite at `path`; `kill()` simulates a crash.
-async fn open_killable(path: &std::path::Path, setup: &ChatSetup) -> Killable {
-    let inner: Arc<dyn Storage> = Arc::new(
-        open_node_sqlite_storage(path, Default::default())
-            .await
-            .unwrap(),
-    );
-    let storage = Arc::new(KillableStorage {
-        inner,
-        dead: Default::default(),
-    });
-    let opened = open_chat(storage.clone(), setup, OpenChatOptions::default())
-        .await
-        .unwrap();
-    Killable {
-        harness: opened.harness,
-        root: opened.root,
-        storage,
-    }
 }
 
 /// Admitted in the after-run task's commit, before its own entry.

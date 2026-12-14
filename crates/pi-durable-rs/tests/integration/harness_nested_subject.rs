@@ -29,9 +29,7 @@ use pi_durable_rs::harness::types::{
 };
 use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage;
-use pi_durable_rs::types::{
-    DocArgs, JoinPolicy, Session, Storage, SubmissionId, TaskId, TaskQuery,
-};
+use pi_durable_rs::types::{DocArgs, JoinPolicy, Session, SubmissionId, TaskId, TaskQuery};
 use pi_durable_rs_ai::providers::faux::{
     FauxAssistantMessageOptions, FauxResponseStep, FauxToolCallOptions,
     RegisterFauxProviderOptions, faux_assistant_message, faux_text, faux_tool_call,
@@ -50,7 +48,7 @@ use crate::chat_support::{
 };
 use crate::codemode_park_support::harness_commit;
 use crate::harness_support::{add_hooks, add_tool};
-use crate::harness_turn_limit::KillableStorage;
+use crate::harness_turn_limit::{KillableStorage, Killed, open_killable};
 use crate::live_support::nested_results;
 use crate::session_support::{assert_match_object, context, plain_error, started};
 use crate::task_support::{aborted, deferred, eventually};
@@ -79,7 +77,7 @@ fn text_result(text: impl Into<String>) -> ToolExecutionResult {
     }
 }
 
-/// The `path` argument as JavaScript's template string writes it.
+/// The `path` argument, or `undefined` without one, so the tool's text matches that of pi's test tool.
 fn path_arg(args: &JsonValue) -> String {
     args.get("path")
         .and_then(JsonValue::as_str)
@@ -290,55 +288,6 @@ fn sqlite_path() -> (TempDir, PathBuf) {
         .unwrap();
     let path = directory.path().join("session.sqlite");
     (directory, path)
-}
-
-/// Storages of killed Harnesses, never closed by them: closed when the test ends.
-#[derive(Default)]
-struct Killed(Mutex<Vec<Arc<dyn Storage>>>);
-
-impl Killed {
-    async fn close(&self) {
-        let storages: Vec<_> = self.0.lock().drain(..).collect();
-        for storage in storages {
-            let _ = storage.close(&context()).await;
-        }
-    }
-}
-
-/// A chat over killable SQLite storage.
-struct Killable {
-    harness: Arc<dyn Harness>,
-    root: Arc<dyn Conversation>,
-    storage: Arc<KillableStorage>,
-}
-
-/// A crash: every later storage call of `storage` hangs, so the Harness writes nothing more, not even what a close
-/// writes for the tasks it stops.
-fn kill(storage: &Arc<KillableStorage>, killed: &Killed) {
-    storage.dead.store(true, Ordering::SeqCst);
-    killed.0.lock().push(storage.inner.clone());
-}
-
-/// Open a chat over the SQLite file at `path`, resumed.
-async fn open_killable(path: &PathBuf, setup: &ChatSetup) -> Killable {
-    let inner: Arc<dyn Storage> = Arc::new(
-        open_node_sqlite_storage(path, Default::default())
-            .await
-            .unwrap(),
-    );
-    let storage = Arc::new(KillableStorage {
-        inner,
-        dead: Default::default(),
-    });
-    let opened = open_chat(storage.clone(), setup, OpenChatOptions::default())
-        .await
-        .unwrap();
-    opened.harness.resume().unwrap();
-    Killable {
-        harness: opened.harness,
-        root: opened.root,
-        storage,
-    }
 }
 
 /// A `beforeTool` hook that moves every nested call's path under `final/`: the recorded intent differs from the
@@ -743,11 +692,11 @@ mod by_its_ending {
             .faux
             .set_responses(vec![call("batch", json!({})), done()]);
         let killed = Killed::default();
-        let opened = open_killable(&file, &setup).await;
+        let opened = open_killable(&file, &setup).await.resumed();
         let id = submit(opened.root.as_ref()).await;
         running.promise.clone().await.unwrap();
-        kill(&opened.storage, &killed);
-        let opened = open_killable(&file, &setup).await;
+        opened.kill(&killed);
+        let opened = open_killable(&file, &setup).await.resumed();
         assert_eq!(settled_by_id(opened.harness.as_ref(), id).await, "done");
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         let first = results.lock()[0].clone();
@@ -1245,7 +1194,7 @@ mod once_per_settling_attempt {
             file_tool("write", wrote(), move |tool| {
                 tool.subject = Some(Arc::new(move |args| {
                     if calls.fetch_add(1, Ordering::SeqCst) == 0 {
-                        kill(first.lock().as_ref().unwrap(), &killed);
+                        first.lock().as_ref().unwrap().kill(&killed);
                         reached.resolve(());
                     }
                     Ok(path_subject(args))
@@ -1263,11 +1212,11 @@ mod once_per_settling_attempt {
         setup
             .faux
             .set_responses(vec![call("batch", json!({})), done()]);
-        let opened = open_killable(&file, &setup).await;
+        let opened = open_killable(&file, &setup).await.resumed();
         *first.lock() = Some(opened.storage.clone());
         let id = submit(opened.root.as_ref()).await;
         reached.promise.clone().await.unwrap();
-        let opened = open_killable(&file, &setup).await;
+        let opened = open_killable(&file, &setup).await.resumed();
         assert_eq!(settled_by_id(opened.harness.as_ref(), id).await, "done");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
         let results = results.lock().clone();
@@ -1318,7 +1267,7 @@ mod once_per_settling_attempt {
         let submission = opened.root.submit(input("go"), &context()).await.unwrap();
         let id = reached.promise.clone().await.unwrap();
         let harness = opened.harness.clone();
-        // On the Harness's core, as one JavaScript thread runs them: the commit holds the line, then the abort queues.
+        // On the Harness's core, which runs one task at a time: the commit holds the line, then the abort queues.
         opened
             .harness
             .run_on_core(move || async move {

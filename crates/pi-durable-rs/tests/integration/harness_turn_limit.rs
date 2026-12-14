@@ -207,7 +207,7 @@ async fn harness_commit<T: Send + 'static>(
         .unwrap()
 }
 
-/// A wrapper of the SQLite storage: once killed, every call hangs. Shared with the after-run and continue tests.
+/// A wrapper of the SQLite storage: once killed, every call hangs. Shared with the tests of other crashes.
 pub(crate) struct KillableStorage {
     pub(crate) inner: Arc<dyn Storage>,
     pub(crate) dead: AtomicBool,
@@ -218,6 +218,67 @@ impl KillableStorage {
         if self.dead.load(Ordering::SeqCst) {
             futures::future::pending::<()>().await;
         }
+    }
+
+    /// A crash: every later storage call hangs, so the Harness writes nothing more, not even what a close writes for
+    /// the tasks it stops. `killed` closes the storage under it once the test ends.
+    pub(crate) fn kill(&self, killed: &Killed) {
+        self.dead.store(true, Ordering::SeqCst);
+        killed.0.lock().push(self.inner.clone());
+    }
+}
+
+/// Storages of killed Harnesses, never closed by them: closed when the test ends.
+#[derive(Default)]
+pub(crate) struct Killed(Mutex<Vec<Arc<dyn Storage>>>);
+
+impl Killed {
+    pub(crate) async fn close(&self) {
+        let storages: Vec<_> = self.0.lock().drain(..).collect();
+        for storage in storages {
+            let _ = storage.close(&context()).await;
+        }
+    }
+}
+
+/// A chat over killable SQLite storage.
+pub(crate) struct Killable {
+    pub(crate) harness: Arc<dyn Harness>,
+    pub(crate) root: Arc<dyn Conversation>,
+    pub(crate) storage: Arc<KillableStorage>,
+}
+
+impl Killable {
+    /// A crash of the chat's Harness, as [`KillableStorage::kill`].
+    pub(crate) fn kill(&self, killed: &Killed) {
+        self.storage.kill(killed);
+    }
+
+    /// The chat with its Harness scheduling.
+    pub(crate) fn resumed(self) -> Killable {
+        self.harness.resume().unwrap();
+        self
+    }
+}
+
+/// Open a chat over the SQLite file at `path`, not yet scheduling; `kill()` simulates a crash.
+pub(crate) async fn open_killable(path: &std::path::Path, setup: &ChatSetup) -> Killable {
+    let inner: Arc<dyn Storage> = Arc::new(
+        open_node_sqlite_storage(path, Default::default())
+            .await
+            .unwrap(),
+    );
+    let storage = Arc::new(KillableStorage {
+        inner,
+        dead: Default::default(),
+    });
+    let opened = open_chat(storage.clone(), setup, OpenChatOptions::default())
+        .await
+        .unwrap();
+    Killable {
+        harness: opened.harness,
+        root: opened.root,
+        storage,
     }
 }
 

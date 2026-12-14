@@ -54,6 +54,17 @@ fn root_of(dir: &tempfile::TempDir) -> String {
     dir.path().to_str().unwrap().to_owned()
 }
 
+/// The `file://` URL of absolute path `path`, each name percent-encoded. A backslash is part of a POSIX name, so it is
+/// encoded there too.
+pub(crate) fn path_to_file_url(path: &str) -> String {
+    let href = url::Url::from_file_path(path).unwrap().to_string();
+    if cfg!(windows) {
+        href
+    } else {
+        href.replace('\\', "%5C")
+    }
+}
+
 /// `path.join` for the absolute paths these tests build.
 fn join(parts: &[&str]) -> String {
     parts.join("/")
@@ -315,38 +326,6 @@ mod nodeexecutionenv_filesystem {
                 .await
                 .unwrap()
         );
-    }
-
-    /// `pathToFileURL(path).href`: `file://` and the path with the characters a URL path escapes percent-encoded.
-    fn path_to_file_url(path: &str) -> String {
-        let mut href = String::from("file://");
-        for byte in path.bytes() {
-            match byte {
-                b'A'..=b'Z'
-                | b'a'..=b'z'
-                | b'0'..=b'9'
-                | b'/'
-                | b'-'
-                | b'.'
-                | b'_'
-                | b'~'
-                | b'!'
-                | b'$'
-                | b'&'
-                | b'\''
-                | b'('
-                | b')'
-                | b'*'
-                | b'+'
-                | b','
-                | b';'
-                | b'='
-                | b':'
-                | b'@' => href.push(byte as char),
-                _ => href.push_str(&format!("%{byte:02X}")),
-            }
-        }
-        href
     }
 
     #[tokio::test]

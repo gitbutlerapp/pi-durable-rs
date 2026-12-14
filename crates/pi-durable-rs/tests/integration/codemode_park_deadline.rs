@@ -704,6 +704,7 @@ mod a_timed_out_scripts_listed_calls_and_their_subjects {
         filed.parameters =
             obj([("label", opt(str()).into()), ("content", opt(str()).into())]).into_value();
         filed.execute = Arc::new(|args, _api, _context| {
+            // `undefined` without a label, so the text matches that of pi's test tool.
             let label = args
                 .get("label")
                 .and_then(Value::as_str)
@@ -773,15 +774,22 @@ mod a_timed_out_scripts_listed_calls_and_their_subjects {
 mod a_scripts_listed_call_its_request_and_its_subject {
     use super::*;
 
-    /// The script asks for one file and a hook moves the write to another; the script then times out or is answered.
+    /// How the script's park ends.
+    enum Ending {
+        TimedOut,
+        Answered,
+    }
+
+    /// The script asks for one file and a hook moves the write to another; the script's park then ends by `ending`.
     async fn lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(
-        timeout: bool,
+        ending: Ending,
     ) {
         let chat = park_chat(ParkChatOptions::default());
         let asked = Arc::new(AtomicUsize::new(0));
         let mut write = tool("write", None);
         write.parameters = obj([("path", str().into()), ("content", str().into())]).into_value();
         write.execute = Arc::new(|args, _api, _context| {
+            // `undefined` without a path, so the text matches that of pi's test tool.
             let path = args
                 .get("path")
                 .and_then(Value::as_str)
@@ -834,11 +842,14 @@ mod a_scripts_listed_call_its_request_and_its_subject {
         )
         .await;
         until_parked(harness.as_ref(), 2).await;
-        if timeout {
-            chat.clock.advance(HOUR);
-            harness.resume().unwrap();
-        } else {
-            answer(harness.as_ref(), "a", true).await;
+        match ending {
+            Ending::TimedOut => {
+                chat.clock.advance(HOUR);
+                harness.resume().unwrap();
+            }
+            Ending::Answered => {
+                answer(harness.as_ref(), "a", true).await;
+            }
         }
         assert_eq!(settled(submission.as_ref()).await, "done");
         let calls = tool_result(root.as_ref()).await["details"]["calls"].clone();
@@ -858,12 +869,14 @@ mod a_scripts_listed_call_its_request_and_its_subject {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject_timed_out() {
-        lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(true).await;
+        lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(Ending::TimedOut)
+            .await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject_answered() {
-        lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(false).await;
+        lists_the_request_as_its_arguments_and_the_recorded_intent_as_its_subject(Ending::Answered)
+            .await;
     }
 }
 

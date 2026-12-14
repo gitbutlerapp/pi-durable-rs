@@ -15,6 +15,7 @@ use pi_durable_rs_ai::auth::types::{
 use pi_durable_rs_ai::models::{AuthTarget, Models, ModelsRefreshOptions, Provider};
 use pi_durable_rs_ai::types::{Model, ModelInputModality};
 use pi_durable_rs_coding_agent::core::auth_storage::AuthStorage;
+use pi_durable_rs_coding_agent::core::auth_storage::lockfile::{self, LockOptions};
 use pi_durable_rs_coding_agent::core::model_runtime::{CreateModelRuntimeOptions, ModelRuntime};
 use tokio::sync::{Notify, watch};
 
@@ -178,6 +179,39 @@ async fn settle() {
     tokio::time::sleep(Duration::from_millis(10)).await;
 }
 
+/// Counts the attempts to take the auth.json lock, through `lockfile::stub_lock`, until dropped. The stub holds for
+/// the test's thread, where the tasks of its current-thread runtime run.
+struct LockAttempts(watch::Receiver<usize>);
+
+impl LockAttempts {
+    fn install() -> LockAttempts {
+        let (attempted, attempts) = watch::channel(0);
+        lockfile::stub_lock(Some(Arc::new(move |file: &str, options: LockOptions| {
+            attempted.send_modify(|count| *count += 1);
+            lockfile::original_lock(file, options)
+        })));
+        LockAttempts(attempts)
+    }
+
+    /// How many times the lock was asked for so far.
+    fn count(&self) -> usize {
+        *self.0.borrow()
+    }
+
+    /// Waits until the lock was asked for `count` times in all.
+    async fn reach(&mut self, what: &str, count: usize) {
+        within(what, self.0.wait_for(|attempts| *attempts >= count))
+            .await
+            .unwrap();
+    }
+}
+
+impl Drop for LockAttempts {
+    fn drop(&mut self) {
+        lockfile::stub_lock(None);
+    }
+}
+
 #[tokio::test]
 async fn dispose_waits_until_the_rotated_token_from_a_catalog_refresh_is_saved() {
     let login = RotatingLogin::new();
@@ -233,6 +267,7 @@ async fn a_refresh_waiting_for_the_auth_json_lock_when_its_model_runtime_retires
  {
     let login = RotatingLogin::new();
     let model_runtime = login.model_runtime().await;
+    let mut lock_attempts = LockAttempts::install();
     let lock_held = Arc::new(Notify::new());
     let (release_lock, lock_released) = tokio::sync::oneshot::channel::<()>();
     // Another writer (another pi process, a login) holds the lock.
@@ -253,6 +288,7 @@ async fn a_refresh_waiting_for_the_auth_json_lock_when_its_model_runtime_retires
     );
     let holder = tokio::spawn(holder);
     within("the lock", lock_held.notified()).await;
+    let attempts_by_holder = lock_attempts.count();
 
     let auth = tokio::spawn({
         let model_runtime = model_runtime.clone();
@@ -262,7 +298,10 @@ async fn a_refresh_waiting_for_the_auth_json_lock_when_its_model_runtime_retires
                 .await
         }
     });
-    settle().await;
+    // The refresh's modification waits for the lock from its first attempt on.
+    lock_attempts
+        .reach("the refresh's lock attempt", attempts_by_holder + 1)
+        .await;
     let disposing = model_runtime.dispose();
     release_lock.send(()).unwrap();
     within("the lock holder", holder).await.unwrap().unwrap();

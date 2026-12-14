@@ -22,6 +22,7 @@ use pi_durable_rs_chord::json::JsonValue;
 use pi_durable_rs_js::AbortReason;
 use serde_json::json;
 
+use crate::env_node::path_to_file_url;
 use crate::tools::{HookEnv, Hooks, fake_api, node_env, symlink};
 
 const CJK: &str = "会議\u{3000}メモ.md";
@@ -52,9 +53,9 @@ impl Folder {
         self.0.path().to_string_lossy().into_owned()
     }
 
-    /// `join(dir, name)`.
+    /// `name` in the directory.
     fn join(&self, name: &str) -> String {
-        format!("{}/{name}", self.path())
+        self.0.path().join(name).to_string_lossy().into_owned()
     }
 
     fn read(&self, name: &str) -> String {
@@ -132,17 +133,6 @@ async fn write(dir: &str, path: &str, content: &str) {
     )
     .await
     .unwrap();
-}
-
-/// `pathToFileURL(path).href`: the `url` crate's file URL, with a backslash of a POSIX name percent-encoded as Node
-/// encodes it.
-fn path_to_file_url(path: &str) -> String {
-    let href = url::Url::from_file_path(path).unwrap().to_string();
-    if cfg!(windows) {
-        href
-    } else {
-        href.replace('\\', "%5C")
-    }
 }
 
 mod a_name_holding_a_unicode_space_read_as_written {
@@ -374,7 +364,7 @@ mod the_spellings_tried {
         format!("/work/{path}")
     }
 
-    /// `win32.resolve("C:\\work", path)` of a plain name.
+    /// Where Windows places a plain name in `C:\work`.
     fn windows_place(path: &str) -> String {
         format!("C:\\work\\{path}")
     }
@@ -458,32 +448,6 @@ mod the_spellings_tried {
         );
         assert_eq!(placed(&env), [NBSP]);
         assert_eq!(asked(&env), [posix_place(NBSP)]);
-    }
-
-    #[tokio::test]
-    async fn finds_the_first_spelling_a_normalization_insensitive_store_holds() {
-        let files: Arc<Mutex<HashSet<String>>> = Arc::default();
-        let store = files.clone();
-        let env = fake_env(posix_place, move |path, _| {
-            Ok(store.lock().contains(&nfd(path)))
-        });
-        let path = "10 AM.d'\u{00e9}\u{2000}memo";
-        let names = unique(
-            forms(path)
-                .into_iter()
-                .chain(forms(&path.replace('\u{2000}', " "))),
-        );
-        for name in &names {
-            files.lock().insert(nfd(&posix_place(name)));
-        }
-        let held = |name: &&String| files.lock().contains(&nfd(&posix_place(name)));
-        while let Some(next) = names.iter().find(held) {
-            assert_eq!(
-                resolve(&*env, path).await.unwrap().absolute_path,
-                posix_place(next)
-            );
-            files.lock().remove(&nfd(&posix_place(next)));
-        }
     }
 
     /// A file URL's forms are written back name by name, percent-encoded: a `%`, `\`, tab or `#` in a name stays in it.
@@ -613,7 +577,8 @@ mod the_spellings_tried {
         assert!(asked(&env).is_empty());
     }
 
-    /// `win32.resolve(prefix, path)` of a plain name.
+    /// Under the Windows folder `prefix`, the lookup moves past a spelling that names nothing and ends at a check that
+    /// fails, with its error.
     async fn ends_the_lookup_on_a_failing_check(prefix: &'static str) {
         let place = move |path: &str| format!("{prefix}\\{path}");
         let input = "10\u{202F}AM.txt";
@@ -657,9 +622,10 @@ mod the_spellings_tried {
         assert_eq!(root.read("O\u{2019}Brien/plan.md"), "before");
     }
 
-    /// A store that treats NFC and NFD as one name (APFS) removes both forms at once: each step expects the first
-    /// spelling still on disk. Distinct forms' order is the fake store's test above.
-    async fn finds_the_first_spelling_still_on_disk(space: char) {
+    /// With every spelling from the `first`th on written to disk, the lookup finds the first of them still there, or
+    /// with none the path as written. A store that treats NFC and NFD as one name (APFS) also holds the NFC twin of a
+    /// written NFD name, which comes before it.
+    async fn finds_the_first_spelling_on_disk(space: char, first: usize) {
         let dir = Folder::new(&[]);
         let env: Arc<dyn ExecutionEnv> = Arc::new(node_env(&dir.path()));
         let path = format!("10 AM.d'\u{00e9}{space}memo");
@@ -668,38 +634,57 @@ mod the_spellings_tried {
                 .into_iter()
                 .chain(forms(&path.replace(space, " "))),
         );
-        for name in &names {
+        assert_eq!(names.len(), 10);
+        for name in &names[first..] {
             std::fs::write(dir.join(name), "x").unwrap();
         }
         let on_disk = |name: &&String| std::path::Path::new(&dir.join(name)).exists();
-        while let Some(next) = names.iter().find(on_disk) {
-            assert_eq!(
-                resolve(&*env, &path).await.unwrap().absolute_path,
-                dir.join(next)
-            );
-            std::fs::remove_file(dir.join(next)).unwrap();
-        }
+        let expected = names.iter().find(on_disk).unwrap_or(&path);
         assert_eq!(
             resolve(&*env, &path).await.unwrap().absolute_path,
-            dir.join(&path)
+            dir.join(expected)
         );
     }
 
-    macro_rules! still_on_disk_cases {
-        ($($name:ident => $space:expr),+ $(,)?) => {
+    macro_rules! on_disk_cases {
+        ($space:expr; $($name:ident => $first:expr),+ $(,)?) => {
             $(
                 #[tokio::test]
                 async fn $name() {
-                    finds_the_first_spelling_still_on_disk($space).await;
+                    finds_the_first_spelling_on_disk($space, $first).await;
                 }
             )+
         };
     }
 
-    mod finds_the_first_spelling_still_on_disk_for {
+    macro_rules! on_disk_spaces {
+        ($($space_name:ident => $space:expr),+ $(,)?) => {
+            $(
+                mod $space_name {
+                    use super::*;
+
+                    on_disk_cases!($space;
+                        from_the_path_as_written => 0,
+                        from_the_screenshot_space => 1,
+                        from_nfd => 2,
+                        from_a_curly_apostrophe => 3,
+                        from_nfd_and_curly => 4,
+                        from_plain_spaces => 5,
+                        from_plain_spaces_and_the_screenshot_space => 6,
+                        from_plain_spaces_and_nfd => 7,
+                        from_plain_spaces_and_a_curly_apostrophe => 8,
+                        from_plain_spaces_nfd_and_curly => 9,
+                        with_none => 10,
+                    );
+                }
+            )+
+        };
+    }
+
+    mod finds_the_first_spelling_on_disk_for {
         use super::*;
 
-        still_on_disk_cases!(
+        on_disk_spaces!(
             u00a0 => '\u{00A0}',
             u2000 => '\u{2000}',
             u2001 => '\u{2001}',
