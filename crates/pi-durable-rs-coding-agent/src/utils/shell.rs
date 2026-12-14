@@ -1,7 +1,8 @@
 //! - `getShellConfig` returns a [`ShellConfigError`] with the TypeScript pi's message where it throws.
 //! - `spawnSync` is [`spawn_process_sync`], which is Node's `spawnSync` off Windows. `windowsHide` has no
 //!   counterpart: std starts console programs without a new window.
-//! - `shellPathExists` is `access(F_OK)` on Unix. Elsewhere it asks std whether the path exists.
+//! - `shellPathExists` is `access(F_OK)` on Unix. Elsewhere it reads the path's own metadata without following a
+//!   reparse point, as libuv's `access` does.
 //! - `process.platform` is [`platform`], which tests replace.
 
 use super::child_process::{SpawnSyncOptions, spawn_process_sync};

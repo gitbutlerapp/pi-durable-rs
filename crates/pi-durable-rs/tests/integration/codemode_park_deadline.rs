@@ -704,11 +704,10 @@ mod a_timed_out_scripts_listed_calls_and_their_subjects {
         filed.parameters =
             obj([("label", opt(str()).into()), ("content", opt(str()).into())]).into_value();
         filed.execute = Arc::new(|args, _api, _context| {
-            // `undefined` without a label, so the text matches that of pi's test tool.
             let label = args
                 .get("label")
                 .and_then(Value::as_str)
-                .unwrap_or("undefined");
+                .unwrap_or_default();
             let result = text(format!("filed {label}"));
             async move { Ok(result) }.boxed()
         });
@@ -789,11 +788,7 @@ mod a_scripts_listed_call_its_request_and_its_subject {
         let mut write = tool("write", None);
         write.parameters = obj([("path", str().into()), ("content", str().into())]).into_value();
         write.execute = Arc::new(|args, _api, _context| {
-            // `undefined` without a path, so the text matches that of pi's test tool.
-            let path = args
-                .get("path")
-                .and_then(Value::as_str)
-                .unwrap_or("undefined");
+            let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
             let result = text(format!("wrote {path}"));
             async move { Ok(result) }.boxed()
         });

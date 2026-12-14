@@ -437,6 +437,32 @@ mod the_spellings_tried {
     }
 
     #[tokio::test]
+    async fn finds_the_first_spelling_a_normalization_insensitive_store_holds() {
+        let files: Arc<Mutex<HashSet<String>>> = Arc::default();
+        let store = files.clone();
+        let env = fake_env(posix_place, move |path, _| {
+            Ok(store.lock().contains(&nfd(path)))
+        });
+        let path = "10 AM.d'\u{00e9}\u{2000}memo";
+        let names = unique(
+            forms(path)
+                .into_iter()
+                .chain(forms(&path.replace('\u{2000}', " "))),
+        );
+        for name in &names {
+            files.lock().insert(nfd(&posix_place(name)));
+        }
+        let held = |name: &&String| files.lock().contains(&nfd(&posix_place(name)));
+        while let Some(next) = names.iter().find(held) {
+            assert_eq!(
+                resolve(&*env, path).await.unwrap().absolute_path,
+                posix_place(next)
+            );
+            files.lock().remove(&nfd(&posix_place(next)));
+        }
+    }
+
+    #[tokio::test]
     async fn places_each_spelling_only_once_the_ones_before_it_named_nothing() {
         let env = fake_env(posix_place, |_, _| Ok(true));
         assert_eq!(
@@ -538,6 +564,8 @@ mod the_spellings_tried {
         keeps_the_file_urls_prefix_in_its_forms("file://server/share").await;
     }
 
+    // The fake store places POSIX paths, which a file URL on Windows cannot name.
+    #[cfg(not(windows))]
     #[tokio::test]
     async fn varies_a_file_urls_decoded_path_the_url_as_given_first() {
         let dir = Folder::new(&[("10\u{202F}AM.txt", "needle")]);

@@ -77,11 +77,11 @@ fn text_result(text: impl Into<String>) -> ToolExecutionResult {
     }
 }
 
-/// The `path` argument, or `undefined` without one, so the tool's text matches that of pi's test tool.
+/// The `path` argument.
 fn path_arg(args: &JsonValue) -> String {
     args.get("path")
         .and_then(JsonValue::as_str)
-        .unwrap_or("undefined")
+        .unwrap_or_default()
         .to_owned()
 }
 
