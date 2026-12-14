@@ -17,7 +17,7 @@ use crate::tools::edit_diff::{
 };
 use crate::tools::env::{ToolError, require_env};
 use crate::tools::file_mutation_queue::with_file_mutation_queue;
-use crate::tools::path_utils::resolve_tool_path;
+use crate::tools::path_utils::{ToolPath, resolve_read_tool_path};
 
 static REPLACE_EDIT_SCHEMA: LazyLock<JsonValue> = LazyLock::new(|| {
     obj([
@@ -177,9 +177,13 @@ async fn execute(
 ) -> Result<ToolReturn, AbortReason> {
     let input: EditToolInput = pi_durable_rs_js::from_value(args)
         .map_err(|error| AbortReason::error(ToolError::new(error.to_string())))?;
-    let (path, edits) = validate_edit_input(&input)?;
+    let (given, edits) = validate_edit_input(&input)?;
     let env = require_env(&*api)?;
-    let absolute_path = resolve_tool_path(&*env, &path, &context).await?;
+    // Messages and the patch name the spelling found.
+    let ToolPath {
+        spelling: path,
+        absolute_path,
+    } = resolve_read_tool_path(&*env, &given, &context).await?;
     with_file_mutation_queue(
         &*env,
         &absolute_path,

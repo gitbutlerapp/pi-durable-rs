@@ -1845,6 +1845,7 @@ dependencies = [
  "libc",
  "notify",
  "parking_lot 0.13.0",
+ "percent-encoding",
  "pi-durable-rs",
  "pi-durable-rs-ai",
  "pi-durable-rs-chord",
@@ -1868,6 +1869,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
  "uuid",
  "wasmtime",
 ]

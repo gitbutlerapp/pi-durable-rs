@@ -19,12 +19,6 @@ use regex::Regex;
 
 use super::child_process::{SpawnSyncOptions, StdioOption, spawn_process_sync};
 
-const UNICODE_SPACES: [char; 14] = [
-    '\u{00A0}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}',
-    '\u{2007}', '\u{2008}', '\u{2009}', '\u{200A}', '\u{202F}', '\u{205F}',
-];
-const IDEOGRAPHIC_SPACE: char = '\u{3000}';
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PathInputOptions {
     /// Trim leading/trailing whitespace before normalization.
@@ -33,8 +27,6 @@ pub struct PathInputOptions {
     pub expand_tilde: Option<bool>,
     /// Home directory used for `~` expansion. Defaults to `os.homedir()`.
     pub home_dir: Option<String>,
-    /// Normalize unicode space variants to regular spaces.
-    pub normalize_unicode_spaces: bool,
 }
 
 /// Resolve a path to its canonical (real) form, following symlinks.
@@ -205,12 +197,6 @@ pub fn normalize_path(
     } else {
         input.to_owned()
     };
-    if options.normalize_unicode_spaces {
-        normalized = normalized.replace(
-            |c: char| UNICODE_SPACES.contains(&c) || c == IDEOGRAPHIC_SPACE,
-            " ",
-        );
-    }
     if platform() == "win32" {
         normalized = normalize_windows_shell_path(&normalized);
     }
@@ -1230,13 +1216,17 @@ mod tests {
 
         #[test]
         fn keeps_a_leading_at() {
-            let options = PathInputOptions {
-                normalize_unicode_spaces: true,
-                ..defaults()
-            };
             assert_eq!(
-                normalize_path("@types/global.d.ts", &options).unwrap(),
+                normalize_path("@types/global.d.ts", &defaults()).unwrap(),
                 "@types/global.d.ts"
+            );
+        }
+
+        #[test]
+        fn keeps_unicode_spaces_as_written() {
+            assert_eq!(
+                normalize_path("file\u{00A0}name\u{3000}x.txt", &defaults()).unwrap(),
+                "file\u{00A0}name\u{3000}x.txt"
             );
         }
 
@@ -1244,13 +1234,12 @@ mod tests {
         fn applies_the_input_options() {
             let options = PathInputOptions {
                 trim: true,
-                normalize_unicode_spaces: true,
                 home_dir: Some("/home/me".to_owned()),
                 ..defaults()
             };
             assert_eq!(
-                normalize_path("  file\u{00A0}name\u{3000}x.txt ", &options).unwrap(),
-                "file name x.txt"
+                normalize_path("  file name.txt ", &options).unwrap(),
+                "file name.txt"
             );
             #[cfg(unix)]
             assert_eq!(

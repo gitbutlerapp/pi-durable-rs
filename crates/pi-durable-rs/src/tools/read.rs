@@ -23,7 +23,7 @@ use crate::tools::image_processor::{
     INLINE_IMAGE_TYPES, ImageLimits, ImageProcessor, base64_length, image_limits, prepared_notes,
     to_base64,
 };
-use crate::tools::path_utils::resolve_read_tool_path;
+use crate::tools::path_utils::{ToolPath, resolve_read_tool_path};
 use crate::truncate::{
     DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, TextTotals, TruncatedBy, TruncationOptions,
     TruncationResult, format_size, truncate_head_of, utf8_byte_length,
@@ -283,12 +283,16 @@ pub async fn execute_read(
     context: Context,
 ) -> Result<ToolReturn, AbortReason> {
     let ReadToolInput {
-        path,
+        path: given,
         offset,
         limit,
     } = args;
     let env = require_env(&*api)?;
-    let absolute_path = resolve_read_tool_path(&*env, &path, &context).await?;
+    // Messages name the spelling found.
+    let ToolPath {
+        spelling: path,
+        absolute_path,
+    } = resolve_read_tool_path(&*env, &given, &context).await?;
     let reader = env
         .open_binary_reader(&absolute_path, None, &context)
         .await

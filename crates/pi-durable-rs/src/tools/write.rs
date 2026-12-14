@@ -12,7 +12,7 @@ use crate::harness::define::define_tool;
 use crate::harness::types::{ToolExecutionApi, ToolExecutionResult, ToolRegistration, ToolReturn};
 use crate::tools::env::{ToolError, require_env};
 use crate::tools::file_mutation_queue::with_file_mutation_queue;
-use crate::tools::path_utils::resolve_tool_path;
+use crate::tools::path_utils::resolve_write_tool_path;
 
 static WRITE_SCHEMA: LazyLock<JsonValue> = LazyLock::new(|| {
     obj([
@@ -51,7 +51,7 @@ async fn execute(
     let WriteToolInput { path, content } = pi_durable_rs_js::from_value(args)
         .map_err(|error| AbortReason::error(ToolError::new(error.to_string())))?;
     let env = require_env(&*api)?;
-    let absolute_path = resolve_tool_path(&*env, &path, &context).await?;
+    let absolute_path = resolve_write_tool_path(&*env, &path, &context).await?;
     with_file_mutation_queue(
         &*env,
         &absolute_path,

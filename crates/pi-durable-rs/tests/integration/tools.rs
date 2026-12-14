@@ -394,6 +394,24 @@ pub(crate) trait Hooks: Send + Sync + 'static {
         None
     }
 
+    async fn absolute_path(
+        &self,
+        env: &NodeExecutionEnv,
+        path: &str,
+        context: &Context,
+    ) -> Result<String, FileError> {
+        env.absolute_path(path, context).await
+    }
+
+    async fn exists(
+        &self,
+        env: &NodeExecutionEnv,
+        path: &str,
+        context: &Context,
+    ) -> Result<bool, FileError> {
+        env.exists(path, context).await
+    }
+
     async fn read_text_file(
         &self,
         env: &NodeExecutionEnv,
@@ -470,7 +488,7 @@ impl<H: Hooks> FileSystem for HookEnv<H> {
         self.inner.cwd()
     }
     async fn absolute_path(&self, path: &str, context: &Context) -> Result<String, FileError> {
-        self.inner.absolute_path(path, context).await
+        self.hooks.absolute_path(&self.inner, path, context).await
     }
     async fn join_path(&self, parts: &[&str], context: &Context) -> Result<String, FileError> {
         self.inner.join_path(parts, context).await
@@ -573,7 +591,7 @@ impl<H: Hooks> FileSystem for HookEnv<H> {
         self.inner.canonical_path(path, context).await
     }
     async fn exists(&self, path: &str, context: &Context) -> Result<bool, FileError> {
-        self.inner.exists(path, context).await
+        self.hooks.exists(&self.inner, path, context).await
     }
     async fn create_dir(
         &self,
@@ -800,7 +818,7 @@ async fn write(env: &dyn ExecutionEnv, path: &str, content: &str) {
         .unwrap();
 }
 
-fn symlink(target: &str, link: &str) {
+pub(crate) fn symlink(target: &str, link: &str) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, link).unwrap();
     // Windows has a call per kind of target. Make the link relative to its own directory, as Unix reads it.

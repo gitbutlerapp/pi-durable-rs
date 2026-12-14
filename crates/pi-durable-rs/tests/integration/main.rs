@@ -109,4 +109,5 @@ mod task_support;
 mod tool_search;
 mod tools;
 mod tools_images;
+mod tools_path_utils;
 mod tools_read_differential;
