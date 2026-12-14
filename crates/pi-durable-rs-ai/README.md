@@ -4,7 +4,7 @@ Model providers, streaming and the model catalog: a Rust implementation of pi-ai
 that talks to model APIs such as Anthropic's, OpenAI's and OpenAI Codex. The model catalog in `data/` is embedded in
 the crate.
 
-It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rs), a Rust implementation of
+It is one of the crates of [pi-durable-rs](https://github.com/gitbutlerapp/pi-durable-rs), a Rust implementation of
 [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) and the pi packages it uses.
 
 ## Features

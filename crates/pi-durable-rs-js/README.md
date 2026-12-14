@@ -4,7 +4,7 @@ JavaScript value semantics in Rust: JSON parsing and printing as `JSON.parse` an
 as JavaScript prints and parses them, string lengths and slices in UTF-16 code units, `AbortController` and
 `AbortSignal`, and a streaming UTF-8 decoder.
 
-It is one of the crates of [pi-durable-rs](https://github.com/davidpdrsn/pi-durable-rs), a Rust implementation of
+It is one of the crates of [pi-durable-rs](https://github.com/gitbutlerapp/pi-durable-rs), a Rust implementation of
 [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) and the pi packages it uses.
 
 ## Example
