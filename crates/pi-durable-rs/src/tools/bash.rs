@@ -360,6 +360,7 @@ const POWERSHELL_ARGS: [&str; 5] = [
 
 /// Runs a PowerShell command, like `bash` but through PowerShell instead of the environment's shell: `pwsh` (PowerShell
 /// 7), else Windows PowerShell, started directly with the command as an argument, so no other shell parses it.
+/// PowerShell 7 telemetry is off unless `prepare` set `POWERSHELL_TELEMETRY_OPTOUT`.
 pub fn create_power_shell_tool(options: Option<PowerShellToolOptions>) -> ToolRegistration {
     let options = options.unwrap_or_default();
     let programs = options
@@ -409,6 +410,11 @@ pub fn create_power_shell_tool(options: Option<PowerShellToolOptions>) -> ToolRe
                         ExecCommand::Direct(command)
                     })
                     .collect();
+                // pwsh spends ~25 ms of every start on telemetry, and this starts one per command.
+                let mut env =
+                    IndexMap::from([("POWERSHELL_TELEMETRY_OPTOUT".to_owned(), "1".to_owned())]);
+                env.extend(execution.env);
+                let execution = BashExecution { env, ..execution };
                 run_command(commands, &execution, args.timeout, &api, &context).await
             }
             .boxed()

@@ -1591,12 +1591,14 @@ mod durable_tools {
     mod powershell {
         use super::*;
 
-        /// An environment where only the listed programs exist; it records each command and prints `output`.
+        /// An environment where only the listed programs exist; it records each command and its env, and prints
+        /// `output`.
         struct Programs {
             installed: Vec<String>,
             output: String,
             exit_code: i32,
             commands: Mutex<Vec<ExecCommand>>,
+            envs: Mutex<Vec<Option<IndexMap<String, String>>>>,
         }
 
         #[async_trait]
@@ -1609,6 +1611,9 @@ mod durable_tools {
                 context: &Context,
             ) -> Result<ShellExecResult, ExecutionError> {
                 self.commands.lock().push(command.clone());
+                self.envs
+                    .lock()
+                    .push(options.as_ref().and_then(|options| options.env.clone()));
                 let program = match &command {
                     ExecCommand::Direct(parts) if self.installed.contains(&parts[0]) => None,
                     ExecCommand::Direct(parts) => Some(parts[0].clone()),
@@ -1658,7 +1663,21 @@ mod durable_tools {
                 output: output.to_owned(),
                 exit_code,
                 commands: Mutex::new(Vec::new()),
+                envs: Mutex::new(Vec::new()),
             })
+        }
+
+        fn envs(env: &HookEnv<Programs>) -> Vec<Option<IndexMap<String, String>>> {
+            env.hooks.envs.lock().clone()
+        }
+
+        fn env_of(pairs: &[(&str, &str)]) -> Option<IndexMap<String, String>> {
+            Some(
+                pairs
+                    .iter()
+                    .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                    .collect(),
+            )
         }
 
         fn commands(env: &HookEnv<Programs>) -> Vec<Vec<String>> {
@@ -1674,7 +1693,7 @@ mod durable_tools {
         }
 
         #[tokio::test]
-        async fn runs_the_command_with_pwsh_as_one_argument_forcing_utf_8_output() {
+        async fn runs_the_command_with_pwsh_as_one_argument_forcing_utf_8_output_telemetry_off() {
             let env = programs_env(&["pwsh"], "héllo\n", 0);
             let ran = run(
                 &create_power_shell_tool(None),
@@ -1696,6 +1715,35 @@ mod durable_tools {
                     "-Command".to_owned(),
                     "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nWrite-Output 'héllo'".to_owned(),
                 ]]
+            );
+            assert_eq!(
+                envs(&env),
+                [env_of(&[("POWERSHELL_TELEMETRY_OPTOUT", "1")])]
+            );
+        }
+
+        #[tokio::test]
+        async fn keeps_the_telemetry_setting_prepare_chose() {
+            let env = programs_env(&["pwsh"], "", 0);
+            let tool = create_power_shell_tool(Some(PowerShellToolOptions {
+                prepare: Some(Arc::new(|mut execution: BashExecution, _, _| {
+                    execution.env = IndexMap::from([
+                        ("POWERSHELL_TELEMETRY_OPTOUT".to_owned(), "0".to_owned()),
+                        ("OTHER".to_owned(), "x".to_owned()),
+                    ]);
+                    Box::pin(async move { Ok(execution) })
+                })),
+                ..PowerShellToolOptions::default()
+            }));
+            run(&tool, json!({ "command": "1" }), as_env(&env), None)
+                .await
+                .unwrap();
+            assert_eq!(
+                envs(&env),
+                [env_of(&[
+                    ("POWERSHELL_TELEMETRY_OPTOUT", "0"),
+                    ("OTHER", "x")
+                ])]
             );
         }
 
