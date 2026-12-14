@@ -294,7 +294,7 @@ mod tests {
         let generated_at = get_builtin_model_data_generated_at().unwrap();
         assert_eq!(
             generated_at,
-            DateTime::parse_from_rfc3339("2026-12-13T09:04:08.875Z")
+            DateTime::parse_from_rfc3339("2026-12-14T10:29:28.927Z")
                 .unwrap()
                 .timestamp_millis() as f64
         );
