@@ -5,6 +5,7 @@ pub mod anthropic;
 pub mod anthropic_models;
 pub mod compat_schema;
 pub mod faux;
+pub mod model_data_generated_at;
 pub mod model_schema;
 pub mod openai_codex;
 pub mod openai_codex_models;

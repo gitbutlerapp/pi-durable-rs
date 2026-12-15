@@ -7,7 +7,6 @@
 
 use std::sync::LazyLock;
 
-use chrono::DateTime;
 use indexmap::IndexMap;
 
 use crate::model_catalog::{
@@ -19,6 +18,8 @@ use crate::providers::anthropic::anthropic_provider;
 use crate::providers::openai_codex::openai_codex_provider;
 use crate::providers::typesafe::typesafe_provider;
 use crate::types::{AnyModel, ClassifierModel, ImageModel, Model};
+
+pub use crate::providers::model_data_generated_at::get_builtin_model_data_generated_at;
 
 /// Providers present in the generated catalog.
 pub type BuiltinProvider = String;
@@ -148,16 +149,6 @@ pub static BUILTIN_CATALOGS: LazyLock<IndexMap<&'static str, BuiltinCatalog>> =
             .collect()
     });
 
-/// `generatedAt` of crates/pi-durable-rs-ai/data/.manifest.json.
-static MODEL_DATA_GENERATED_AT: LazyLock<Option<String>> = LazyLock::new(|| {
-    let manifest: serde_json::Value =
-        serde_json::from_str(include_str!("../../data/.manifest.json")).ok()?;
-    manifest
-        .get("generatedAt")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
-});
-
 /// Typed read of one generated built-in chat model.
 pub fn get_builtin_model(provider: &str, model_id: &str) -> Option<Model> {
     BUILTIN_CATALOGS
@@ -190,14 +181,6 @@ pub fn get_builtin_providers() -> Vec<BuiltinProvider> {
         .keys()
         .map(|provider| (*provider).to_owned())
         .collect()
-}
-
-/// Generation timestamp shared by all built-in provider catalogs.
-pub fn get_builtin_model_data_generated_at() -> Option<f64> {
-    let generated_at = MODEL_DATA_GENERATED_AT.as_deref()?;
-    DateTime::parse_from_rfc3339(generated_at)
-        .ok()
-        .map(|time| time.timestamp_millis() as f64)
 }
 
 pub fn get_builtin_models(provider: &str) -> Vec<Model> {
@@ -287,17 +270,6 @@ mod tests {
         assert!(get_builtin_models("missing").is_empty());
         assert!(get_builtin_image_model("missing", "m").is_none());
         assert!(get_builtin_classifier_model("missing", "m").is_none());
-    }
-
-    #[test]
-    fn reads_the_generation_timestamp() {
-        let generated_at = get_builtin_model_data_generated_at().unwrap();
-        assert_eq!(
-            generated_at,
-            DateTime::parse_from_rfc3339("2026-12-14T10:29:28.927Z")
-                .unwrap()
-                .timestamp_millis() as f64
-        );
     }
 
     #[test]
