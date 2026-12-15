@@ -13,10 +13,11 @@ use crate::types::{
     DocumentFork, DocumentHistory, DocumentSemantics, Tx,
 };
 
-/// Ledger of one conversation's own spend: its entries, and compaction summarization attempts, which have none.
+/// Ledger of one conversation's own spend: its entries, compaction summarization attempts, which have none, and what a
+/// host spends for it itself (a prompt cache refresh), recorded through `record_usage`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageState {
-    /// Assistant entries and summarization attempts, keyed `provider/modelId`.
+    /// Assistant entries, summarization attempts and a host's own model requests, keyed `provider/modelId`.
     pub models: IndexMap<String, Usage>,
     /// Tool results, keyed by tool name; their usage has no model identity.
     pub tools: IndexMap<String, Usage>,
@@ -58,7 +59,8 @@ impl UsageBucket {
     }
 }
 
-/// Add `usage` to one bucket of the conversation's `pi.usage`, in the commit that records the response.
+/// Add `usage` to one bucket of the conversation's `pi.usage`: in the commit that records a response, or in a host's
+/// own commit for spend that is no entry (a prompt cache refresh).
 pub async fn record_usage(
     tx: &dyn Tx,
     conversation_id: ConversationId,
