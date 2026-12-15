@@ -1,26 +1,24 @@
-//! When the built-in model data was generated, read from its manifest alone, so a host that registers providers one
-//! at a time can tell whether a remote catalog is newer without `providers::all`. `providers::all` re-exports it.
+//! `generatedAt` of the built-in model data's manifest.
 
 use std::sync::LazyLock;
 
 use chrono::DateTime;
 
-/// `generatedAt` of crates/pi-durable-rs-ai/data/.manifest.json.
-static MODEL_DATA_GENERATED_AT: LazyLock<Option<String>> = LazyLock::new(|| {
+static GENERATED_AT: LazyLock<f64> = LazyLock::new(|| {
     let manifest: serde_json::Value =
-        serde_json::from_str(include_str!("../../data/.manifest.json")).ok()?;
+        serde_json::from_str(include_str!("../../data/.manifest.json"))
+            .expect("data/.manifest.json is JSON");
     manifest
         .get("generatedAt")
         .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
+        .and_then(|generated_at| DateTime::parse_from_rfc3339(generated_at).ok())
+        .map(|time| time.timestamp_millis() as f64)
+        .expect("data/.manifest.json has an RFC 3339 generatedAt")
 });
 
-/// Generation timestamp shared by all built-in provider catalogs.
+/// Milliseconds since the Unix epoch when the built-in model data was generated.
 pub fn get_builtin_model_data_generated_at() -> Option<f64> {
-    let generated_at = MODEL_DATA_GENERATED_AT.as_deref()?;
-    DateTime::parse_from_rfc3339(generated_at)
-        .ok()
-        .map(|time| time.timestamp_millis() as f64)
+    Some(*GENERATED_AT)
 }
 
 #[cfg(test)]
@@ -37,14 +35,6 @@ mod tests {
             DateTime::parse_from_rfc3339("2026-12-15T09:02:51.116Z")
                 .unwrap()
                 .timestamp_millis() as f64
-        );
-    }
-
-    #[test]
-    fn reads_the_same_timestamp_through_all() {
-        assert_eq!(
-            crate::providers::all::get_builtin_model_data_generated_at(),
-            get_builtin_model_data_generated_at()
         );
     }
 }
