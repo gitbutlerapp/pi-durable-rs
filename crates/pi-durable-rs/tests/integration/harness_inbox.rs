@@ -2253,6 +2253,46 @@ mod usage {
     }
 
     #[tokio::test]
+    async fn adds_a_host_s_own_model_spend_through_record_usage_in_a_commit_of_its_own() {
+        let setup = setup();
+        let (harness, root) = open(&setup).await;
+        let usage = spent(json!({
+            "input": 0,
+            "output": 0,
+            "cacheRead": 40,
+            "cacheWrite": 0,
+            "totalTokens": 40,
+            "cost": { "input": 0, "output": 0, "cacheRead": 0.5, "cacheWrite": 0, "total": 0.5 },
+        }));
+        let id = root.id();
+        commit(root.as_ref(), move |tx| {
+            async move {
+                pi_durable_rs::record_usage(
+                    tx,
+                    id,
+                    pi_durable_rs::UsageBucket::Models,
+                    "faux/faux-1",
+                    &usage,
+                )
+                .await
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        let total = harness.usage(&context()).await.unwrap();
+        assert_eq!(
+            total
+                .models
+                .get("faux/faux-1")
+                .map(|usage| usage.cache_read),
+            Some(40.0)
+        );
+        assert!(total.tools.is_empty());
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
     async fn keeps_usage_totals_exact_across_reopen_counting_a_partial_converted_after_reopen_once()
     {
         let directory = tempfile::Builder::new()

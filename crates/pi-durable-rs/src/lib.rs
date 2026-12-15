@@ -85,7 +85,7 @@ pub use harness::types::{
     ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall,
     ToolHooks, ToolNamespace, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision,
 };
-pub use harness::usage::{USAGE_DOC, UsageState};
+pub use harness::usage::{USAGE_DOC, UsageBucket, UsageState, record_usage};
 pub use harness::view::{ConversationView, ConversationWindow};
 pub use pi_durable_rs_chord::watch::{NativeWatchCall, WatchCall, WatchEnd, WatchHandle};
 pub use session::session::create_session;
