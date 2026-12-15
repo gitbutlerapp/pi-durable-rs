@@ -187,9 +187,8 @@ fn query_of(query: &EntryQuery) -> Query {
 /// The queries a loader was called with, in order.
 type Queries = Arc<Mutex<Vec<Query>>>;
 
-/// A loader over `entries` that keeps its queries.
-fn recording(entries: &[EntryRecord]) -> (EntryLoader, Queries) {
-    let (inner, _) = loader(entries);
+/// `inner`, keeping the queries it is called with.
+fn recorded(inner: EntryLoader) -> (EntryLoader, Queries) {
     let queries = Queries::default();
     let kept = queries.clone();
     let load: EntryLoader = Arc::new(move |query: EntryQuery, limit, call_context| {
@@ -199,22 +198,17 @@ fn recording(entries: &[EntryRecord]) -> (EntryLoader, Queries) {
     (load, queries)
 }
 
-/// A loader over `entries` whose loads wait for `gate`, keeping their queries.
-fn gated(entries: &[EntryRecord], gate: &Deferred<()>) -> (EntryLoader, Queries) {
-    let (inner, _) = loader(entries);
-    let queries = Queries::default();
-    let kept = queries.clone();
+/// `inner`, each load waiting for `gate` first.
+fn gated_by(inner: EntryLoader, gate: &Deferred<()>) -> EntryLoader {
     let gate = gate.clone();
-    let load: EntryLoader = Arc::new(move |query: EntryQuery, limit, call_context| {
-        kept.lock().push(query_of(&query));
+    Arc::new(move |query: EntryQuery, limit, call_context| {
         let (gate, inner) = (gate.clone(), inner.clone());
         async move {
             gate.promise.await?;
             inner(query, limit, call_context).await
         }
         .boxed()
-    });
-    (load, queries)
+    })
 }
 
 /// The expected items of `shape()`.
@@ -785,7 +779,7 @@ mod conversationtranscript_gaps {
     #[tokio::test]
     async fn opens_a_gap_of_its_own_after_a_held_entry_and_a_stale_descriptor_never_loads_a_neighbouring_gap()
      {
-        let (load, queries) = recording(&notes(&[1, 2, 3, 4, 5, 6, 7, 8, 9]));
+        let (load, queries) = recorded(loader(&notes(&[1, 2, 3, 4, 5, 6, 7, 8, 9])).0);
         let helper = new_transcript(load, None);
         helper.merge(&window_at(None, &[1]));
         let stale = gap(&helper.merge(&window_at(Some(3), &[])));
@@ -843,7 +837,10 @@ mod conversationtranscript_gaps {
     #[tokio::test]
     async fn leaves_no_gap_of_ids_a_window_showed_hold_none_when_a_page_completes_after_it() {
         let gate = deferred::<()>();
-        let helper = new_transcript(gated(&notes(&[9, 10, 11, 19, 20]), &gate).0, Some(2.0));
+        let helper = new_transcript(
+            gated_by(loader(&notes(&[9, 10, 11, 19, 20])).0, &gate),
+            Some(2.0),
+        );
         helper.merge(&window_at(None, &[9]));
         let found = gap(&helper.merge(&window_at(Some(19), &[20])));
         let loading = helper.fill_gap(&found, &context());
@@ -898,7 +895,7 @@ mod conversationtranscript_gaps {
     async fn shares_one_load_between_a_stale_and_the_current_descriptor_while_a_window_shrinks_the_gap_from_above()
      {
         let gate = deferred::<()>();
-        let (load, queries) = gated(&notes(&[1, 2, 3, 4]), &gate);
+        let (load, queries) = recorded(gated_by(loader(&notes(&[1, 2, 3, 4])).0, &gate));
         let helper = new_transcript(load, None);
         helper.merge(&window_at(None, &[1]));
         let first = gap(&helper.merge(&window_at(Some(3), &[4])));
@@ -921,7 +918,7 @@ mod conversationtranscript_gaps {
     #[tokio::test]
     async fn learns_a_gap_misses_fewer_ids_without_replacing_its_item_and_fills_it_up_to_the_last_one_it_may_miss()
      {
-        let (load, queries) = recording(&notes(&[13, 14, 16, 17]));
+        let (load, queries) = recorded(loader(&notes(&[13, 14, 16, 17])).0);
         let helper = new_transcript(load, Some(1.0));
         helper.merge(&window_at(Some(16), &[17]));
         // The page before 17 holds 16 and has more: 15 may be an entry.
@@ -959,7 +956,7 @@ mod conversationtranscript_gaps {
     async fn shares_the_load_under_way_with_the_gap_widened_past_it_what_the_page_leaves_loads_next()
      {
         let gate = deferred::<()>();
-        let (load, queries) = gated(&notes(&[1, 2, 3, 4, 5]), &gate);
+        let (load, queries) = recorded(gated_by(loader(&notes(&[1, 2, 3, 4, 5])).0, &gate));
         let helper = new_transcript(load, Some(2.0));
         helper.merge(&window_at(None, &[1]));
         let first = gap(&helper.merge(&window_at(Some(3), &[])));
@@ -991,7 +988,7 @@ mod conversationtranscript_gaps {
 
     fn widened_and_shrunk() -> WidenedAndShrunk {
         let gate = deferred::<()>();
-        let (load, queries) = gated(&notes(&[1, 2, 3, 4, 5]), &gate);
+        let (load, queries) = recorded(gated_by(loader(&notes(&[1, 2, 3, 4, 5])).0, &gate));
         let helper = new_transcript(load, None);
         helper.merge(&window_at(None, &[1]));
         let first = gap(&helper.merge(&window_at(Some(3), &[])));
@@ -1071,21 +1068,15 @@ mod conversationtranscript_gaps {
     async fn moved_start() -> MovedStart {
         let (inner, _) = loader(&notes(&[1, 2, 3, 4, 5]));
         let gates = Arc::new(Mutex::new(Vec::<Deferred<()>>::new()));
-        let queries = Queries::default();
         let load: EntryLoader = {
-            let (gates, queries) = (gates.clone(), queries.clone());
+            let gates = gates.clone();
             Arc::new(move |query: EntryQuery, limit, call_context| {
                 let gate = deferred::<()>();
                 gates.lock().push(gate.clone());
-                queries.lock().push(query_of(&query));
-                let inner = inner.clone();
-                async move {
-                    gate.promise.await?;
-                    inner(query, limit, call_context).await
-                }
-                .boxed()
+                gated_by(inner.clone(), &gate)(query, limit, call_context)
             })
         };
+        let (load, queries) = recorded(load);
         let helper = new_transcript(load, Some(1.0));
         helper.merge(&window_at(None, &[1]));
         let first = gap(&helper.merge(&window_at(Some(3), &[])));
@@ -1153,7 +1144,7 @@ mod conversationtranscript_gaps {
     async fn loads_gaps_of_separate_starts_independently_and_again_after_a_load_rejected() {
         let (inner, calls) = loader(&notes(&[1, 2, 3, 4, 5]));
         let fail = Arc::new(AtomicBool::new(true));
-        let load: EntryLoader = {
+        let (load, queries) = recorded({
             let fail = fail.clone();
             Arc::new(move |query, limit, call_context| {
                 let (fail, inner) = (fail.clone(), inner.clone());
@@ -1165,7 +1156,7 @@ mod conversationtranscript_gaps {
                 }
                 .boxed()
             })
-        };
+        });
         let helper = new_transcript(load, None);
         helper.merge(&window_at(None, &[1]));
         helper.merge(&window_at(Some(2), &[3]));
@@ -1185,6 +1176,7 @@ mod conversationtranscript_gaps {
         );
         assert_throws(a, "offline");
         assert_throws(b, "offline");
+        assert_eq!(*queries.lock(), [ascending(2, 2), ascending(4, 4)]);
         fail.store(false, Ordering::SeqCst);
         helper.fill_gap(low, &context()).await.unwrap();
         assert_eq!(
@@ -1211,7 +1203,7 @@ mod conversationtranscript_over_every_sequence_of_three_windows {
     /// The load the explorer runs beside its windows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Load {
-        None,
+        Nothing,
         /// A gap's first page under way across the third window.
         Gap,
         /// The earlier page under way across the third window.
@@ -1226,7 +1218,7 @@ mod conversationtranscript_over_every_sequence_of_three_windows {
         fn loads_a_gap(self) -> bool {
             match self {
                 Load::Gap | Load::GapDone => true,
-                Load::None | Load::Earlier | Load::EarlierDone => false,
+                Load::Nothing | Load::Earlier | Load::EarlierDone => false,
             }
         }
     }
@@ -1387,7 +1379,7 @@ mod conversationtranscript_over_every_sequence_of_three_windows {
                             };
                             Some(loading)
                         }
-                        Load::None | Load::GapDone | Load::EarlierDone => None,
+                        Load::Nothing | Load::GapDone | Load::EarlierDone => None,
                     };
                     view = run.step(Some(&view), run.helper.merge(c), text(c));
                     if let Some(loading) = loading {
@@ -1433,7 +1425,7 @@ mod conversationtranscript_over_every_sequence_of_three_windows {
 
     #[tokio::test]
     async fn keeps_order_coverage_and_identity_and_loads_to_the_whole_transcript_without_a_load() {
-        assert_holds(Load::None).await;
+        assert_holds(Load::Nothing).await;
     }
 
     #[tokio::test]
@@ -1508,27 +1500,6 @@ mod conversationtranscript_over_a_harness {
                 async move { root.entries(query, limit, None, &call_context).await }.boxed()
             },
         )
-    }
-
-    /// `entries_of(root)`, waiting for `gate` and keeping its queries.
-    fn gated_entries_of(
-        root: &Arc<dyn Conversation>,
-        gate: &Deferred<()>,
-    ) -> (EntryLoader, Queries) {
-        let inner = entries_of(root);
-        let queries = Queries::default();
-        let kept = queries.clone();
-        let gate = gate.clone();
-        let load: EntryLoader = Arc::new(move |query: EntryQuery, limit, call_context| {
-            kept.lock().push(query_of(&query));
-            let (gate, inner) = (gate.clone(), inner.clone());
-            async move {
-                gate.promise.await?;
-                inner(query, limit, call_context).await
-            }
-            .boxed()
-        });
-        (load, queries)
     }
 
     /// The root's entry IDs up to `newest`.
@@ -1715,7 +1686,7 @@ mod conversationtranscript_over_a_harness {
             harness, root, one, ..
         } = five_notes().await;
         let gate = deferred::<()>();
-        let (load, queries) = gated_entries_of(&root, &gate);
+        let (load, queries) = recorded(gated_by(entries_of(&root), &gate));
         let helper = new_transcript(load, None);
         helper.merge(&one[0]);
         let first = gap(&helper.merge(&one[4]));
@@ -1753,9 +1724,7 @@ mod conversationtranscript_over_a_harness {
         note(root.as_ref()).await;
         let d = snapshot(root.as_ref(), min(1.0)).await;
         let cd = snapshot(root.as_ref(), min(2.0)).await;
-        let open = deferred::<()>();
-        open.resolve(());
-        let (load, queries) = gated_entries_of(&root, &open);
+        let (load, queries) = recorded(entries_of(&root));
         let helper = new_transcript(load, Some(1.0));
         helper.merge(&d);
         helper.load_earlier(&context()).await.unwrap();
