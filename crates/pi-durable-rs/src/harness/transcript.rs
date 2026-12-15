@@ -65,7 +65,7 @@ pub struct ConversationTranscriptOptions {
 type SharedLoad = Shared<BoxFuture<'static, Result<TranscriptView, AbortReason>>>;
 
 /// A gap item's bounds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Gap {
     after: EntryId,
     up_to: EntryId,
@@ -83,10 +83,10 @@ impl Gap {
 /// A gap as the transcript keeps it: entries may be missing at IDs in (`item.after`, `last`]; the IDs after `last` and
 /// before `item.up_to` hold none (a window's `before` showed it). `item` is what `items` shows. `last` drops in place
 /// when a window shows that fewer IDs may be missing while the item stays.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 struct Missing {
     item: Gap,
-    last: f64,
+    last: EntryId,
 }
 
 /// What the transcript holds; see `ConversationTranscript`.
@@ -269,7 +269,7 @@ impl ConversationTranscript {
             } else {
                 let low = state.low;
                 state.loads += 1;
-                let number = state.loads;
+                let load = state.loads;
                 let inner = self.inner.clone();
                 let context = context.clone();
                 let loading = async move {
@@ -279,7 +279,7 @@ impl ConversationTranscript {
                     if state
                         .earlier
                         .as_ref()
-                        .is_some_and(|(each, _)| *each == number)
+                        .is_some_and(|(each, _)| *each == load)
                     {
                         state.earlier = None;
                     }
@@ -289,7 +289,7 @@ impl ConversationTranscript {
                     // No next page, or an empty one: the transcript starts here.
                     match items.first() {
                         Some(oldest) if page.next.is_some() => {
-                            let lo = number_of(oldest.id) - 1.0;
+                            let lo = number(oldest.id) - 1.0;
                             state.cover(lo, low, &items);
                         }
                         _ => state.cover(f64::NEG_INFINITY, low, &items),
@@ -298,7 +298,7 @@ impl ConversationTranscript {
                 }
                 .boxed()
                 .shared();
-                state.earlier = Some((number, loading.clone()));
+                state.earlier = Some((load, loading.clone()));
                 loading
             }
         };
@@ -323,8 +323,8 @@ impl ConversationTranscript {
                     .find(|each| each.item == Gap { after, up_to })
                     .or_else(|| {
                         state.gaps.iter().find(|each| {
-                            number(each.item.after).max(number(after)) + 1.0
-                                <= each.last.min(number(up_to) - 1.0)
+                            let start = each.item.after.max(after);
+                            start < each.last && start.0 + 1 < up_to.0
                         })
                     })
                     .copied(),
@@ -343,13 +343,13 @@ impl ConversationTranscript {
                 running.clone()
             } else {
                 state.loads += 1;
-                let number = state.loads;
+                let load = state.loads;
                 let inner = self.inner.clone();
                 let context = context.clone();
                 let filling = async move {
                     let query = loader_query(
                         Some(id_from_number(after.0 + 1)),
-                        Some(id_of(last)),
+                        Some(last),
                         ScanOrder::Ascending,
                     );
                     let page = (inner.load)(query, inner.page_size, context).await;
@@ -357,7 +357,7 @@ impl ConversationTranscript {
                     if state
                         .filling
                         .get(&after)
-                        .is_some_and(|(each, _)| *each == number)
+                        .is_some_and(|(each, _)| *each == load)
                     {
                         state.filling.remove(&after);
                     }
@@ -365,26 +365,21 @@ impl ConversationTranscript {
                     // No next page, or an empty one: nothing else is missing.
                     match page.items.last() {
                         Some(newest) if page.next.is_some() => {
-                            let hi = number_of(newest.id);
-                            state.cover(number_of(after), hi, &page.items);
+                            let hi = number(newest.id);
+                            state.cover(number(after), hi, &page.items);
                         }
-                        _ => state.cover(number_of(after), last, &page.items),
+                        _ => state.cover(number(after), number(last), &page.items),
                     }
                     Ok(state.result())
                 }
                 .boxed()
                 .shared();
-                state.filling.insert(after, (number, filling.clone()));
+                state.filling.insert(after, (load, filling.clone()));
                 filling
             }
         };
         filling.boxed()
     }
-}
-
-/// `number()` under a name that does not clash with the load counters.
-fn number_of(id: EntryId) -> f64 {
-    number(id)
 }
 
 impl State {
@@ -440,7 +435,7 @@ impl State {
                 .first()
                 .map_or(lo + 1.0, |entry| number(entry.borrow().id));
             match self.gaps.last_mut() {
-                Some(trailing) if trailing.last == self.tail => {
+                Some(trailing) if number(trailing.last) == self.tail => {
                     *trailing = missing(number(trailing.item.after), lo, up_to);
                 }
                 Some(_) | None => self.gaps.push(missing(self.tail, lo, up_to)),
@@ -469,8 +464,7 @@ impl State {
                 self.tail = hi;
             }
         }
-        // New entries past every held one lie past every gap, or fill one, which changes the gaps: the items grow at
-        // their end.
+        // Without a rebuild, fresh entries all lie past every held entry and every gap, so they are appended.
         if rebuild || !past_held {
             self.items = Arc::new(self.build());
         } else if !items.is_empty() {
@@ -498,7 +492,7 @@ impl State {
         let mut changed = false;
         let mut gaps = Vec::with_capacity(self.gaps.len());
         for &gap in &self.gaps {
-            if hi <= number(gap.item.after) || lo >= gap.last {
+            if hi <= number(gap.item.after) || lo >= number(gap.last) {
                 gaps.push(gap);
                 continue;
             }
@@ -506,18 +500,21 @@ impl State {
             // one); and what stays above it.
             let up_to = (lo > number(gap.item.after))
                 .then(|| self.first_after(lo).map_or(lo + 1.0, number));
-            if up_to == Some(number(gap.item.up_to)) && hi >= gap.last {
+            if up_to == Some(number(gap.item.up_to)) && hi >= number(gap.last) {
                 // The range only shows that the IDs after `lo` hold none (a window whose `before` lies in the gap, its
                 // first entry the one the gap shows up to): fewer IDs may be missing, the item stays.
-                gaps.push(Missing { last: lo, ..gap });
+                gaps.push(Missing {
+                    last: id_of(lo),
+                    ..gap
+                });
                 continue;
             }
             changed = true;
             if let Some(up_to) = up_to {
                 gaps.push(missing(number(gap.item.after), lo, up_to));
             }
-            if hi < gap.last {
-                gaps.push(missing(hi, gap.last, number(gap.item.up_to)));
+            if hi < number(gap.last) {
+                gaps.push(missing(hi, number(gap.last), number(gap.item.up_to)));
             }
         }
         self.gaps = gaps;
@@ -571,7 +568,7 @@ fn missing(after: f64, last: f64, up_to: f64) -> Missing {
             after: id_of(after),
             up_to: id_of(up_to),
         },
-        last,
+        last: id_of(last),
     }
 }
 
