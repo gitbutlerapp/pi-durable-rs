@@ -80,13 +80,22 @@ impl Gap {
     }
 }
 
+/// A gap as the transcript keeps it: entries may be missing at IDs in (`item.after`, `last`]; the IDs after `last` and
+/// before `item.up_to` hold none (a window's `before` showed it). `item` is what `items` shows. `last` drops in place
+/// when a window shows that fewer IDs may be missing while the item stays.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Missing {
+    item: Gap,
+    last: f64,
+}
+
 /// What the transcript holds; see `ConversationTranscript`.
 struct State {
     /// Every entry held, in ID order.
     entries: Vec<EntryRecord>,
     ids: HashSet<EntryId>,
-    /// Gaps in ID order.
-    gaps: Vec<Gap>,
+    /// Gaps in ID order, a held entry between each two; a gap's item is replaced only when its bounds change.
+    gaps: Vec<Missing>,
     /// Whether anything was merged yet.
     started: bool,
     /// Exclusive lower bound of the known range: entries at or below it are not loaded; `-Infinity` at the start.
@@ -98,8 +107,8 @@ struct State {
     view: Option<TranscriptView>,
     /// The running `load_earlier()`, by its number.
     earlier: Option<(u64, SharedLoad)>,
-    /// The running `fill_gap()` loads by gap, each with its number.
-    filling: HashMap<Gap, (u64, SharedLoad)>,
+    /// The running `fill_gap()` loads by the ID the gap starts after, each with its number.
+    filling: HashMap<EntryId, (u64, SharedLoad)>,
     /// Numbers the shared loads, so a settled load clears only itself.
     loads: u64,
 }
@@ -116,13 +125,16 @@ struct Inner {
 /// transcript only grows; a window that dropped its oldest entries keeps them here.
 ///
 /// A window whose `before` lies past the newest entry the client has does not continue it, after a stall, an
-/// overflow, or a reconnect: the entries in between become a gap. Nothing counts entries or computes ranges from entry
-/// IDs, which have holes; only exclusive bounds are turned into the inclusive bounds of `EntryQuery`. After a drop, a
-/// new watch with `resume` as its window continues the transcript.
+/// overflow, or a reconnect: the entries in between become a gap, one per run of missing entries. An empty window
+/// only says that entries reach its `before`: one past `newest` opens or widens the gap up to it, any other changes
+/// nothing (it may be an older value). Nothing counts entries or computes ranges from entry IDs, which have holes; only
+/// exclusive bounds are turned into the inclusive bounds of `EntryQuery`. After a drop, a new watch with `resume` as
+/// its window continues the transcript.
 ///
 /// A merge costs O(items) and never re-sorts or re-fetches; a merge, `load_earlier()`, or `fill_gap()` that adds
-/// nothing returns the previous `items`. Concurrent calls of `load_earlier()`, or of `fill_gap()` for the same gap,
-/// share one load, so a placeholder that stays visible does not fetch twice.
+/// nothing returns the previous `items`, and an item that stays (an entry, the `earlier` marker, a gap whose bounds
+/// stay) keeps its place and value. Concurrent calls of `load_earlier()`, or of `fill_gap()` resolving to the same
+/// gap start, share one load, so a placeholder that stays visible does not fetch twice.
 pub struct ConversationTranscript {
     inner: Arc<Inner>,
 }
@@ -228,14 +240,13 @@ impl ConversationTranscript {
     pub fn merge(&self, view: &ConversationView) -> TranscriptView {
         let mut state = self.inner.state.lock();
         state.last = Some(view.clone());
-        let hi = view
-            .entries
-            .last()
-            .map(|entry| entry.id)
-            .or(view.before)
-            .map_or(f64::NEG_INFINITY, number);
         let lo = view.before.map_or(f64::NEG_INFINITY, number);
-        state.cover(lo, hi, &view.entries);
+        // An empty window only says that entries reach its `before`, as of its value: past `newest` that is news (a gap
+        // up to it); otherwise it may be an older value, after which entries came, so it tells nothing.
+        if !view.entries.is_empty() || !state.started || lo > state.tail {
+            let hi = view.entries.last().map_or(lo, |entry| number(entry.id));
+            state.cover(lo, hi, &view.entries);
+        }
         state.result()
     }
 
@@ -304,19 +315,20 @@ impl ConversationTranscript {
     ) -> BoxFuture<'static, Result<TranscriptView, AbortReason>> {
         let filling = {
             let mut state = self.inner.state.lock();
+            // The gap itself, else the one whose missing IDs meet those the stale descriptor's query would ask for.
             let current = match *gap {
                 TranscriptItem::Gap { after, up_to } => state
                     .gaps
                     .iter()
-                    .find(|each| each.after == after && each.up_to == up_to)
+                    .find(|each| each.item == Gap { after, up_to })
                     .or_else(|| {
-                        state
-                            .gaps
-                            .iter()
-                            .find(|each| each.after < up_to && after < each.up_to)
+                        state.gaps.iter().find(|each| {
+                            number(each.item.after).max(number(after)) + 1.0
+                                <= each.last.min(number(up_to) - 1.0)
+                        })
                     })
                     .copied(),
-                _ => None,
+                TranscriptItem::Entry { .. } | TranscriptItem::Earlier => None,
             };
             let Some(current) = current else {
                 if state.last.is_none() {
@@ -324,8 +336,10 @@ impl ConversationTranscript {
                 }
                 return futures::future::ready(Ok(state.result())).boxed();
             };
-            // Keyed by the gap the call resolved to, so a stale descriptor and the current one share the load.
-            if let Some((_, running)) = state.filling.get(&current) {
+            let (after, last) = (current.item.after, current.last);
+            // A load from the same start serves this gap, also once a window shrank or widened it: its page is the
+            // gap's first either way, and what a widened gap misses past it stays a gap to load next.
+            if let Some((_, running)) = state.filling.get(&after) {
                 running.clone()
             } else {
                 state.loads += 1;
@@ -334,34 +348,33 @@ impl ConversationTranscript {
                 let context = context.clone();
                 let filling = async move {
                     let query = loader_query(
-                        Some(id_from_number(current.after.0 + 1)),
-                        Some(id_from_number(current.up_to.0 - 1)),
+                        Some(id_from_number(after.0 + 1)),
+                        Some(id_of(last)),
                         ScanOrder::Ascending,
                     );
                     let page = (inner.load)(query, inner.page_size, context).await;
                     let mut state = inner.state.lock();
                     if state
                         .filling
-                        .get(&current)
+                        .get(&after)
                         .is_some_and(|(each, _)| *each == number)
                     {
-                        state.filling.remove(&current);
+                        state.filling.remove(&after);
                     }
                     let page = page?;
-                    let after = number_of(current.after);
                     // No next page, or an empty one: nothing else is missing.
                     match page.items.last() {
                         Some(newest) if page.next.is_some() => {
                             let hi = number_of(newest.id);
-                            state.cover(after, hi, &page.items);
+                            state.cover(number_of(after), hi, &page.items);
                         }
-                        _ => state.cover(after, number_of(current.up_to) - 1.0, &page.items),
+                        _ => state.cover(number_of(after), last, &page.items),
                     }
                     Ok(state.result())
                 }
                 .boxed()
                 .shared();
-                state.filling.insert(current, (number, filling.clone()));
+                state.filling.insert(after, (number, filling.clone()));
                 filling
             }
         };
@@ -381,7 +394,7 @@ impl State {
 
     /// Record that every entry with an ID in (`lo`, `hi`] is known, `added` being those entries in ID order: hold the
     /// new ones, shrink the gaps they fill, extend the known range, and open a gap where the range does not continue
-    /// it.
+    /// it (up to `lo`, a window's `before`, which is an entry the client lacks).
     fn cover<E: Borrow<EntryRecord>>(&mut self, lo: f64, hi: f64, added: &[E]) {
         let fresh: Vec<EntryRecord> = added
             .iter()
@@ -393,11 +406,11 @@ impl State {
             self.ids.insert(entry.id);
         }
         let held_empty = self.entries.is_empty();
+        let held_first = self.entries.first().map(|entry| entry.id);
         let held_last = self.entries.last().map(|entry| entry.id);
-        // New entries past every held one: the items grow at their end.
-        let appended = match (fresh.first(), held_last) {
+        let past_held = match (fresh.first(), held_last) {
             (Some(first), Some(last)) => first.id > last,
-            _ => true,
+            (None, _) | (_, None) => true,
         };
         let items: Vec<TranscriptItem> = fresh
             .iter()
@@ -406,7 +419,7 @@ impl State {
             })
             .collect();
         if !fresh.is_empty() {
-            if appended {
+            if past_held {
                 self.entries.extend(fresh);
             } else {
                 self.entries = merge_by_id(std::mem::take(&mut self.entries), fresh);
@@ -414,24 +427,30 @@ impl State {
         }
         let mut rebuild = false;
         if !self.started || (held_empty && self.gaps.is_empty() && lo >= self.tail) {
-            // The first range, or one after an empty transcript: it is all the client knows.
-            rebuild = !self.started || lo != self.low;
+            // The first range, or one after an empty transcript: it is all the client knows. It rebuilds the items only
+            // when the `earlier` marker comes or goes; new entries are appended.
+            rebuild = !self.started || (lo == f64::NEG_INFINITY) != (self.low == f64::NEG_INFINITY);
             self.started = true;
             self.low = lo;
             self.tail = self.tail.max(hi);
         } else if lo > self.tail {
-            // Past the newest known ID: what lies between is missing.
+            // Past the newest known ID: entries up to `lo` are missing. A gap ending at the newest known ID (an empty
+            // window's `before`, no entry held after it) widens: one run of missing entries, one gap.
             let up_to = added
                 .first()
                 .map_or(lo + 1.0, |entry| number(entry.borrow().id));
-            self.gaps.push(gap_of(self.tail, up_to));
+            match self.gaps.last_mut() {
+                Some(trailing) if trailing.last == self.tail => {
+                    *trailing = missing(number(trailing.item.after), lo, up_to);
+                }
+                Some(_) | None => self.gaps.push(missing(self.tail, lo, up_to)),
+            }
             self.tail = hi;
             rebuild = true;
-        } else if hi != f64::NEG_INFINITY && hi < self.low {
-            // Below the oldest known ID: what lies between is missing. The entries just added are at or below `hi`,
-            // so the gap ends at the first held entry after it.
-            let up_to = self.first_after(hi).map_or(self.low + 1.0, number);
-            self.gaps.insert(0, gap_of(hi, up_to));
+        } else if hi < self.low {
+            // Below the oldest known ID: entries up to it are missing.
+            let up_to = held_first.map_or(self.low + 1.0, number);
+            self.gaps.insert(0, missing(hi, self.low, up_to));
             self.low = lo;
             rebuild = true;
         } else {
@@ -439,14 +458,20 @@ impl State {
                 rebuild = true;
             }
             if lo < self.low {
+                // A lower start changes the items only at the transcript's start, where the `earlier` marker goes; new
+                // entries are merged in below.
+                if lo == f64::NEG_INFINITY {
+                    rebuild = true;
+                }
                 self.low = lo;
-                rebuild = true;
             }
             if hi > self.tail {
                 self.tail = hi;
             }
         }
-        if rebuild || !appended {
+        // New entries past every held one lie past every gap, or fill one, which changes the gaps: the items grow at
+        // their end.
+        if rebuild || !past_held {
             self.items = Arc::new(self.build());
         } else if !items.is_empty() {
             let mut all = Vec::with_capacity(self.items.len() + items.len());
@@ -464,32 +489,38 @@ impl State {
             .map(|entry| entry.id)
     }
 
-    /// Remove (`lo`, `hi`] from the gaps; whether any changed, as when the range is empty none does.
+    /// Remove (`lo`, `hi`] from the gaps; whether any gap's item changed, as when the range is empty none does. A gap
+    /// whose item stays may still learn that it misses fewer IDs.
     fn subtract(&mut self, lo: f64, hi: f64) -> bool {
         if hi <= lo {
             return false;
         }
         let mut changed = false;
-        let mut gaps = Vec::new();
+        let mut gaps = Vec::with_capacity(self.gaps.len());
         for &gap in &self.gaps {
-            let (after, up_to) = (number(gap.after), number(gap.up_to));
-            // Missing: IDs in (after, upTo); known now: IDs in (lo, hi].
-            if hi <= after || lo + 1.0 >= up_to {
+            if hi <= number(gap.item.after) || lo >= gap.last {
                 gaps.push(gap);
                 continue;
             }
+            // What stays missing below the range, shown up to the first entry held past it (right after it without
+            // one); and what stays above it.
+            let up_to = (lo > number(gap.item.after))
+                .then(|| self.first_after(lo).map_or(lo + 1.0, number));
+            if up_to == Some(number(gap.item.up_to)) && hi >= gap.last {
+                // The range only shows that the IDs after `lo` hold none (a window whose `before` lies in the gap, its
+                // first entry the one the gap shows up to): fewer IDs may be missing, the item stays.
+                gaps.push(Missing { last: lo, ..gap });
+                continue;
+            }
             changed = true;
-            if lo > after {
-                let first_known = self.first_after(lo).map_or(lo + 1.0, number);
-                gaps.push(gap_of(after, up_to.min(first_known)));
+            if let Some(up_to) = up_to {
+                gaps.push(missing(number(gap.item.after), lo, up_to));
             }
-            if hi + 1.0 < up_to {
-                gaps.push(gap_of(hi, up_to));
+            if hi < gap.last {
+                gaps.push(missing(hi, gap.last, number(gap.item.up_to)));
             }
         }
-        if changed {
-            self.gaps = gaps;
-        }
+        self.gaps = gaps;
         changed
     }
 
@@ -501,15 +532,15 @@ impl State {
         }
         let mut next = 0;
         for entry in &self.entries {
-            while next < self.gaps.len() && self.gaps[next].after < entry.id {
-                items.push(self.gaps[next].item());
+            while next < self.gaps.len() && self.gaps[next].item.after < entry.id {
+                items.push(self.gaps[next].item.item());
                 next += 1;
             }
             items.push(TranscriptItem::Entry {
                 entry: entry.clone(),
             });
         }
-        items.extend(self.gaps[next..].iter().map(|gap| gap.item()));
+        items.extend(self.gaps[next..].iter().map(|gap| gap.item.item()));
         items
     }
 
@@ -533,10 +564,14 @@ impl State {
     }
 }
 
-fn gap_of(after: f64, up_to: f64) -> Gap {
-    Gap {
-        after: id_of(after),
-        up_to: id_of(up_to),
+/// A gap missing entries at IDs in (`after`, `last`], shown up to `up_to`.
+fn missing(after: f64, last: f64, up_to: f64) -> Missing {
+    Missing {
+        item: Gap {
+            after: id_of(after),
+            up_to: id_of(up_to),
+        },
+        last,
     }
 }
 
