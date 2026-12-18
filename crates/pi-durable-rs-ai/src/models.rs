@@ -598,7 +598,9 @@ pub struct CreateModelsOptions {
     pub identity: Option<ClientIdentity>,
 }
 
-fn merge_headers(
+/// `override_`'s headers over `base`'s, names compared case-insensitively: an override replaces every base header
+/// of its name in any case. `None` when both are.
+pub fn merge_headers(
     base: Option<&ProviderHeaders>,
     override_: Option<&ProviderHeaders>,
 ) -> Option<ProviderHeaders> {
