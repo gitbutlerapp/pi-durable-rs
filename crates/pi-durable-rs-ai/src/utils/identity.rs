@@ -27,9 +27,9 @@ use crate::types::{
 use crate::utils::version::PI_AI_VERSION;
 
 /// The `User-Agent` sent to providers:
-/// - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or `pi/<version> (browser)`
-///   outside Node.js and Bun.
-/// - `"short"`: `pi`.
+/// - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>) <client>`, or
+///   `pi/<version> (browser) <client>` outside Node.js and Bun.
+/// - `"short"`: `pi <client>`.
 /// - `{ custom }`: the given value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -70,6 +70,10 @@ pub struct ClientIdentity {
     /// Version in the detailed `User-Agent`. Default: the pi-ai version.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// Trailing product token appended to `"detailed"` and `"short"` `User-Agent` values: one token without spaces,
+    /// optionally with a version (`my-app`, `my-app/1.2`). An empty string appends none. Default: `"pi-ai"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
 }
 
 /// pi's attribution, used by pi-agent-core, pi-durable, and the coding agent.
@@ -103,16 +107,28 @@ pub fn merge_client_identity(sources: &[Option<&ClientIdentity>]) -> Option<Clie
         if source.version.is_some() {
             next.version = source.version.clone();
         }
+        if source.client.is_some() {
+            next.client = source.client.clone();
+        }
         merged = Some(next);
     }
     merged
 }
+
+const DEFAULT_CLIENT: &str = "pi-ai";
 
 /// The version in the detailed `User-Agent`.
 pub fn get_client_version(identity: Option<&ClientIdentity>) -> String {
     identity
         .and_then(|identity| identity.version.clone())
         .unwrap_or_else(|| PI_AI_VERSION.to_owned())
+}
+
+/// The trailing client token in the `User-Agent`.
+pub fn get_client_name(identity: Option<&ClientIdentity>) -> String {
+    identity
+        .and_then(|identity| identity.client.clone())
+        .unwrap_or_else(|| DEFAULT_CLIENT.to_owned())
 }
 
 fn runtime_description() -> Option<String> {
@@ -143,15 +159,22 @@ pub fn format_user_agent(identity: Option<&ClientIdentity>) -> String {
     let mode = identity
         .and_then(|identity| identity.user_agent.clone())
         .unwrap_or(UserAgentMode::Detailed);
+    let client = get_client_name(identity);
+    let suffix = if client.is_empty() {
+        String::new()
+    } else {
+        format!(" {client}")
+    };
     match mode {
         UserAgentMode::Custom(custom) => custom,
-        UserAgentMode::Short => "pi".to_owned(),
+        UserAgentMode::Short => format!("pi{suffix}"),
         UserAgentMode::Detailed => {
             let product = format!("pi/{}", get_client_version(identity));
-            match runtime_description() {
+            let base = match runtime_description() {
                 Some(runtime) => format!("{product} ({}; {runtime}; {})", platform(), arch()),
                 None => format!("{product} (browser)"),
-            }
+            };
+            format!("{base}{suffix}")
         }
     }
 }
@@ -508,7 +531,11 @@ mod tests {
 
     #[test]
     fn formats_user_agents() {
-        let detailed = format!("pi/{PI_AI_VERSION} ({}; rust; {})", platform(), arch());
+        let detailed = format!(
+            "pi/{PI_AI_VERSION} ({}; rust; {}) pi-ai",
+            platform(),
+            arch()
+        );
         assert_eq!(format_user_agent(None), detailed);
         let versioned = ClientIdentity {
             version: Some("9.9.9".to_owned()),
@@ -520,7 +547,7 @@ mod tests {
             version: Some("9.9.9".to_owned()),
             ..ClientIdentity::default()
         };
-        assert_eq!(format_user_agent(Some(&short)), "pi");
+        assert_eq!(format_user_agent(Some(&short)), "pi pi-ai");
         let custom = ClientIdentity {
             user_agent: Some(UserAgentMode::Custom("acme/1.0".to_owned())),
             ..ClientIdentity::default()

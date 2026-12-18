@@ -3,8 +3,8 @@
 use indexmap::IndexMap;
 use pi_durable_rs_ai::{
     ClientAttribution, ClientIdentity, ClientIdentityTarget, PI_AI_VERSION, PI_ATTRIBUTION,
-    UserAgentMode, format_user_agent, get_attribution_headers, get_identity_headers,
-    merge_client_identity,
+    UserAgentMode, format_user_agent, get_attribution_headers, get_client_name,
+    get_identity_headers, merge_client_identity,
 };
 
 fn acme() -> ClientAttribution {
@@ -61,14 +61,18 @@ mod client_identity {
     fn formats_user_agents() {
         assert_eq!(
             format_user_agent(None),
-            format!("pi/{PI_AI_VERSION} ({}; {RUNTIME}; {})", platform(), arch())
+            format!(
+                "pi/{PI_AI_VERSION} ({}; {RUNTIME}; {}) pi-ai",
+                platform(),
+                arch()
+            )
         );
         assert_eq!(
             format_user_agent(Some(&ClientIdentity {
                 version: Some("9.9.9".to_owned()),
                 ..ClientIdentity::default()
             })),
-            format!("pi/9.9.9 ({}; {RUNTIME}; {})", platform(), arch())
+            format!("pi/9.9.9 ({}; {RUNTIME}; {}) pi-ai", platform(), arch())
         );
         assert_eq!(
             format_user_agent(Some(&ClientIdentity {
@@ -76,7 +80,7 @@ mod client_identity {
                 version: Some("9.9.9".to_owned()),
                 ..ClientIdentity::default()
             })),
-            "pi"
+            "pi pi-ai"
         );
         assert_eq!(
             format_user_agent(Some(&ClientIdentity {
@@ -84,6 +88,95 @@ mod client_identity {
                 ..ClientIdentity::default()
             })),
             "acme/1.0"
+        );
+    }
+
+    fn client_user_agent(user_agent: Option<UserAgentMode>, client: &str) -> String {
+        format_user_agent(Some(&ClientIdentity {
+            user_agent,
+            version: Some("9.9.9".to_owned()),
+            client: Some(client.to_owned()),
+            ..ClientIdentity::default()
+        }))
+    }
+
+    #[test]
+    fn appends_the_client_token_to_the_detailed_user_agent() {
+        assert_eq!(
+            client_user_agent(None, "pi-coding-agent"),
+            format!(
+                "pi/9.9.9 ({}; {RUNTIME}; {}) pi-coding-agent",
+                platform(),
+                arch()
+            )
+        );
+    }
+
+    #[test]
+    fn appends_the_client_token_to_the_short_user_agent() {
+        assert_eq!(
+            client_user_agent(Some(UserAgentMode::Short), "pi-durable"),
+            "pi pi-durable"
+        );
+    }
+
+    #[test]
+    fn appends_no_token_to_the_detailed_user_agent_for_an_empty_client() {
+        assert_eq!(
+            client_user_agent(None, ""),
+            format!("pi/9.9.9 ({}; {RUNTIME}; {})", platform(), arch())
+        );
+    }
+
+    #[test]
+    fn appends_no_token_to_the_short_user_agent_for_an_empty_client() {
+        assert_eq!(client_user_agent(Some(UserAgentMode::Short), ""), "pi");
+    }
+
+    #[test]
+    fn leaves_a_custom_user_agent_unchanged_by_the_client() {
+        assert_eq!(
+            client_user_agent(
+                Some(UserAgentMode::Custom("acme/1.0".to_owned())),
+                "pi-coding-agent"
+            ),
+            "acme/1.0"
+        );
+    }
+
+    #[test]
+    fn names_pi_ai_as_the_default_client() {
+        assert_eq!(get_client_name(None), "pi-ai");
+    }
+
+    #[test]
+    fn names_the_identity_s_client() {
+        assert_eq!(
+            get_client_name(Some(&ClientIdentity {
+                client: Some("pi-coding-agent".to_owned()),
+                ..ClientIdentity::default()
+            })),
+            "pi-coding-agent"
+        );
+    }
+
+    #[test]
+    fn merges_the_client_with_later_sources_winning() {
+        assert_eq!(
+            merge_client_identity(&[
+                Some(&ClientIdentity {
+                    client: Some("pi-agent-core".to_owned()),
+                    ..ClientIdentity::default()
+                }),
+                Some(&ClientIdentity {
+                    client: Some("pi-coding-agent".to_owned()),
+                    ..ClientIdentity::default()
+                }),
+            ]),
+            Some(ClientIdentity {
+                client: Some("pi-coding-agent".to_owned()),
+                ..ClientIdentity::default()
+            })
         );
     }
 
@@ -95,6 +188,7 @@ mod client_identity {
                 Some(&ClientIdentity {
                     attribution: Some(Some(PI_ATTRIBUTION.clone())),
                     user_agent: Some(UserAgentMode::Short),
+                    client: Some("pi-agent-core".to_owned()),
                     ..ClientIdentity::default()
                 }),
                 Some(&ClientIdentity {
@@ -107,6 +201,7 @@ mod client_identity {
                 attribution: Some(Some(PI_ATTRIBUTION.clone())),
                 user_agent: Some(UserAgentMode::Short),
                 version: Some("1.0.0".to_owned()),
+                client: Some("pi-agent-core".to_owned()),
             })
         );
         assert_eq!(

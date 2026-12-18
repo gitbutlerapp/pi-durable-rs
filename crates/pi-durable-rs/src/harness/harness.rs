@@ -69,11 +69,13 @@ pub const SCHEDULER_INDEX_SIZES: &str = "pi-durable.schedulerIndexSizes";
 /// Key of the Harness's internal idle-state getter (kept contexts against a full recompute), for tests.
 pub const SCHEDULER_IDLE_STATE: &str = "pi-durable.schedulerIdleState";
 
-/// Request identity of a Harness's model requests: pi-ai's defaults with provider attribution to pi.
+/// Request identity of a Harness's model requests: pi-ai's defaults with `client: "pi-durable"` and provider
+/// attribution to pi.
 pub static DEFAULT_HARNESS_IDENTITY: LazyLock<ClientIdentity> = LazyLock::new(|| ClientIdentity {
     user_agent: None,
     attribution: Some(Some(PI_ATTRIBUTION.clone())),
     version: None,
+    client: Some("pi-durable".to_owned()),
 });
 
 /// `report(error, info, context?)`, as the Harness's components call it.

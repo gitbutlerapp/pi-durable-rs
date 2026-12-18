@@ -1297,7 +1297,7 @@ pub(crate) mod generation {
             Some(ClientIdentity {
                 user_agent: Some(UserAgentMode::Short),
                 attribution: Some(Some(acme.clone())),
-                version: None,
+                ..ClientIdentity::default()
             }),
         ] {
             let mut setup = setup();
@@ -1319,8 +1319,8 @@ pub(crate) mod generation {
         assert_eq!(
             json_of(&*seen.lock()),
             json!([
-                { "attribution": json_of(&*PI_ATTRIBUTION) },
-                { "attribution": json_of(&acme), "userAgent": "short" },
+                { "attribution": json_of(&*PI_ATTRIBUTION), "client": "pi-durable" },
+                { "attribution": json_of(&acme), "client": "pi-durable", "userAgent": "short" },
             ])
         );
     }

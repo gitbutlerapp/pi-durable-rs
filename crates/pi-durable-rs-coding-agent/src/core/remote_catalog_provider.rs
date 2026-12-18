@@ -39,6 +39,7 @@ pub fn get_pi_user_agent(version: &str) -> String {
     format_user_agent(Some(&ClientIdentity {
         user_agent: Some(UserAgentMode::Detailed),
         version: Some(version.to_owned()),
+        client: Some("pi-coding-agent".to_owned()),
         ..ClientIdentity::default()
     }))
 }
@@ -831,6 +832,11 @@ mod tests {
 
     #[test]
     fn user_agent_carries_the_version() {
-        assert!(get_pi_user_agent("9.9.9").starts_with("pi/9.9.9"));
+        assert!(get_pi_user_agent("9.9.9").starts_with("pi/9.9.9 ("));
+    }
+
+    #[test]
+    fn user_agent_ends_with_the_coding_agent_client_token() {
+        assert!(get_pi_user_agent("9.9.9").ends_with(") pi-coding-agent"));
     }
 }
