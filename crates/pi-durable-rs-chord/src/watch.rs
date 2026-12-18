@@ -206,7 +206,9 @@ pub trait Watchable<T>: Send + Sync {
 }
 
 /// An in-process value that changes and can be watched (it may hold anything, errors and functions included): a change
-/// is a new value by identity, delivered without ops.
+/// is a new value by identity, delivered without ops. A value lost after the watch had one (a registry whose provider
+/// went, or whose composition a reload retired) is one `failed` call, and the next value comes whatever its identity;
+/// the watch's `value` keeps the last value delivered for as long as the handle is kept, stopped or not.
 #[async_trait::async_trait]
 pub trait NativeWatchable<T>: Send + Sync {
     /// The current value.
