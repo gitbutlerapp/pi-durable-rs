@@ -61,6 +61,20 @@ impl InboxItem {
     }
 }
 
+/// A queued input that an abort withdrew: its inbox item as stored, and its conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WithdrawnInput {
+    pub id: SubmissionId,
+    pub mode: InboxInputMode,
+    pub content: UserInput,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<InputEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_abort: Option<InboxOnAbort>,
+    pub conversation_id: ConversationId,
+}
+
 /// `InboxItem.mode` of a write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -356,11 +370,11 @@ pub async fn remove_inbox_item(
 
 /// Withdraw the queued inputs of a conversation as `Conversation.abort()` and abort cascades do: each settles
 /// `unanswered` with reason `aborted` and leaves the inbox, except those submitted with `onAbort: "keep"`; queued
-/// writes stay for later placement.
+/// writes stay for later placement. Returns the withdrawn inputs in ID order.
 pub async fn withdraw_aborted_inputs(
     tx: &dyn Tx,
     conversation_id: ConversationId,
-) -> Result<(), AbortReason> {
+) -> Result<Vec<WithdrawnInput>, AbortReason> {
     withdraw_inputs(tx, conversation_id, "aborted", |on_abort| {
         on_abort != Some(InboxOnAbort::Keep)
     })
@@ -368,46 +382,64 @@ pub async fn withdraw_aborted_inputs(
 }
 
 /// Withdraw every queued input of a conversation, as a failed run does under `afterFailedRun: "withdraw"`: each
-/// settles `unanswered` with `reason` and leaves the inbox; queued writes stay for later placement.
+/// settles `unanswered` with `reason` and leaves the inbox; queued writes stay for later placement. Returns them in ID
+/// order.
 pub async fn withdraw_queued_inputs(
     tx: &dyn Tx,
     conversation_id: ConversationId,
     reason: &str,
-) -> Result<(), AbortReason> {
+) -> Result<Vec<WithdrawnInput>, AbortReason> {
     withdraw_inputs(tx, conversation_id, reason, |_| true).await
 }
 
 /// Settle and remove the queued inputs `withdraws` selects (by their `onAbort`), keeping the order of the items
-/// that stay.
+/// that stay; returns the removed ones in ID order.
 async fn withdraw_inputs(
     tx: &dyn Tx,
     conversation_id: ConversationId,
     reason: &str,
     withdraws: impl Fn(Option<InboxOnAbort>) -> bool + Send,
-) -> Result<(), AbortReason> {
+) -> Result<Vec<WithdrawnInput>, AbortReason> {
     let inbox = tx
         .doc(&INBOX_DOC.erased(), DocArgs::owned(conversation_id), None)
         .await?;
     let (items_draft, items) = inbox_items(&inbox)?;
-    for (index, item) in items.iter().enumerate().rev() {
-        let InboxItem::Input { id, on_abort, .. } = item else {
+    let mut withdrawn = Vec::new();
+    for (index, item) in items.into_iter().enumerate().rev() {
+        let InboxItem::Input {
+            id,
+            mode,
+            content,
+            entry,
+            on_abort,
+        } = item
+        else {
             continue;
         };
-        if !withdraws(*on_abort) {
+        if !withdraws(on_abort) {
             continue;
         }
         tx.settle_submission(
-            *id,
+            id,
             SubmissionSettlement::Unanswered {
                 reason: reason.to_owned(),
                 detail: None,
             },
         );
+        withdrawn.push(WithdrawnInput {
+            id,
+            mode,
+            content,
+            entry,
+            on_abort,
+            conversation_id,
+        });
         items_draft
             .splice(index, 1, [])
             .map_err(AbortReason::error)?;
     }
-    Ok(())
+    withdrawn.reverse();
+    Ok(withdrawn)
 }
 
 #[cfg(test)]

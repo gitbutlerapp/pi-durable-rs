@@ -53,7 +53,7 @@ pub use harness::generation::{
     GENERATION_TASK, GenerationCheckpoint, GenerationInput, GenerationResult,
 };
 pub use harness::harness::{DEFAULT_HARNESS_IDENTITY, HarnessImpl};
-pub use harness::inbox::{INBOX_DOC, InboxItem, InboxState};
+pub use harness::inbox::{INBOX_DOC, InboxItem, InboxState, WithdrawnInput};
 pub use harness::live::{
     CompactionFailure, CompactionStatus, LIVE_DOC, LiveRun, LiveState, NestedToolSlot,
     NestedToolSummary, RunFailure, RunFailureReason, ToolSlot,
@@ -74,15 +74,15 @@ pub use harness::transcript::{
 pub use harness::types::{
     AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks,
     CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView,
-    Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle,
-    ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch,
-    EnvTarget, Extension, GenerationHooks, Harness, HarnessCompactionSettings, HarnessInspection,
-    HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HookTask, InputEntry,
-    InputSubmissionDraft, ModelOverrides, ModelRef, NestedCallOptions, NestedToolCall,
-    NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry,
-    RegistryReader, RegistrySnapshot, RunCut, RunEnd, RunEndApi, RunSummary, Settings,
-    SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, Summarized, SummaryNote,
-    TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode,
+    Conversation, ConversationAbortOptions, ConversationAbortResult, ConversationCreateOptions,
+    ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions,
+    ConversationWatch, EnvTarget, Extension, GenerationHooks, Harness, HarnessCompactionSettings,
+    HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult,
+    HookTask, InputEntry, InputSubmissionDraft, ModelOverrides, ModelRef, NestedCallOptions,
+    NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection,
+    QueueMode, Registry, RegistryReader, RegistrySnapshot, RunCut, RunEnd, RunEndApi, RunSummary,
+    Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, Summarized,
+    SummaryNote, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode,
     ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration,
     UserInput, Wake, Wrap, YieldDecision,
 };

@@ -340,8 +340,34 @@ mod input_entries {
             .map(|item| item["id"].clone())
             .collect();
         assert_eq!(ids, [json!(aborted.id())]);
-        root.abort(&context(), None).await.unwrap();
-        for submission in [&withdrawn, &aborted] {
+        let later = submit(
+            root.as_ref(),
+            json!({ "type": "input", "content": [{ "type": "text", "text": "y" }], "whenBusy": "followUp" }),
+        )
+        .await;
+        // The abort returns what it withdrew, in ID order: a host can hand each input back.
+        let result = root.abort(&context(), None).await.unwrap();
+        assert_eq!(
+            serde_json::to_value(&result).unwrap(),
+            json!({
+                "withdrawn": [
+                    {
+                        "conversationId": root.id(),
+                        "id": aborted.id(),
+                        "mode": "followUp",
+                        "content": "x",
+                        "entry": mention("x"),
+                    },
+                    {
+                        "conversationId": root.id(),
+                        "id": later.id(),
+                        "mode": "followUp",
+                        "content": [{ "type": "text", "text": "y" }],
+                    },
+                ],
+            })
+        );
+        for submission in [&withdrawn, &aborted, &later] {
             assert_match_object(
                 &wait(submission).await,
                 &json!({ "status": "unanswered", "reason": "aborted" }),
@@ -387,7 +413,16 @@ mod input_entries {
             }),
         )
         .await;
-        root.abort(&context(), None).await.unwrap();
+        // The abort answers only what it withdrew: the kept input is not among them.
+        let result = root.abort(&context(), None).await.unwrap();
+        assert_eq!(
+            result
+                .withdrawn
+                .iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>(),
+            [withdrawn.id()]
+        );
         assert_match_object(
             &wait(&withdrawn).await,
             &json!({ "status": "unanswered", "reason": "aborted" }),

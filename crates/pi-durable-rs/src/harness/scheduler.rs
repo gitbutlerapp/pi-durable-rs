@@ -49,12 +49,13 @@ use crate::errors::{ReadOnlySession, error_message};
 use crate::harness::agent::agent_hooks;
 use crate::harness::context::{ContextRange, advance_range, range_entry, read_context_from};
 use crate::harness::generation::ProviderSessions;
+use crate::harness::inbox::WithdrawnInput;
 use crate::harness::task_graph::BlockedListener;
 use crate::harness::telemetry::DURABLE_TELEMETRY_SCHEMA;
 use crate::harness::types::{
-    AbortTaskResult, Agent, AnyTask, ContextView, ConversationHandle, HookApi, OnWake,
-    RegistryReader, RegistrySnapshot, Scheduling, Settings, SettledTask, TaskInspection,
-    TaskInspectionState, Unsubscribe, Wake,
+    AbortTaskResult, Agent, AnyTask, ContextView, ConversationAbortResult, ConversationHandle,
+    HookApi, OnWake, RegistryReader, RegistrySnapshot, Scheduling, Settings, SettledTask,
+    TaskInspection, TaskInspectionState, Unsubscribe, Wake,
 };
 use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
 use crate::session::core_thread::{
@@ -368,7 +369,10 @@ pub type SettleOutcome = Arc<
 
 /// `TaskSchedulerOptions.withdrawInputs`.
 pub type WithdrawInputs = Arc<
-    dyn for<'a> Fn(&'a Transaction, ConversationId) -> BoxFuture<'a, Result<(), AbortReason>>
+    dyn for<'a> Fn(
+            &'a Transaction,
+            ConversationId,
+        ) -> BoxFuture<'a, Result<Vec<WithdrawnInput>, AbortReason>>
         + Send
         + Sync,
 >;
@@ -1308,13 +1312,13 @@ impl TaskScheduler {
     /// `Conversation.abort()`: in one commit, withdraw the queued inputs and mark every live non-background task that
     /// ordinary traversal from the conversation reaches; resolves once the scope is idle. With `background`, traversal
     /// crosses background boundaries, and the wait also covers every task it reached. The commit takes its place on
-    /// the line at the call.
+    /// the line at the call. Returns the inputs it withdrew.
     pub fn abort_conversation(
         &self,
         conversation_id: ConversationId,
         background: bool,
         context: &Context,
-    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+    ) -> BoxFuture<'static, Result<ConversationAbortResult, AbortReason>> {
         let this = self.arc();
         let reaching = self.session.commit_with(
             change(move |tx| {
@@ -1355,10 +1359,11 @@ impl TaskScheduler {
                     for mark in marks {
                         tx.set_task(mark)?;
                     }
+                    let mut withdrawn = Vec::new();
                     for id in withdraw {
-                        (this.withdraw_inputs)(tx, id).await?;
+                        withdrawn.extend((this.withdraw_inputs)(tx, id).await?);
                     }
-                    Ok(reached)
+                    Ok((reached, withdrawn))
                 }
                 .boxed()
             }),
@@ -1369,13 +1374,14 @@ impl TaskScheduler {
         let this = self.arc();
         let context = context.clone();
         async move {
-            let reached: Vec<TaskId> = reaching.await?;
+            let (reached, withdrawn): (Vec<TaskId>, Vec<WithdrawnInput>) = reaching.await?;
             if background {
                 for id in reached {
                     this.wait_for_task(id, &context).await?;
                 }
             }
-            this.wait_for_idle(Some(conversation_id), &context).await
+            this.wait_for_idle(Some(conversation_id), &context).await?;
+            Ok(ConversationAbortResult { withdrawn })
         }
         .boxed()
     }
@@ -7496,7 +7502,7 @@ mod tests {
             keeps_abandoned: Arc::new(|_| false),
             gated: Arc::new(|_| false),
             settle_outcome: Arc::new(|_, _, _| async { Ok(()) }.boxed()),
-            withdraw_inputs: Arc::new(|_, _| async { Ok(()) }.boxed()),
+            withdraw_inputs: Arc::new(|_, _| async { Ok(Vec::new()) }.boxed()),
             conversation: Arc::new(|_, _, _| async { Ok(None) }.boxed()),
             context: pi_durable_rs_chord::context::BACKGROUND_CONTEXT.clone(),
             read_only: None,

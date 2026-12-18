@@ -19,6 +19,7 @@ use pi_durable_rs_telemetry::TelemetryContext;
 use serde::{Deserialize, Serialize};
 
 use crate::env::{ExecutionEnv, ShellOutputSkip, ShellOutputWindow};
+use crate::harness::inbox::WithdrawnInput;
 use crate::harness::live::RunFailureReason;
 use crate::harness::scheduler::{
     BlockedReason, InvocationRuntime, TypedRuntime, to_json, typed_record,
@@ -384,6 +385,15 @@ impl std::fmt::Debug for AnyTask {
     }
 }
 
+/// What `Conversation.abort()` did besides marking tasks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConversationAbortResult {
+    /// The queued inputs it withdrew in its commit, settled `unanswered` with reason `aborted`: the conversation's and
+    /// those of the other conversations it reached, each conversation's in ID order. A host can hand them back to their
+    /// senders.
+    pub withdrawn: Vec<WithdrawnInput>,
+}
+
 /// Options of `Conversation.abort()`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ConversationAbortOptions {
@@ -416,7 +426,7 @@ pub trait ConversationHandle: Send + Sync {
         &self,
         context: &Context,
         options: Option<ConversationAbortOptions>,
-    ) -> BoxFuture<'static, Result<(), AbortReason>>;
+    ) -> BoxFuture<'static, Result<ConversationAbortResult, AbortReason>>;
     /// Resolve when the conversation's ordinary ownership scope has no live non-background task.
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
 }
@@ -2160,12 +2170,13 @@ pub trait Conversation: Send + Sync {
         context: &Context,
     ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>>;
     /// Withdraw queued inputs (queued writes stay), mark every live non-background task of the ordinary ownership
-    /// scope, signal them, and resolve once the scope is idle. Background subtrees survive unless `background` is set.
+    /// scope, signal them, and resolve once the scope is idle, with the inputs it withdrew. Background subtrees survive
+    /// unless `background` is set.
     fn abort(
         &self,
         context: &Context,
         options: Option<ConversationAbortOptions>,
-    ) -> BoxFuture<'static, Result<(), AbortReason>>;
+    ) -> BoxFuture<'static, Result<ConversationAbortResult, AbortReason>>;
     /// Resolve when the ordinary ownership scope has no live non-background task: this conversation and the
     /// conversations owned, transitively, by its non-background tasks.
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;

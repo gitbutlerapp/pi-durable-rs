@@ -2446,7 +2446,7 @@ mod owned_conversations_from_tools_and_supervisors {
                 .map(|_| ()),
         );
         ended(handle.wait_for_idle(&context()).await);
-        ended(handle.abort(&context(), None).await);
+        ended(handle.abort(&context(), None).await.map(|_| ()));
         ended(submission.wait(&context()).await.map(|_| ()));
         // Nothing was admitted or marked after the call ended.
         let child_conversation = harness

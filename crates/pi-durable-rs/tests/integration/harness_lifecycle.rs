@@ -1651,7 +1651,13 @@ mod scheduling_on_a_paused_harness {
                     .map(|result| result.map(|_| ()))
                     .boxed()
             }),
-            ("abort", |opened| opened.root.abort(&context(), None)),
+            ("abort", |opened| {
+                opened
+                    .root
+                    .abort(&context(), None)
+                    .map(|result| result.map(|_| ()))
+                    .boxed()
+            }),
             ("conversationIdle", |opened| {
                 opened.root.wait_for_idle(&context())
             }),

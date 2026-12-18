@@ -39,11 +39,11 @@ use crate::harness::tool::{gated_call, keeps_children};
 use crate::harness::types::{
     AbortSubmissionResult, AbortTaskResult, Agent, AgentChange, AgentState, AsToolRegistration,
     CommitValue, CompactionReason, ContextView, Conversation, ConversationAbortOptions,
-    ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationWatch, EnvBuilder,
-    EnvTarget, Harness, HarnessInspection, HarnessModels, HarnessOptions, HarnessSettings,
-    HarnessSettingsSource, OnReport, RegistryReader, RegistrySnapshot, RootOptions, SettledTask,
-    Submission, SubmissionAbortResult, SubmissionDraft, SubmissionDraftKind, ToolRegistration,
-    Wake,
+    ConversationAbortResult, ConversationCreateOptions, ConversationHandle, ConversationInit,
+    ConversationWatch, EnvBuilder, EnvTarget, Harness, HarnessInspection, HarnessModels,
+    HarnessOptions, HarnessSettings, HarnessSettingsSource, OnReport, RegistryReader,
+    RegistrySnapshot, RootOptions, SettledTask, Submission, SubmissionAbortResult, SubmissionDraft,
+    SubmissionDraftKind, ToolRegistration, Wake,
 };
 use crate::harness::usage::{USAGE_DOC, UsageState, add_usage_state};
 use crate::harness::util::{conversation_entries, scan_all};
@@ -278,7 +278,7 @@ impl Conversation for ConversationImpl {
         &self,
         context: &Context,
         options: Option<ConversationAbortOptions>,
-    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+    ) -> BoxFuture<'static, Result<ConversationAbortResult, AbortReason>> {
         crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.abort(&context, options));
         if let Err(error) = self.host.tasks.resume() {
             return failed(error);
@@ -1472,7 +1472,7 @@ impl ConversationHandle for BoundConversation {
         &self,
         context: &Context,
         options: Option<ConversationAbortOptions>,
-    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+    ) -> BoxFuture<'static, Result<ConversationAbortResult, AbortReason>> {
         crate::off_core!(self.submissions.core(), this = self.clone(), [context] => this.abort(&context, options));
         if let Err(error) = self.binding.check() {
             return failed(error);
