@@ -10,6 +10,7 @@ mod model_runtime_images;
 mod model_runtime_modify_models_compat;
 mod model_runtime_test_utils;
 mod models_store;
+mod provider_composer_routing;
 mod remote_catalog_provider;
 mod resolve_config_value;
 mod resource_loader;

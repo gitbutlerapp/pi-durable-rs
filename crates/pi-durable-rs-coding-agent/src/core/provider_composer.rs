@@ -23,14 +23,19 @@ use pi_durable_rs_ai::auth::types::{
     AuthPrompt, AuthPromptKind, AuthResult, AuthSelectOption, AuthType, Credential, ModelAuth,
     OAuthAuth, OAuthCredentials, ProviderAuth, ProviderAuthInteraction,
 };
+use pi_durable_rs_ai::classifier_api_registry::get_classifier_api_provider;
+use pi_durable_rs_ai::images_api_registry::{
+    ImagesApiProvider, ImagesError, get_images_api_provider,
+};
 use pi_durable_rs_ai::models::{ModelsPublication, Provider, RefreshModelsContext};
 use pi_durable_rs_ai::types::{
-    AnyModel, Api, AssistantMessageEventStream, BaseModel, ChatModelType, ClassifierModelType,
-    ImageModelOutput, ImageModelType, JsonObject, Model, ModelCost, ModelInputLimits,
+    AnyModel, Api, AssistantImages, AssistantMessageEventStream, BaseModel, ChatModelType,
+    ClassifierModel, ClassifierModelType, ImageModel, ImageModelOutput, ImageModelType,
+    ImagesContext, ImagesOptions, JsonObject, Model, ModelCost, ModelInputLimits,
     ModelInputModality, ModelPromptCache, ModelType, ProviderClassifier, ProviderEnv,
-    ProviderError, ProviderHeaders, ProviderImages, ProviderStreamOptions, ProviderStreams,
-    SamplingParams, SamplingParamsByThinkingLevel, SimpleStreamOptions, StreamFunction,
-    ThinkingLevelMap, TranscriptContext,
+    ProviderError, ProviderHeaders, ProviderImages, ProviderImagesOptions, ProviderStreamOptions,
+    ProviderStreams, SamplingParams, SamplingParamsByThinkingLevel, SimpleStreamOptions,
+    StreamFunction, ThinkingLevelMap, TranscriptContext,
 };
 use pi_durable_rs_ai::utils::event_stream::{LazySource, lazy_stream};
 use pi_durable_rs_ai::utils::model_operations::{
@@ -41,7 +46,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::core::model_config::{
-    ModelConfig, ModelsJsonModel, ModelsJsonModelOverride, ModelsJsonOAuth, ModelsJsonProvider,
+    ModelConfig, ModelsJsonChatModel, ModelsJsonClassifierModel, ModelsJsonClassifierModelOverride,
+    ModelsJsonImageModel, ModelsJsonImageModelOverride, ModelsJsonModel, ModelsJsonModelOverride,
+    ModelsJsonOAuth, ModelsJsonProvider, PartialModelCost,
 };
 use crate::core::resolve_config_value::{
     clear_config_value_cache, get_config_value_env_var_names, is_command_config_value,
@@ -736,17 +743,72 @@ fn merge_thinking_level_map(
     }
 }
 
-fn apply_model_override(model: &Model, override_: &ModelsJsonModelOverride) -> Model {
-    Model {
-        name: override_.name.clone().unwrap_or_else(|| model.name.clone()),
-        reasoning: override_.reasoning.unwrap_or(model.reasoning),
-        thinking_level_map: match &override_.thinking_level_map {
-            Some(map) => Some(merge_thinking_level_map(
-                model.thinking_level_map.as_ref(),
-                map,
-            )),
-            None => model.thinking_level_map.clone(),
+/// Applies the override for `model` from the map of its type: `modelOverrides` for chat models,
+/// `imageModelOverrides` and `classifierModelOverrides` for the others.
+fn apply_model_overrides(model: AnyModel, config: Option<&ModelsJsonProvider>) -> AnyModel {
+    let Some(config) = config else {
+        return model;
+    };
+    match model {
+        AnyModel::Chat(chat) => match config
+            .model_overrides
+            .as_ref()
+            .and_then(|overrides| overrides.get(&chat.id))
+        {
+            Some(override_) => AnyModel::Chat(apply_model_override(&chat, override_)),
+            None => AnyModel::Chat(chat),
         },
+        AnyModel::Image(image) => match config
+            .image_model_overrides
+            .as_ref()
+            .and_then(|overrides| overrides.get(&image.id))
+        {
+            Some(override_) => AnyModel::Image(apply_image_model_override(&image, override_)),
+            None => AnyModel::Image(image),
+        },
+        AnyModel::Classifier(classifier) => match config
+            .classifier_model_overrides
+            .as_ref()
+            .and_then(|overrides| overrides.get(&classifier.id))
+        {
+            Some(override_) => {
+                AnyModel::Classifier(apply_classifier_model_override(&classifier, override_))
+            }
+            None => AnyModel::Classifier(classifier),
+        },
+    }
+}
+
+/// An override's cost over a model's, rate by rate.
+fn override_cost(cost: &ModelCost, override_: Option<&PartialModelCost>) -> ModelCost {
+    match override_ {
+        Some(override_) => ModelCost {
+            input: override_.input.unwrap_or(cost.input),
+            output: override_.output.unwrap_or(cost.output),
+            cache_read: override_.cache_read.unwrap_or(cost.cache_read),
+            cache_write: override_.cache_write.unwrap_or(cost.cache_write),
+            image_output: override_.image_output.or(cost.image_output),
+            tiers: override_.tiers.clone().or_else(|| cost.tiers.clone()),
+        },
+        None => cost.clone(),
+    }
+}
+
+/// `{ ...base, ...override }` of two JSON objects.
+fn spread_objects(base: Option<&JsonObject>, override_: &JsonObject) -> JsonObject {
+    let mut merged = base.cloned().unwrap_or_default();
+    for (key, value) in override_ {
+        merged.insert(key.clone(), value.clone());
+    }
+    merged
+}
+
+fn apply_image_model_override(
+    model: &ImageModel,
+    override_: &ModelsJsonImageModelOverride,
+) -> ImageModel {
+    ImageModel {
+        name: override_.name.clone().unwrap_or_else(|| model.name.clone()),
         input: override_
             .input
             .clone()
@@ -755,16 +817,58 @@ fn apply_model_override(model: &Model, override_: &ModelsJsonModelOverride) -> M
             model.input_limits.as_ref(),
             override_.input_limits.as_ref(),
         ),
-        cost: match &override_.cost {
-            Some(cost) => ModelCost {
-                input: cost.input.unwrap_or(model.cost.input),
-                output: cost.output.unwrap_or(model.cost.output),
-                cache_read: cost.cache_read.unwrap_or(model.cost.cache_read),
-                cache_write: cost.cache_write.unwrap_or(model.cost.cache_write),
-                image_output: cost.image_output.or(model.cost.image_output),
-                tiers: cost.tiers.clone().or_else(|| model.cost.tiers.clone()),
-            },
-            None => model.cost.clone(),
+        cost: override_cost(&model.cost, override_.cost.as_ref()),
+        output: override_
+            .output
+            .clone()
+            .unwrap_or_else(|| model.output.clone()),
+        ..model.clone()
+    }
+}
+
+fn apply_classifier_model_override(
+    model: &ClassifierModel,
+    override_: &ModelsJsonClassifierModelOverride,
+) -> ClassifierModel {
+    ClassifierModel {
+        name: override_.name.clone().unwrap_or_else(|| model.name.clone()),
+        input: override_
+            .input
+            .clone()
+            .unwrap_or_else(|| model.input.clone()),
+        input_limits: merge_input_limits(
+            model.input_limits.as_ref(),
+            override_.input_limits.as_ref(),
+        ),
+        cost: override_cost(&model.cost, override_.cost.as_ref()),
+        context_window: override_.context_window.unwrap_or(model.context_window),
+        compat: match &override_.compat {
+            Some(compat) => Some(spread_objects(model.compat.as_ref(), compat)),
+            None => model.compat.clone(),
+        },
+        ..model.clone()
+    }
+}
+
+fn apply_model_override(model: &Model, override_: &ModelsJsonModelOverride) -> Model {
+    Model {
+        name: override_.name.clone().unwrap_or_else(|| model.name.clone()),
+        input: override_
+            .input
+            .clone()
+            .unwrap_or_else(|| model.input.clone()),
+        input_limits: merge_input_limits(
+            model.input_limits.as_ref(),
+            override_.input_limits.as_ref(),
+        ),
+        cost: override_cost(&model.cost, override_.cost.as_ref()),
+        reasoning: override_.reasoning.unwrap_or(model.reasoning),
+        thinking_level_map: match &override_.thinking_level_map {
+            Some(map) => Some(merge_thinking_level_map(
+                model.thinking_level_map.as_ref(),
+                map,
+            )),
+            None => model.thinking_level_map.clone(),
         },
         prompt_cache: match &override_.prompt_cache {
             Some(prompt_cache) => {
@@ -797,12 +901,57 @@ fn apply_model_override(model: &Model, override_: &ModelsJsonModelOverride) -> M
     }
 }
 
+/// Builds the model a models entry declares. `models` are the provider's models so far, for defaults.
 fn model_from_json(
     provider_id: &str,
     definition: &ModelsJsonModel,
     provider_config: &ModelsJsonProvider,
-    defaults: Option<&Model>,
+    models: &[AnyModel],
+    extension: Option<&ProviderConfigInput>,
+) -> Result<AnyModel, ProviderComposeError> {
+    match definition {
+        ModelsJsonModel::Chat(definition) => {
+            chat_model_from_json(provider_id, definition, provider_config, models, extension)
+                .map(AnyModel::Chat)
+        }
+        ModelsJsonModel::Image(image) => {
+            let endpoint =
+                non_chat_endpoint(provider_id, definition, provider_config, models, extension)?;
+            Ok(AnyModel::Image(image_model_from_json(
+                provider_id,
+                image,
+                endpoint,
+            )))
+        }
+        ModelsJsonModel::Classifier(classifier) => {
+            let endpoint =
+                non_chat_endpoint(provider_id, definition, provider_config, models, extension)?;
+            Ok(AnyModel::Classifier(classifier_model_from_json(
+                provider_id,
+                classifier,
+                provider_config,
+                endpoint,
+            )))
+        }
+    }
+}
+
+fn chat_model_from_json(
+    provider_id: &str,
+    definition: &ModelsJsonChatModel,
+    provider_config: &ModelsJsonProvider,
+    models: &[AnyModel],
+    extension: Option<&ProviderConfigInput>,
 ) -> Result<Model, ProviderComposeError> {
+    let defaults = match find_model_defaults(
+        models,
+        ModelType::Chat,
+        &definition.id,
+        definition.api.as_deref().or(provider_config.api.as_deref()),
+    ) {
+        Some(AnyModel::Chat(model)) => Some(model),
+        _ => None,
+    };
     let api = truthy(definition.api.as_deref())
         .or(truthy(provider_config.api.as_deref()))
         .or(defaults.and_then(|defaults| truthy(Some(&defaults.api))));
@@ -812,6 +961,7 @@ fn model_from_json(
             definition.id
         )));
     };
+    check_api_type(provider_id, &definition.id, ModelType::Chat, api, extension)?;
     let base_url = definition
         .base_url
         .as_deref()
@@ -854,7 +1004,7 @@ fn model_from_json(
         input: definition
             .input
             .clone()
-            .unwrap_or_else(|| vec![ModelInputModality::Text]),
+            .unwrap_or_else(|| Vec::from([ModelInputModality::Text])),
         input_limits: definition.input_limits.clone(),
         cost: definition.cost.clone().unwrap_or_default(),
         prompt_cache: definition.prompt_cache.clone(),
@@ -870,45 +1020,208 @@ fn model_from_json(
     })
 }
 
-fn find_model_defaults(models: &[AnyModel], model_id: &str, api: Option<&str>) -> Option<Model> {
-    let chat_models: Vec<&Model> = models
-        .iter()
-        .filter_map(|model| match model {
-            AnyModel::Chat(model) => Some(model),
-            _ => None,
-        })
-        .collect();
-    chat_models
-        .iter()
-        .find(|model| model.id == model_id)
-        .or_else(|| truthy(api).and_then(|api| chat_models.iter().find(|model| model.api == api)))
-        .or_else(|| {
-            chat_models
-                .iter()
-                .find(|model| model.api == "openai-completions")
-        })
-        .or_else(|| chat_models.first())
-        .map(|model| (*model).clone())
+/// Where an image or classifier entry sends requests: its api and base URL. They come from the entry or provider
+/// config, or from the model of the same type and ID it replaces; never from another model, which a catalog
+/// refresh may drop.
+struct NonChatEndpoint {
+    api: String,
+    base_url: String,
 }
 
-fn find_extension_model_defaults<'a>(
+fn non_chat_endpoint(
+    provider_id: &str,
+    definition: &ModelsJsonModel,
+    provider_config: &ModelsJsonProvider,
+    models: &[AnyModel],
+    extension: Option<&ProviderConfigInput>,
+) -> Result<NonChatEndpoint, ProviderComposeError> {
+    let model_type = definition.model_type();
+    let id = definition.id();
+    let replaced = models
+        .iter()
+        .find(|model| is_model_type(model, model_type) && model.id() == id);
+    let Some(api) = truthy(definition.api()).or(replaced.map(BaseModel::api)) else {
+        return Err(compose_error(format!(
+            "Provider {provider_id}, model {id}: no \"api\" specified. Set it on the {} model.",
+            model_type_name(model_type)
+        )));
+    };
+    check_api_type(provider_id, id, model_type, api, extension)?;
+    let base_url = truthy(definition.base_url())
+        .or(truthy(provider_config.base_url.as_deref()))
+        .or(replaced.map(BaseModel::base_url));
+    let Some(base_url) = base_url else {
+        return Err(compose_error(format!(
+            "Provider {provider_id}, model {id}: no \"baseUrl\" specified. Set it on the model or the provider."
+        )));
+    };
+    Ok(NonChatEndpoint {
+        api: api.to_owned(),
+        base_url: base_url.to_owned(),
+    })
+}
+
+fn image_model_from_json(
+    provider_id: &str,
+    definition: &ModelsJsonImageModel,
+    endpoint: NonChatEndpoint,
+) -> ImageModel {
+    ImageModel {
+        id: definition.id.clone(),
+        name: definition
+            .name
+            .clone()
+            .unwrap_or_else(|| definition.id.clone()),
+        api: endpoint.api,
+        provider: provider_id.to_owned(),
+        base_url: endpoint.base_url,
+        input: definition
+            .input
+            .clone()
+            .unwrap_or_else(|| Vec::from([ModelInputModality::Text])),
+        input_limits: definition.input_limits.clone(),
+        cost: definition.cost.clone().unwrap_or_default(),
+        headers: None,
+        rank: None,
+        label: None,
+        r#type: ImageModelType::Image,
+        output: definition
+            .output
+            .clone()
+            .unwrap_or_else(|| Vec::from([ImageModelOutput::Image])),
+    }
+}
+
+fn classifier_model_from_json(
+    provider_id: &str,
+    definition: &ModelsJsonClassifierModel,
+    provider_config: &ModelsJsonProvider,
+    endpoint: NonChatEndpoint,
+) -> ClassifierModel {
+    let provider_compat = system_one_compat(provider_config.compat.as_ref());
+    let compat = match (provider_compat, &definition.compat) {
+        (None, None) => None,
+        (provider_compat, Some(compat)) => Some(spread_objects(provider_compat.as_ref(), compat)),
+        (Some(provider_compat), None) => Some(provider_compat),
+    };
+    ClassifierModel {
+        id: definition.id.clone(),
+        name: definition
+            .name
+            .clone()
+            .unwrap_or_else(|| definition.id.clone()),
+        api: endpoint.api,
+        provider: provider_id.to_owned(),
+        base_url: endpoint.base_url,
+        input: definition
+            .input
+            .clone()
+            .unwrap_or_else(|| Vec::from([ModelInputModality::Text])),
+        input_limits: definition.input_limits.clone(),
+        cost: definition.cost.clone().unwrap_or_default(),
+        headers: None,
+        rank: None,
+        label: None,
+        r#type: ClassifierModelType::Classifier,
+        context_window: definition.context_window,
+        compat,
+    }
+}
+
+/// The System One fields of a provider's compat, the only ones classifier models read; `None` without any.
+fn system_one_compat(compat: Option<&JsonObject>) -> Option<JsonObject> {
+    // ProviderCompat is the union of every API's compat; these two fields are System One's.
+    let compat = compat?;
+    let picked: JsonObject = ["imageInput", "sendImageOptInHeader"]
+        .into_iter()
+        .filter_map(|key| Some((key.to_owned(), compat.get(key)?.clone())))
+        .collect();
+    (!picked.is_empty()).then_some(picked)
+}
+
+fn model_type_name(model_type: ModelType) -> &'static str {
+    match model_type {
+        ModelType::Chat => "chat",
+        ModelType::Image => "image",
+        ModelType::Classifier => "classifier",
+    }
+}
+
+/// Whether pi-ai's registry or the extension implements `api` for models of `model_type`.
+fn implements_api_for(
+    model_type: ModelType,
+    api: &str,
+    extension: Option<&ProviderConfigInput>,
+) -> bool {
+    match model_type {
+        ModelType::Chat => {
+            get_api_provider(api).is_some()
+                || extension.is_some_and(|extension| {
+                    extension.stream_simple.is_some() && extension.api.as_deref() == Some(api)
+                })
+        }
+        ModelType::Image => {
+            get_images_api_provider(api).is_some()
+                || extension
+                    .and_then(|extension| extension.images.as_ref())
+                    .is_some_and(|images| images.contains_key(api))
+        }
+        ModelType::Classifier => {
+            get_classifier_api_provider(api).is_some()
+                || extension
+                    .and_then(|extension| extension.classifiers.as_ref())
+                    .is_some_and(|classifiers| classifiers.contains_key(api))
+        }
+    }
+}
+
+/// Rejects a model whose api is a built-in API of another model type, unless the extension implements it
+/// for this type: `{ "type": "image", "api": "typesafe-system-one" }` could never generate an image.
+fn check_api_type(
+    provider_id: &str,
+    model_id: &str,
+    model_type: ModelType,
+    api: &str,
+    extension: Option<&ProviderConfigInput>,
+) -> Result<(), ProviderComposeError> {
+    if implements_api_for(model_type, api, extension) {
+        return Ok(());
+    }
+    let other_type = [ModelType::Chat, ModelType::Image, ModelType::Classifier]
+        .into_iter()
+        .find(|candidate| {
+            *candidate != model_type && implements_api_for(*candidate, api, extension)
+        });
+    let Some(other_type) = other_type else {
+        return Ok(());
+    };
+    let (article, fix) = match other_type {
+        ModelType::Chat => ("a chat", "Remove \"type\" or set it to \"chat\"".to_owned()),
+        ModelType::Image => ("an image", "Set \"type\": \"image\"".to_owned()),
+        ModelType::Classifier => ("a classifier", "Set \"type\": \"classifier\"".to_owned()),
+    };
+    Err(compose_error(format!(
+        "Provider {provider_id}, model {model_id}: \"{api}\" is {article} API. {fix}."
+    )))
+}
+
+/// The provider model a new definition takes missing fields from: same type and ID, else same api, else any.
+fn find_model_defaults<'a>(
     models: &'a [AnyModel],
-    definition: &ProviderModelConfig,
+    model_type: ModelType,
+    model_id: &str,
+    api: Option<&str>,
 ) -> Option<&'a AnyModel> {
-    let r#type = definition.model_type();
     let candidates: Vec<&AnyModel> = models
         .iter()
-        .filter(|model| is_model_type(model, r#type))
+        .filter(|model| is_model_type(model, model_type))
         .collect();
     candidates
         .iter()
-        .find(|model| model.id() == definition.id())
+        .find(|model| model.id() == model_id)
+        .or_else(|| truthy(api).and_then(|api| candidates.iter().find(|model| model.api() == api)))
         .or_else(|| {
-            truthy(definition.api())
-                .and_then(|api| candidates.iter().find(|model| model.api() == api))
-        })
-        .or_else(|| {
-            (r#type == ModelType::Chat)
+            (model_type == ModelType::Chat)
                 .then(|| {
                     candidates
                         .iter()
@@ -927,7 +1240,7 @@ fn extension_model_from_definition(
     definition: &ProviderModelConfig,
 ) -> Result<AnyModel, ProviderComposeError> {
     let r#type = definition.model_type();
-    let defaults = find_extension_model_defaults(models, definition);
+    let defaults = find_model_defaults(models, r#type, definition.id(), definition.api());
     let api = definition
         .api()
         .or(if r#type == ModelType::Chat {
@@ -947,6 +1260,7 @@ fn extension_model_from_definition(
             }
         )));
     };
+    check_api_type(provider_id, definition.id(), r#type, api, Some(config))?;
     let base_url = definition
         .base_url()
         .or(config.base_url.as_deref())
@@ -981,6 +1295,7 @@ fn apply_models_json(
     provider_id: &str,
     base_models: &[AnyModel],
     config: Option<&ModelsJsonProvider>,
+    extension: Option<&ProviderConfigInput>,
 ) -> Result<Vec<AnyModel>, ProviderComposeError> {
     let Some(config) = config else {
         return Ok(base_models.to_vec());
@@ -993,7 +1308,15 @@ fn apply_models_json(
     let has_overrides = config
         .model_overrides
         .as_ref()
-        .is_some_and(|overrides| !overrides.is_empty());
+        .is_some_and(|overrides| !overrides.is_empty())
+        || config
+            .image_model_overrides
+            .as_ref()
+            .is_some_and(|overrides| !overrides.is_empty())
+        || config
+            .classifier_model_overrides
+            .as_ref()
+            .is_some_and(|overrides| !overrides.is_empty());
     if config.models.as_ref().is_none_or(Vec::is_empty)
         && truthy(config.base_url.as_deref()).is_none()
         && config.headers.is_none()
@@ -1004,10 +1327,12 @@ fn apply_models_json(
         && config.auth_header.is_none()
     {
         return Err(compose_error(format!(
-            "Provider {provider_id}: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", or \"models\"."
+            "Provider {provider_id}: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", \"imageModelOverrides\", \"classifierModelOverrides\", or \"models\"."
         )));
     }
 
+    // Classifier APIs read their own compat fields, such as how a System One service takes images.
+    let classifier_compat = system_one_compat(config.compat.as_ref());
     let mut models: Vec<AnyModel> = base_models
         .iter()
         .map(|model| {
@@ -1025,14 +1350,10 @@ fn apply_models_json(
                 AnyModel::Chat(chat) => {
                     chat.compat = merge_compat(chat.compat.as_ref(), config.compat.as_ref());
                 }
-                // Classifier APIs read their own compat fields, such as how a System One service takes images.
                 AnyModel::Classifier(classifier) => {
-                    if let Some(compat) = &config.compat {
-                        let mut merged = classifier.compat.clone().unwrap_or_default();
-                        for (key, value) in compat {
-                            merged.insert(key.clone(), value.clone());
-                        }
-                        classifier.compat = Some(merged);
+                    if let Some(compat) = &classifier_compat {
+                        classifier.compat =
+                            Some(spread_objects(classifier.compat.as_ref(), compat));
                     }
                 }
                 AnyModel::Image(_) => {}
@@ -1041,20 +1362,10 @@ fn apply_models_json(
         })
         .collect();
     for definition in config.models.iter().flatten() {
-        let existing_index = models
-            .iter()
-            .position(|model| is_model_type(model, ModelType::Chat) && model.id() == definition.id);
-        let defaults = find_model_defaults(
-            &models,
-            &definition.id,
-            definition.api.as_deref().or(config.api.as_deref()),
-        );
-        let model = AnyModel::Chat(model_from_json(
-            provider_id,
-            definition,
-            config,
-            defaults.as_ref(),
-        )?);
+        let existing_index = models.iter().position(|model| {
+            is_model_type(model, definition.model_type()) && model.id() == definition.id()
+        });
+        let model = model_from_json(provider_id, definition, config, &models, extension)?;
         match existing_index {
             Some(index) => models[index] = model,
             None => models.push(model),
@@ -1518,36 +1829,50 @@ fn raw_model_headers(
     config: Option<&ModelsJsonProvider>,
     extension: Option<&ProviderConfigInput>,
 ) -> Option<ProviderEnv> {
-    // models.json definitions and overrides are chat-only. Extension definitions
-    // are matched by operation and id so colliding models cannot share headers.
-    let is_chat = is_model_type(model, ModelType::Chat);
-    let chat_definition = if is_chat {
-        config
-            .and_then(|config| config.models.as_ref())
-            .and_then(|models| models.iter().find(|entry| entry.id == model.id()))
-    } else {
-        None
-    };
+    // Definitions are matched by type and id, so a chat and a classifier model with the same id do not
+    // share headers; the last definition of a model is the one that builds it. Override headers apply
+    // last, as override metadata does.
+    let model_type = model.model_type();
+    let definition = config
+        .and_then(|config| config.models.as_ref())
+        .and_then(|models| {
+            models
+                .iter()
+                .rfind(|entry| entry.model_type() == model_type && entry.id() == model.id())
+        });
     let extension_model = extension
         .and_then(|extension| extension.models.as_ref())
         .and_then(|models| {
             models
                 .iter()
-                .find(|entry| entry.model_type() == model.model_type() && entry.id() == model.id())
+                .rfind(|entry| entry.model_type() == model_type && entry.id() == model.id())
         });
-    let override_headers = if is_chat {
-        config
-            .and_then(|config| config.model_overrides.as_ref())
-            .and_then(|overrides| overrides.get(model.id()))
-            .and_then(|override_| override_.headers.as_ref())
-    } else {
-        None
-    };
+    let override_headers = config.and_then(|config| match model_type {
+        ModelType::Chat => config
+            .model_overrides
+            .as_ref()?
+            .get(model.id())?
+            .headers
+            .as_ref(),
+        ModelType::Image => config
+            .image_model_overrides
+            .as_ref()?
+            .get(model.id())?
+            .headers
+            .as_ref(),
+        ModelType::Classifier => config
+            .classifier_model_overrides
+            .as_ref()?
+            .get(model.id())?
+            .headers
+            .as_ref(),
+    });
     let mut headers = ProviderEnv::new();
-    for (name, value) in override_headers
+    for (name, value) in definition
+        .and_then(ModelsJsonModel::headers)
         .into_iter()
-        .chain(chat_definition.and_then(|definition| definition.headers.as_ref()))
         .chain(extension_model.and_then(ProviderModelConfig::headers))
+        .chain(override_headers)
         .flatten()
     {
         headers.insert(name.clone(), value.clone());
@@ -1568,7 +1893,12 @@ pub fn validate_extension_provider(
     }
     apply_extension(
         provider_id,
-        &apply_models_json(provider_id, &get_all_provider_models(base)?, models_config)?,
+        &apply_models_json(
+            provider_id,
+            &get_all_provider_models(base)?,
+            models_config,
+            Some(extension),
+        )?,
         Some(extension),
         None,
     )?;
@@ -1596,13 +1926,14 @@ impl Composition {
                 &self.provider_id,
                 &get_all_provider_models(self.base.as_deref())?,
                 self.config.as_deref(),
+                self.extension.as_deref(),
             )?,
             self.extension.as_deref(),
             refreshed,
         )
     }
 
-    // models.json modelOverrides are the topmost user-config layer: they apply once,
+    // models.json model overrides are the topmost user-config layer: they apply once,
     // after custom-model upserts, extension model replacement, and legacy OAuth projection.
     fn get_all_models(&self) -> Result<Vec<AnyModel>, ProviderComposeError> {
         let refreshed = self.refreshed_extension_models.read().clone();
@@ -1632,33 +1963,43 @@ impl Composition {
                 .chain(other)
                 .collect();
         }
-        let overrides = self
-            .config
-            .as_ref()
-            .and_then(|config| config.model_overrides.as_ref());
         Ok(models
             .into_iter()
-            .map(|model| {
-                match (
-                    &model,
-                    overrides.and_then(|overrides| overrides.get(model.id())),
-                ) {
-                    (AnyModel::Chat(chat), Some(override_)) => {
-                        AnyModel::Chat(apply_model_override(chat, override_))
-                    }
-                    _ => model,
-                }
-            })
+            .map(|model| apply_model_overrides(model, self.config.as_deref()))
             .collect())
     }
 
-    fn supports_base_api(&self, model: &Model) -> Result<bool, ProviderError> {
+    /// The base implements an api it lists for the model's type, or one it has a model of that type on. The
+    /// second check routes a provider that lists no apis by the models it has.
+    fn base_implements(&self, model_type: ModelType, api: &str) -> Result<bool, ProviderError> {
         let Some(base) = &self.base else {
             return Ok(false);
         };
-        Ok((base.get_models)()?
+        let listed = match model_type {
+            ModelType::Chat => base.chat_apis.as_ref(),
+            ModelType::Image => base.image_apis.as_ref(),
+            ModelType::Classifier => base.classifier_apis.as_ref(),
+        };
+        if listed.is_some_and(|listed| listed.iter().any(|listed| listed == api)) {
+            return Ok(true);
+        }
+        Ok(base
+            .all_models()?
             .iter()
-            .any(|entry| entry.api == model.api))
+            .any(|entry| entry.model_type() == model_type && entry.api() == api))
+    }
+
+    /// Whether a layer can hold models of `model_type`, so the composed provider needs its operation.
+    fn holds(&self, model_type: ModelType) -> bool {
+        self.config
+            .as_ref()
+            .and_then(|config| config.models.as_ref())
+            .is_some_and(|models| models.iter().any(|entry| entry.model_type() == model_type))
+            || self.extension.as_ref().is_some_and(|extension| {
+                extension.models.as_ref().is_some_and(|models| {
+                    models.iter().any(|entry| entry.model_type() == model_type)
+                }) || extension.refresh_models.is_some()
+            })
     }
 }
 
@@ -1715,7 +2056,7 @@ fn stream_with(
                 )));
             }
             if let Some(base) = &composition.base
-                && composition.supports_base_api(&requested)?
+                && composition.base_implements(ModelType::Chat, &requested.api)?
             {
                 return Ok(LazySource::from(match request {
                     StreamRequest::Simple(options) => {
@@ -1739,6 +2080,32 @@ fn stream_with(
         None,
         signal,
     )
+}
+
+/// Generates images through an implementation of pi-ai's image registry, as the provider's `generate_images`.
+fn generate_with_images_api(
+    implementation: ImagesApiProvider,
+    model: &ImageModel,
+    context: &ImagesContext,
+    options: Option<ImagesOptions>,
+) -> BoxFuture<'static, Result<AssistantImages, ProviderError>> {
+    let generated = (implementation.generate_images)(
+        model.clone(),
+        context.clone(),
+        options.map(|base| ProviderImagesOptions {
+            base,
+            extra: JsonObject::new(),
+        }),
+    );
+    async move {
+        generated.await.map_err(|error| match error {
+            ImagesError::Provider(error) => error,
+            error @ (ImagesError::MismatchedApi { .. } | ImagesError::NoProvider(_)) => {
+                Box::new(error) as ProviderError
+            }
+        })
+    }
+    .boxed()
 }
 
 /// Compose built-in, models.json, and extension layers without reading credentials.
@@ -1913,23 +2280,40 @@ pub fn compose_model_provider(
         stream_simple,
         fetch_deferred: base.as_ref().and_then(|base| base.fetch_deferred.clone()),
         cancel_deferred: base.as_ref().and_then(|base| base.cancel_deferred.clone()),
+        chat_apis: None,
+        image_apis: None,
         generate_images: None,
+        classifier_apis: None,
         classify: None,
     };
 
+    // Order, as for chat: the extension's implementation of the model's api, the base provider's if it
+    // implements that api (it may adapt requests, such as Cloudflare's account placeholder), pi-ai's built-in
+    // one. The methods exist only when a layer can hold models of that type, so a chat-only provider has none.
     let extension_images = extension
         .as_ref()
         .and_then(|extension| extension.images.clone())
         .unwrap_or_default();
     let generate_images = base.as_ref().and_then(|base| base.generate_images.clone());
-    if generate_images.is_some() || !extension_images.is_empty() {
+    if generate_images.is_some()
+        || !extension_images.is_empty()
+        || composition.holds(ModelType::Image)
+    {
         let provider_id = provider_id.to_owned();
+        let composition = composition.clone();
         provider.generate_images = Some(Arc::new(move |model, context, options| {
             if let Some(implementation) = extension_images.get(&model.api) {
                 return (implementation.generate_images)(model, context, options);
             }
             if let Some(generate_images) = &generate_images {
-                return generate_images(model, context, options);
+                match composition.base_implements(ModelType::Image, &model.api) {
+                    Ok(true) => return generate_images(model, context, options),
+                    Ok(false) => {}
+                    Err(error) => return async move { Err(error) }.boxed(),
+                }
+            }
+            if let Some(implementation) = get_images_api_provider(&model.api) {
+                return generate_with_images_api(implementation, model, context, options);
             }
             let error = compose_error(format!(
                 "Provider {provider_id} has no image implementation for \"{}\"",
@@ -1944,14 +2328,25 @@ pub fn compose_model_provider(
         .and_then(|extension| extension.classifiers.clone())
         .unwrap_or_default();
     let classify = base.as_ref().and_then(|base| base.classify.clone());
-    if classify.is_some() || !extension_classifiers.is_empty() {
+    if classify.is_some()
+        || !extension_classifiers.is_empty()
+        || composition.holds(ModelType::Classifier)
+    {
         let provider_id = provider_id.to_owned();
+        let composition = composition.clone();
         provider.classify = Some(Arc::new(move |model, context, options| {
             if let Some(implementation) = extension_classifiers.get(&model.api) {
                 return (implementation.classify)(model, context, options);
             }
             if let Some(classify) = &classify {
-                return classify(model, context, options);
+                match composition.base_implements(ModelType::Classifier, &model.api) {
+                    Ok(true) => return classify(model, context, options),
+                    Ok(false) => {}
+                    Err(error) => return async move { Err(error) }.boxed(),
+                }
+            }
+            if let Some(implementation) = get_classifier_api_provider(&model.api) {
+                return (implementation.classify)(model, context, options);
             }
             let error = compose_error(format!(
                 "Provider {provider_id} has no classifier implementation for \"{}\"",
@@ -2210,6 +2605,7 @@ mod tests {
             "p",
             &get_all_provider_models(Some(&base)).unwrap(),
             Some(&provider_config),
+            None,
         )
         .unwrap();
         let ids: Vec<&str> = models.iter().map(|model| model.id()).collect();
@@ -2234,23 +2630,25 @@ mod tests {
             )
         );
 
-        let error = apply_models_json("p", &[], Some(&config(json!({ "name": "x" })))).unwrap_err();
+        let error =
+            apply_models_json("p", &[], Some(&config(json!({ "name": "x" }))), None).unwrap_err();
         assert_eq!(
             error.0,
-            "Provider p: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", or \"models\"."
+            "Provider p: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", \"imageModelOverrides\", \"classifierModelOverrides\", or \"models\"."
         );
         let error = apply_models_json(
             "p",
             &[],
             Some(&config(json!({ "models": [{ "id": "m" }] }))),
+            None,
         )
         .unwrap_err();
         assert_eq!(
             error.0,
             "Provider p, model m: no \"api\" specified. Set at provider or model level."
         );
-        let error =
-            apply_models_json("p", &[], Some(&config(json!({ "oauth": "radius" })))).unwrap_err();
+        let error = apply_models_json("p", &[], Some(&config(json!({ "oauth": "radius" }))), None)
+            .unwrap_err();
         assert_eq!(
             error.0,
             "Provider p: \"baseUrl\" is required when \"oauth\" is set."

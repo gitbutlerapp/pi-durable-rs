@@ -11,16 +11,22 @@ mod modelruntime_classifiers {
     use parking_lot::Mutex;
     use serde_json::{Map, Value, json};
 
-    use pi_durable_rs_ai::auth::types::AuthOperationOptions;
-    use pi_durable_rs_ai::models::{Models, ModelsOptions};
+    use indexmap::IndexMap;
+    use pi_durable_rs_ai::auth::types::{
+        ApiKeyAuth, AuthOperationOptions, AuthResult, ModelAuth, ProviderAuth,
+    };
+    use pi_durable_rs_ai::models::{CreateProviderOptions, Models, ModelsOptions, create_provider};
     use pi_durable_rs_ai::models_store::InMemoryModelsStore;
     use pi_durable_rs_ai::types::{
-        AnyModel, ClassifierContext, ClassifierModel, ClassifierOptions, ClassifierStopReason,
-        FetchFunction, ModelType,
+        AnyModel, BaseModel, ClassifierContext, ClassifierModel, ClassifierOptions,
+        ClassifierResult, ClassifierStopReason, FetchFunction, ModelType, ProviderClassifier,
     };
     use pi_durable_rs_coding_agent::core::auth_storage::AuthStorage;
     use pi_durable_rs_coding_agent::core::model_runtime::{
         CreateModelRuntimeOptions, ModelRuntime,
+    };
+    use pi_durable_rs_coding_agent::core::provider_composer::{
+        ProviderConfigInput, ProviderModelConfig,
     };
 
     fn context_json() -> Value {
@@ -283,5 +289,492 @@ mod modelruntime_classifiers {
             ]))
         );
         assert!(!request.headers.contains_key("typesafe-danger-zone-images"));
+    }
+
+    fn approval_fetch(urls: Arc<Mutex<Vec<String>>>) -> FetchFunction {
+        Arc::new(move |request: reqwest::Request| {
+            urls.lock().push(request.url().to_string());
+            async {
+                Ok(json_response(
+                    json!({ "answers": { "approved": { "type": "noul", "noul": 0.8 } } }),
+                ))
+            }
+            .boxed()
+        })
+    }
+
+    fn fetch_options(fetch: FetchFunction) -> Option<ModelsOptions<ClassifierOptions>> {
+        let mut options = ClassifierOptions::default();
+        options.base.fetch = Some(fetch);
+        Some(ModelsOptions::from(options))
+    }
+
+    fn compat(value: Value) -> Option<Map<String, Value>> {
+        value.as_object().cloned()
+    }
+
+    // #12140
+    #[tokio::test]
+    async fn declares_a_classifier_on_a_custom_provider_next_to_a_chat_model_with_the_same_id() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "home": {
+                    "baseUrl": "http://grace:4000/v1",
+                    "api": "openai-completions",
+                    "apiKey": "home-key",
+                    "models": [
+                        { "id": "gemma4" },
+                        { "type": "classifier", "id": "gemma4", "api": "typesafe-system-one", "contextWindow": 32768 },
+                    ],
+                },
+            },
+        })))
+        .await;
+        assert_eq!(runtime.get_error(), None);
+        assert_eq!(
+            runtime.get_model("home", "gemma4").map(|model| model.api),
+            Some("openai-completions".to_owned())
+        );
+        let gemma = classifier(&runtime, "home", "gemma4");
+        assert_eq!(gemma.api, "typesafe-system-one");
+        assert_eq!(gemma.context_window, 32768.0);
+
+        // pi-ai's built-in typesafe-system-one implementation serves a provider that has none.
+        let requests: Arc<Mutex<Vec<CapturedRequest>>> = Arc::default();
+        let result = runtime
+            .classify(
+                &gemma,
+                &context(),
+                fetch_options(recording_fetch(requests.clone())),
+            )
+            .await;
+        assert_eq!(result.error_message, None);
+        assert_eq!(
+            serde_json::to_value(&result.answers["approved"]).unwrap(),
+            json!({ "type": "bool", "probability": 0.8 })
+        );
+        let requests = requests.lock().clone();
+        let sent: Vec<(&str, Option<&str>)> = requests
+            .iter()
+            .map(|request| {
+                (
+                    request.url.as_str(),
+                    request
+                        .headers
+                        .get("authorization")
+                        .and_then(|value| value.to_str().ok()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            sent,
+            [("http://grace:4000/v1/systemone", Some("Bearer home-key"))]
+        );
+    }
+
+    /// The error of a runtime created with `models_json`.
+    async fn models_json_error(models_json: Value) -> String {
+        create_runtime(Some(models_json))
+            .await
+            .get_error()
+            .unwrap_or_default()
+    }
+
+    // #12140
+    #[tokio::test]
+    async fn rejects_an_entry_without_type_on_a_classifier_api() {
+        let error = models_json_error(json!({
+            "providers": {
+                "home": {
+                    "baseUrl": "http://grace:4000/v1",
+                    "apiKey": "home-key",
+                    "models": [{ "id": "my-jev", "api": "typesafe-system-one" }],
+                },
+            },
+        }))
+        .await;
+        assert!(
+            error.contains(
+                "\"typesafe-system-one\" is a classifier API. Set \"type\": \"classifier\"."
+            ),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn replaces_a_built_in_classifier_with_an_entry_of_the_same_type_and_id() {
+        let built_in = classifier(
+            &create_runtime(None).await.runtime,
+            "typesafe",
+            "jev-latest",
+        );
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "typesafe": {
+                    "models": [
+                        { "type": "classifier", "id": "jev-latest", "name": "Jev (local)", "contextWindow": 1000 },
+                    ],
+                },
+            },
+        })))
+        .await;
+        let jevs: Vec<AnyModel> = runtime
+            .get_models_of_type(ModelType::Classifier, Some("typesafe"))
+            .into_iter()
+            .filter(|model| model.id() == "jev-latest")
+            .collect();
+        assert_eq!(jevs.len(), 1);
+        // api and baseUrl come from the built-in model it replaces.
+        let jev = classifier(&runtime, "typesafe", "jev-latest");
+        assert_eq!(jev.name, "Jev (local)");
+        assert_eq!(jev.api, built_in.api);
+        assert_eq!(jev.base_url, built_in.base_url);
+        assert_eq!(jev.context_window, 1000.0);
+    }
+
+    // #11223
+    #[tokio::test]
+    async fn applies_classifier_model_overrides_including_headers() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "typesafe": {
+                    "classifierModelOverrides": {
+                        "jev-latest": {
+                            "name": "Jev (renamed)",
+                            "contextWindow": 2000,
+                            "inputLimits": { "images": { "maxPerRequest": 2 } },
+                            "headers": { "X-Classifier": "yes" },
+                        },
+                    },
+                },
+            },
+        })))
+        .await;
+        let jev = classifier(&runtime, "typesafe", "jev-latest");
+        assert_eq!(jev.name, "Jev (renamed)");
+        assert_eq!(jev.context_window, 2000.0);
+        assert_eq!(
+            jev.input_limits
+                .and_then(|limits| limits.images)
+                .and_then(|images| images.max_per_request),
+            Some(2.0)
+        );
+
+        let request = capture_image_request(&runtime, "typesafe", "jev-latest").await;
+        assert_eq!(
+            request
+                .headers
+                .get("x-classifier")
+                .and_then(|value| value.to_str().ok()),
+            Some("yes")
+        );
+    }
+
+    #[tokio::test]
+    async fn applies_model_overrides_to_chat_models_only() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "typesafe": {
+                    "modelOverrides": { "jev-latest": { "name": "Chat name", "headers": { "X-Chat": "yes" } } },
+                },
+            },
+        })))
+        .await;
+        assert_ne!(
+            classifier(&runtime, "typesafe", "jev-latest").name,
+            "Chat name"
+        );
+
+        let request = capture_image_request(&runtime, "typesafe", "jev-latest").await;
+        assert!(!request.headers.contains_key("x-chat"));
+    }
+
+    #[tokio::test]
+    async fn requires_api_on_a_new_classifier_entry() {
+        let error = models_json_error(json!({
+            "providers": {
+                "typesafe": { "models": [{ "type": "classifier", "id": "jev-next", "contextWindow": 1000 }] },
+            },
+        }))
+        .await;
+        assert!(
+            error.contains("no \"api\" specified. Set it on the classifier model."),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_a_built_in_api_of_another_model_type() {
+        let error = models_json_error(json!({
+            "providers": {
+                "home": {
+                    "baseUrl": "http://grace:4000/v1",
+                    "apiKey": "home-key",
+                    "models": [
+                        { "type": "classifier", "id": "chatty", "api": "anthropic-messages", "contextWindow": 1000 },
+                    ],
+                },
+            },
+        }))
+        .await;
+        assert!(
+            error.contains(
+                "\"anthropic-messages\" is a chat API. Remove \"type\" or set it to \"chat\"."
+            ),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_built_in_classifier_compat_alone_for_provider_compat_without_system_one_fields()
+    {
+        let before = classifier(
+            &create_runtime(None).await.runtime,
+            "typesafe",
+            "jev-latest",
+        );
+        let runtime = create_runtime(Some(json!({
+            "providers": { "typesafe": { "compat": { "supportsStore": false } } },
+        })))
+        .await;
+        assert_eq!(
+            classifier(&runtime, "typesafe", "jev-latest").compat,
+            before.compat
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_an_extension_chat_model_on_a_classifier_api_without_its_own_stream_simple() {
+        let runtime = create_runtime(None).await;
+        let error = runtime
+            .register_provider(
+                "ext-chat",
+                ProviderConfigInput {
+                    base_url: Some("https://ext.test/v1".to_owned()),
+                    api_key: Some("ext-key".to_owned()),
+                    api: Some("typesafe-system-one".to_owned()),
+                    models: Some(Vec::from([serde_json::from_value::<ProviderModelConfig>(
+                        json!({
+                            "id": "jev",
+                            "name": "Jev",
+                            "reasoning": false,
+                            "input": ["text"],
+                            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                            "contextWindow": 1000,
+                            "maxTokens": 100,
+                        }),
+                    )
+                    .unwrap()])),
+                    ..ProviderConfigInput::default()
+                },
+            )
+            .unwrap_err();
+        assert!(
+            error.0.contains(
+                "\"typesafe-system-one\" is a classifier API. Set \"type\": \"classifier\"."
+            ),
+            "{}",
+            error.0
+        );
+    }
+
+    #[tokio::test]
+    async fn gives_classifier_models_only_the_system_one_fields_of_the_provider_compat() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "home": {
+                    "baseUrl": "http://grace:4000/v1",
+                    "apiKey": "home-key",
+                    "compat": { "supportsStore": false, "imageInput": "state-image-urls" },
+                    "models": [
+                        { "type": "classifier", "id": "jev", "api": "typesafe-system-one", "contextWindow": 1000 },
+                    ],
+                },
+            },
+        })))
+        .await;
+        assert_eq!(
+            classifier(&runtime, "home", "jev").compat,
+            compat(json!({ "imageInput": "state-image-urls" }))
+        );
+    }
+
+    #[tokio::test]
+    async fn reports_an_unknown_classifier_api_instead_of_sending_it_to_the_base_provider() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "typesafe": {
+                    "models": [
+                        {
+                            "type": "classifier",
+                            "id": "typo",
+                            "api": "openai-decision",
+                            "baseUrl": "https://x.test",
+                            "contextWindow": 1000,
+                        },
+                    ],
+                },
+            },
+        })))
+        .await;
+        runtime
+            .set_runtime_api_key("typesafe", "secret", none())
+            .await
+            .unwrap();
+        let urls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let result = runtime
+            .classify(
+                &classifier(&runtime, "typesafe", "typo"),
+                &context(),
+                fetch_options(approval_fetch(urls.clone())),
+            )
+            .await;
+        assert!(urls.lock().is_empty());
+        let error = result.error_message.unwrap_or_default();
+        assert!(
+            error.contains("has no classifier implementation for \"openai-decision\""),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn lets_override_headers_win_over_extension_model_headers() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "ext-jev": { "classifierModelOverrides": { "jev": { "headers": { "X-Route": "replacement" } } } },
+            },
+        })))
+        .await;
+        // The extension brings no classifiers map: pi-ai's built-in typesafe-system-one serves the model.
+        runtime
+            .register_provider(
+                "ext-jev",
+                ProviderConfigInput {
+                    base_url: Some("https://ext.test/v1".to_owned()),
+                    api_key: Some("ext-key".to_owned()),
+                    models: Some(Vec::from([serde_json::from_value::<ProviderModelConfig>(
+                        json!({
+                            "type": "classifier",
+                            "id": "jev",
+                            "name": "Jev",
+                            "api": "typesafe-system-one",
+                            "input": ["text", "image"],
+                            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                            "contextWindow": 1000,
+                            "headers": { "X-Route": "original" },
+                        }),
+                    )
+                    .unwrap()])),
+                    ..ProviderConfigInput::default()
+                },
+            )
+            .unwrap();
+
+        let request = capture_image_request(&runtime, "ext-jev", "jev").await;
+        assert_eq!(request.url, "https://ext.test/v1/systemone");
+        assert_eq!(
+            request
+                .headers
+                .get("x-route")
+                .and_then(|value| value.to_str().ok()),
+            Some("replacement")
+        );
+    }
+
+    /// An api-key auth method that always resolves `key`.
+    fn fixed_key_auth(key: &'static str) -> ProviderAuth {
+        ProviderAuth {
+            api_key: Some(ApiKeyAuth {
+                name: "Native key".to_owned(),
+                login: None,
+                check: None,
+                resolve: Arc::new(move |_input| {
+                    async move {
+                        Ok(Some(AuthResult {
+                            auth: ModelAuth {
+                                api_key: Some(key.to_owned()),
+                                ..ModelAuth::default()
+                            },
+                            ..AuthResult::default()
+                        }))
+                    }
+                    .boxed()
+                }),
+            }),
+            oauth: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn uses_the_base_provider_s_classifier_implementation_only_for_the_apis_it_lists() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "native": {
+                    "models": [
+                        {
+                            "type": "classifier",
+                            "id": "tuned",
+                            "api": "test-native-classifier",
+                            "baseUrl": "https://native.test/v1",
+                            "contextWindow": 1000,
+                        },
+                        {
+                            "type": "classifier",
+                            "id": "jev-direct",
+                            "api": "typesafe-system-one",
+                            "baseUrl": "https://jev.test/v1",
+                            "contextWindow": 1000,
+                        },
+                    ],
+                },
+            },
+        })))
+        .await;
+        let native_calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let recorded = native_calls.clone();
+        runtime
+            .register_native_provider(
+                create_provider(CreateProviderOptions {
+                    id: "native".to_owned(),
+                    auth: fixed_key_auth("native-key"),
+                    classifiers: Some(IndexMap::from([(
+                        "test-native-classifier".to_owned(),
+                        ProviderClassifier {
+                            classify: Arc::new(move |model, _context, _options| {
+                                recorded.lock().push(model.id.clone());
+                                let result = ClassifierResult {
+                                    api: model.api.clone(),
+                                    provider: model.provider.clone(),
+                                    model: model.id.clone(),
+                                    ..ClassifierResult::default()
+                                };
+                                async move { Ok(result) }.boxed()
+                            }),
+                        },
+                    )])),
+                    ..CreateProviderOptions::default()
+                })
+                .unwrap(),
+            )
+            .unwrap();
+        let urls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let tuned = runtime
+            .classify(
+                &classifier(&runtime, "native", "tuned"),
+                &context(),
+                fetch_options(approval_fetch(urls.clone())),
+            )
+            .await;
+        assert_eq!(tuned.error_message, None);
+        let direct = runtime
+            .classify(
+                &classifier(&runtime, "native", "jev-direct"),
+                &context(),
+                fetch_options(approval_fetch(urls.clone())),
+            )
+            .await;
+        assert_eq!(direct.error_message, None);
+        assert_eq!(*native_calls.lock(), ["tuned"]);
+        assert_eq!(*urls.lock(), ["https://jev.test/v1/systemone"]);
     }
 }

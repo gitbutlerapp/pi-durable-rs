@@ -16,6 +16,7 @@
 pub mod api;
 pub mod auth;
 pub mod cache_warming;
+pub mod classifier_api_registry;
 pub mod env_api_keys;
 pub mod image_models;
 pub mod images;

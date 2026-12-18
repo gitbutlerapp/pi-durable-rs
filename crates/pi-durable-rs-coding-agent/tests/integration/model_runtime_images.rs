@@ -12,14 +12,15 @@ mod modelruntime_image_generation {
     use pi_durable_rs_ai::auth::types::{
         ApiKeyAuth, AuthOperationOptions, AuthResult, ModelAuth, ProviderAuth,
     };
+    use pi_durable_rs_ai::images_api_registry::{ImagesApiProvider, register_images_api_provider};
     use pi_durable_rs_ai::models::{
         AuthTarget, CreateProviderOptions, Models, ModelsOptions, create_provider,
     };
     use pi_durable_rs_ai::models_store::InMemoryModelsStore;
     use pi_durable_rs_ai::types::{
         AnyModel, AssistantImages, BaseModel, ClassifierContext, ClassifierModel, ClassifierResult,
-        ClassifierStopReason, ImageModel, ImagesContext, ImagesOptions, ImagesStopReason, Model,
-        ModelType, ProviderClassifier, ProviderHeaders, ProviderImages,
+        ClassifierStopReason, ImageModel, ImageModelOutput, ImagesContext, ImagesOptions,
+        ImagesStopReason, Model, ModelType, ProviderClassifier, ProviderHeaders, ProviderImages,
     };
     use pi_durable_rs_ai::utils::model_operations::is_model_type;
     use pi_durable_rs_coding_agent::core::auth_storage::AuthStorage;
@@ -599,5 +600,208 @@ mod modelruntime_image_generation {
                 .get_provider("typesafe")
                 .is_some_and(|provider| provider.classify.is_some())
         );
+    }
+
+    /// Registers `api` in pi-ai's image registry with an implementation that records the base URL of each model it
+    /// generates for.
+    fn register_recording_images_api(api: &str) -> Arc<Mutex<Vec<String>>> {
+        let base_urls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let recorded = base_urls.clone();
+        register_images_api_provider(
+            ImagesApiProvider {
+                api: api.to_owned(),
+                generate_images: Arc::new(move |model, _context, _options| {
+                    recorded.lock().push(model.base_url.clone());
+                    let result = ok_image_result(&model);
+                    async move { Ok(result) }.boxed()
+                }),
+            },
+            None,
+        );
+        base_urls
+    }
+
+    fn image(runtime: &ModelRuntime, provider: &str, id: &str) -> ImageModel {
+        match runtime.get_model_of_type(ModelType::Image, provider, id) {
+            Some(AnyModel::Image(model)) => model,
+            other => panic!("expected the image model {provider}/{id}, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn declares_an_image_model_on_a_custom_provider() {
+        let base_urls = register_recording_images_api("test-studio-images");
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "studio": {
+                    "baseUrl": "https://studio.test/api/v1",
+                    "apiKey": "studio-key",
+                    "models": [
+                        {
+                            "type": "image",
+                            "id": "flux",
+                            "api": "test-studio-images",
+                            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                        },
+                    ],
+                },
+            },
+        })))
+        .await;
+        assert_eq!(runtime.get_error(), None);
+        assert_eq!(runtime.get_models(Some("studio")), Vec::<Model>::new());
+        let flux = image(&runtime, "studio", "flux");
+        assert_eq!(flux.api, "test-studio-images");
+        assert_eq!(flux.output, [ImageModelOutput::Image]);
+
+        // pi-ai's image registry serves a provider that has no implementation of its own.
+        let result = runtime.generate_images(&flux, &context(), None).await;
+        assert_eq!(result.error_message, None);
+        assert_eq!(
+            serde_json::to_value(&result.output).unwrap(),
+            json!([{ "type": "image", "data": "aGk=", "mimeType": "image/png" }])
+        );
+        assert_eq!(*base_urls.lock(), ["https://studio.test/api/v1"]);
+    }
+
+    #[tokio::test]
+    async fn overrides_a_chat_model_and_an_image_model_with_the_same_id_separately() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "studio": {
+                    "baseUrl": "https://studio.test/api/v1",
+                    "apiKey": "studio-key",
+                    "models": [
+                        { "id": "shared", "api": "openai-completions" },
+                        { "type": "image", "id": "shared", "api": "test-images" },
+                    ],
+                    "modelOverrides": { "shared": { "name": "Renamed chat" } },
+                    "imageModelOverrides": { "shared": { "name": "Renamed image" } },
+                },
+            },
+        })))
+        .await;
+        assert_eq!(runtime.get_error(), None);
+        assert_eq!(image(&runtime, "studio", "shared").name, "Renamed image");
+        assert_eq!(
+            runtime
+                .get_model("studio", "shared")
+                .map(|model| model.name),
+            Some("Renamed chat".to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_an_image_model_on_a_classifier_api() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "studio": {
+                    "baseUrl": "https://studio.test/api/v1",
+                    "apiKey": "studio-key",
+                    "models": [{ "type": "image", "id": "flux", "api": "typesafe-system-one" }],
+                },
+            },
+        })))
+        .await;
+        let error = runtime.get_error().unwrap_or_default();
+        assert!(
+            error.contains(
+                "\"typesafe-system-one\" is a classifier API. Set \"type\": \"classifier\"."
+            ),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_registered_image_apis_for_extension_image_models_without_an_implementation()
+     {
+        let base_urls = register_recording_images_api("test-extension-fallback-images");
+        let runtime = create_runtime(None).await;
+        let mut flux = image_model_json("ignored", "flux");
+        flux["api"] = json!("test-extension-fallback-images");
+        flux.as_object_mut().unwrap().shift_remove("baseUrl");
+        runtime
+            .register_provider(
+                "ext-images",
+                ProviderConfigInput {
+                    base_url: Some("https://ext.test/v1".to_owned()),
+                    api_key: Some("ext-key".to_owned()),
+                    models: Some(Vec::from([serde_json::from_value::<ProviderModelConfig>(
+                        flux,
+                    )
+                    .unwrap()])),
+                    ..ProviderConfigInput::default()
+                },
+            )
+            .unwrap();
+        let result = runtime
+            .generate_images(&image(&runtime, "ext-images", "flux"), &context(), None)
+            .await;
+        assert_eq!(result.error_message, None);
+        assert_eq!(*base_urls.lock(), ["https://ext.test/v1"]);
+    }
+
+    #[tokio::test]
+    async fn uses_the_base_provider_s_classifier_for_an_api_it_lists_even_with_no_model_on_it_yet()
+    {
+        // A provider that discovers its models later starts with none; its own implementation must still win
+        // over pi-ai's generic one for a models.json entry on that api.
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "native": {
+                    "baseUrl": "https://native.test/v1",
+                    "models": [
+                        { "type": "classifier", "id": "jev", "api": "typesafe-system-one", "contextWindow": 1000 },
+                    ],
+                },
+            },
+        })))
+        .await;
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let recorded = calls.clone();
+        runtime
+            .register_native_provider(
+                create_provider(CreateProviderOptions {
+                    id: "native".to_owned(),
+                    auth: ProviderAuth {
+                        api_key: Some(ApiKeyAuth {
+                            name: "Native key".to_owned(),
+                            login: None,
+                            check: None,
+                            resolve: Arc::new(|_input| {
+                                async { Ok(Some(AuthResult::default())) }.boxed()
+                            }),
+                        }),
+                        oauth: None,
+                    },
+                    classifiers: Some(IndexMap::from([(
+                        "typesafe-system-one".to_owned(),
+                        ProviderClassifier {
+                            classify: Arc::new(move |model, _context, _options| {
+                                recorded.lock().push(model.id.clone());
+                                let result = ClassifierResult {
+                                    api: model.api.clone(),
+                                    provider: model.provider.clone(),
+                                    model: model.id.clone(),
+                                    stop_reason: ClassifierStopReason::Stop,
+                                    ..ClassifierResult::default()
+                                };
+                                async move { Ok(result) }.boxed()
+                            }),
+                        },
+                    )])),
+                    ..CreateProviderOptions::default()
+                })
+                .unwrap(),
+            )
+            .unwrap();
+        let Some(AnyModel::Classifier(jev)) =
+            runtime.get_model_of_type(ModelType::Classifier, "native", "jev")
+        else {
+            panic!("expected the classifier model");
+        };
+        let result = runtime.classify(&jev, &classifier_context(), None).await;
+        assert_eq!(result.error_message, None);
+        assert_eq!(*calls.lock(), ["jev"]);
     }
 }

@@ -6,7 +6,10 @@
 
 use std::sync::LazyLock;
 
-use pi_durable_rs_ai::providers::compat_schema::PROVIDER_COMPAT_SCHEMA as PROVIDER_COMPAT_JSON_SCHEMA;
+use pi_durable_rs_ai::providers::compat_schema::{
+    PROVIDER_COMPAT_SCHEMA as PROVIDER_COMPAT_JSON_SCHEMA,
+    SYSTEM_ONE_COMPAT_SCHEMA as SYSTEM_ONE_COMPAT_JSON_SCHEMA,
+};
 use pi_durable_rs_ai::providers::model_schema::{
     MODEL_COST_SCHEMA as MODEL_COST_JSON_SCHEMA,
     MODEL_INPUT_LIMITS_SCHEMA as MODEL_INPUT_LIMITS_JSON_SCHEMA,
@@ -19,6 +22,8 @@ use serde_json::Value;
 
 pub static PROVIDER_COMPAT_SCHEMA: LazyLock<Value> =
     LazyLock::new(|| PROVIDER_COMPAT_JSON_SCHEMA.as_value().clone());
+pub static SYSTEM_ONE_COMPAT_SCHEMA: LazyLock<Value> =
+    LazyLock::new(|| SYSTEM_ONE_COMPAT_JSON_SCHEMA.as_value().clone());
 pub static MODEL_COST_SCHEMA: LazyLock<Value> =
     LazyLock::new(|| MODEL_COST_JSON_SCHEMA.as_value().clone());
 pub static MODEL_INPUT_LIMITS_SCHEMA: LazyLock<Value> =

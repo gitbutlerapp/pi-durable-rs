@@ -13,7 +13,8 @@ use std::sync::{Arc, LazyLock};
 
 use indexmap::IndexMap;
 use pi_durable_rs_ai::types::{
-    JsonObject, ModelCost, ModelCostTier, ModelInputLimits, ModelInputModality, ModelPromptCache,
+    ChatModelType, ClassifierModelType, ImageModelOutput, ImageModelType, JsonObject, ModelCost,
+    ModelCostTier, ModelInputLimits, ModelInputModality, ModelPromptCache, ModelType,
     SamplingParams, SamplingParamsByThinkingLevel, ThinkingLevelMap,
 };
 use pi_durable_rs_schema::typebox_errors::{self, TypeBoxError};
@@ -25,7 +26,7 @@ use crate::core::auth_storage::ErrnoException;
 use crate::core::pi_ai_schemas::{
     MODEL_COST_SCHEMA, MODEL_INPUT_LIMITS_SCHEMA, MODEL_INPUT_MODALITY_SCHEMA,
     MODEL_PROMPT_CACHE_SCHEMA, PARTIAL_MODEL_COST_SCHEMA, PROVIDER_COMPAT_SCHEMA,
-    THINKING_LEVEL_MAP_SCHEMA,
+    SYSTEM_ONE_COMPAT_SCHEMA, THINKING_LEVEL_MAP_SCHEMA,
 };
 use crate::utils::paths::{PathInputOptions, normalize_path};
 use crate::utils::text::strip_bom;
@@ -103,22 +104,82 @@ mod model_field_descriptions {
     pub const REASONING: &str = "Whether the model supports thinking.";
     pub const CONTEXT_WINDOW: &str = "Context window in tokens.";
     pub const MAX_TOKENS: &str = "Maximum output tokens.";
+    pub const OUTPUT: &str =
+        "Output modalities. Must include \"image\"; \"text\" means the model can also return text.";
 }
 
-fn model_definition_schema() -> Value {
-    use model_field_descriptions as d;
+/// An image model's output modalities, with the default a models entry fills in.
+fn model_output_schema(with_default: bool) -> Value {
+    let mut schema = json!({
+        "type": "array",
+        "items": {
+            "anyOf": [
+                { "const": "text", "type": "string" },
+                { "const": "image", "type": "string" },
+            ]
+        },
+        "contains": { "const": "image", "type": "string" },
+        "description": model_field_descriptions::OUTPUT,
+    });
+    if with_default {
+        schema["default"] = json!(["image"]);
+    }
+    schema
+}
+
+/// The schema of a models entry: its `type` field, the ID and name every entry has, its api, then `rest`.
+fn model_definition_object(
+    type_schema: Value,
+    api_schema: Value,
+    rest: Value,
+    required: &[&str],
+) -> Value {
+    let mut properties = JsonObject::new();
+    properties.insert("type".to_owned(), type_schema);
+    properties.insert(
+        "id".to_owned(),
+        json!({ "type": "string", "minLength": 1, "description": "Model ID sent to the API." }),
+    );
+    properties.insert(
+        "name".to_owned(),
+        json!({ "type": "string", "minLength": 1, "description": model_field_descriptions::NAME }),
+    );
+    properties.insert("api".to_owned(), api_schema);
+    // The other fields every models entry has, whatever its type.
+    properties.insert(
+        "baseUrl".to_owned(),
+        json!({ "type": "string", "minLength": 1, "description": "Overrides the provider baseUrl." }),
+    );
+    properties.insert(
+        "input".to_owned(),
+        json!({ "type": "array", "items": *MODEL_INPUT_MODALITY_SCHEMA, "default": ["text"] }),
+    );
+    properties.insert("inputLimits".to_owned(), MODEL_INPUT_LIMITS_SCHEMA.clone());
+    properties.insert("cost".to_owned(), MODEL_COST_SCHEMA.clone());
+    properties.insert("headers".to_owned(), headers_schema());
+    if let Value::Object(rest) = rest {
+        properties.extend(rest);
+    }
+    json!({ "type": "object", "properties": properties, "required": required })
+}
+
+/// The api of image and classifier entries: the provider api describes its chat models.
+fn non_chat_api_schema() -> Value {
     json!({
-        "type": "object",
-        "properties": {
-            "id": { "type": "string", "minLength": 1, "description": "Model ID sent to the API." },
-            "name": { "type": "string", "minLength": 1, "description": d::NAME },
-            "api": { "type": "string", "minLength": 1, "description": "Overrides the provider api." },
-            "baseUrl": { "type": "string", "minLength": 1, "description": "Overrides the provider baseUrl." },
+        "type": "string",
+        "minLength": 1,
+        "description": "API for this model. Required unless the entry replaces the provider's model of the same type and ID, whose api it then keeps; the provider api applies to chat models only."
+    })
+}
+
+fn chat_model_definition_schema() -> Value {
+    use model_field_descriptions as d;
+    model_definition_object(
+        json!({ "const": "chat", "type": "string", "default": "chat", "description": "A chat model." }),
+        json!({ "type": "string", "minLength": 1, "description": "Overrides the provider api." }),
+        json!({
             "reasoning": { "type": "boolean", "default": false, "description": d::REASONING },
             "thinkingLevelMap": *THINKING_LEVEL_MAP_SCHEMA,
-            "input": { "type": "array", "items": *MODEL_INPUT_MODALITY_SCHEMA, "default": ["text"] },
-            "inputLimits": *MODEL_INPUT_LIMITS_SCHEMA,
-            "cost": *MODEL_COST_SCHEMA,
             "promptCache": *MODEL_PROMPT_CACHE_SCHEMA,
             "contextWindow": {
                 "type": "number", "exclusiveMinimum": 0, "default": 128000, "description": d::CONTEXT_WINDOW
@@ -128,11 +189,64 @@ fn model_definition_schema() -> Value {
             },
             "samplingParams": sampling_params_field_schema(),
             "samplingParamsByThinkingLevel": sampling_params_by_thinking_level_schema(),
-            "headers": headers_schema(),
             "compat": *PROVIDER_COMPAT_SCHEMA,
-        },
-        "required": ["id"]
+        }),
+        &["id"],
+    )
+}
+
+fn image_model_definition_schema() -> Value {
+    model_definition_object(
+        json!({ "const": "image", "type": "string", "description": "An image generation model." }),
+        non_chat_api_schema(),
+        json!({ "output": model_output_schema(true) }),
+        &["type", "id"],
+    )
+}
+
+fn classifier_model_definition_schema() -> Value {
+    model_definition_object(
+        json!({ "const": "classifier", "type": "string", "description": "A decision model." }),
+        non_chat_api_schema(),
+        json!({
+            "contextWindow": {
+                "type": "number", "exclusiveMinimum": 0, "description": model_field_descriptions::CONTEXT_WINDOW
+            },
+            "compat": *SYSTEM_ONE_COMPAT_SCHEMA,
+        }),
+        &["type", "id", "contextWindow"],
+    )
+}
+
+fn model_definition_schema() -> Value {
+    json!({
+        "anyOf": [
+            chat_model_definition_schema(),
+            image_model_definition_schema(),
+            classifier_model_definition_schema(),
+        ]
     })
+}
+
+/// The schema of a model override: the fields every model type has, with `rest` among them in its place.
+fn model_override_object(rest: Value) -> Value {
+    use model_field_descriptions as d;
+    let mut properties = JsonObject::new();
+    properties.insert(
+        "name".to_owned(),
+        json!({ "type": "string", "minLength": 1, "description": d::NAME }),
+    );
+    properties.insert(
+        "input".to_owned(),
+        json!({ "type": "array", "items": *MODEL_INPUT_MODALITY_SCHEMA }),
+    );
+    properties.insert("inputLimits".to_owned(), MODEL_INPUT_LIMITS_SCHEMA.clone());
+    properties.insert("cost".to_owned(), PARTIAL_MODEL_COST_SCHEMA.clone());
+    properties.insert("headers".to_owned(), headers_schema());
+    if let Value::Object(rest) = rest {
+        properties.extend(rest);
+    }
+    json!({ "type": "object", "properties": properties })
 }
 
 fn model_override_schema() -> Value {
@@ -157,7 +271,21 @@ fn model_override_schema() -> Value {
     })
 }
 
-fn provider_config_schema() -> Value {
+fn image_model_override_schema() -> Value {
+    model_override_object(json!({ "output": model_output_schema(false) }))
+}
+
+fn classifier_model_override_schema() -> Value {
+    model_override_object(json!({
+        "contextWindow": {
+            "type": "number", "exclusiveMinimum": 0, "description": model_field_descriptions::CONTEXT_WINDOW
+        },
+        "compat": *SYSTEM_ONE_COMPAT_SCHEMA,
+    }))
+}
+
+/// The schema of a provider: its own fields, then `models` and the model override maps.
+fn provider_object(models_schema: Value) -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -175,7 +303,7 @@ fn provider_config_schema() -> Value {
             "api": {
                 "type": "string",
                 "minLength": 1,
-                "description": "API for the provider's models, such as \"openai-completions\", \"openai-responses\", \"anthropic-messages\", or \"google-generative-ai\"."
+                "description": "API for the provider's chat models, such as \"openai-completions\", \"openai-responses\", \"anthropic-messages\", or \"google-generative-ai\"."
             },
             "oauth": { "const": "radius", "type": "string", "description": "OAuth login flow. Requires baseUrl." },
             "headers": headers_schema(),
@@ -185,36 +313,72 @@ fn provider_config_schema() -> Value {
                 "default": false,
                 "description": "Whether to send the resolved API key as Authorization: Bearer."
             },
-            "models": { "type": "array", "items": model_definition_schema() },
+            "models": models_schema,
             "modelOverrides": { "type": "object", "patternProperties": { "^.*$": model_override_schema() } },
+            "imageModelOverrides": {
+                "type": "object",
+                "patternProperties": { "^.*$": image_model_override_schema() }
+            },
+            "classifierModelOverrides": {
+                "type": "object",
+                "patternProperties": { "^.*$": classifier_model_override_schema() }
+            },
         }
     })
 }
 
-/// `ModelsConfigSchema`.
-pub static MODELS_CONFIG_SCHEMA: LazyLock<Value> = LazyLock::new(|| {
+fn provider_config_schema() -> Value {
+    provider_object(json!({ "type": "array", "items": model_definition_schema() }))
+}
+
+fn models_config_object(provider_schema: Value) -> Value {
     json!({
         "type": "object",
         "properties": {
             "$schema": { "type": "string" },
-            "providers": { "type": "object", "patternProperties": { "^.*$": provider_config_schema() } },
+            "providers": { "type": "object", "patternProperties": { "^.*$": provider_schema } },
         },
         "required": ["providers"]
     })
-});
+}
+
+/// `ModelsConfigSchema`.
+pub static MODELS_CONFIG_SCHEMA: LazyLock<Value> =
+    LazyLock::new(|| models_config_object(provider_config_schema()));
+
+/// models.json with its models entries left open. Each entry matches one of three schemas; errors are reported
+/// against the one its `type` selects, not against all three.
+fn models_config_shape_schema() -> Value {
+    models_config_object(provider_object(json!({ "type": "array", "items": {} })))
+}
+
+/// The schemas of models entries, one per model type.
+pub struct ModelsJsonModelSchemas {
+    pub chat: Value,
+    pub image: Value,
+    pub classifier: Value,
+}
 
 /// Entry schemas rendered into docs/models-configuration.md.
 pub struct ModelsJsonSchemas {
     pub provider: Value,
-    pub model: Value,
+    pub models: ModelsJsonModelSchemas,
     pub model_override: Value,
+    pub image_model_override: Value,
+    pub classifier_model_override: Value,
 }
 
 /// `ModelsJsonSchemas`.
 pub static MODELS_JSON_SCHEMAS: LazyLock<ModelsJsonSchemas> = LazyLock::new(|| ModelsJsonSchemas {
     provider: provider_config_schema(),
-    model: model_definition_schema(),
+    models: ModelsJsonModelSchemas {
+        chat: chat_model_definition_schema(),
+        image: image_model_definition_schema(),
+        classifier: classifier_model_definition_schema(),
+    },
     model_override: model_override_schema(),
+    image_model_override: image_model_override_schema(),
+    classifier_model_override: classifier_model_override_schema(),
 });
 
 /// `ModelCostSchema` with every field optional (`Partial<ModelCost>`).
@@ -235,10 +399,12 @@ pub struct PartialModelCost {
     pub tiers: Option<Vec<ModelCostTier>>,
 }
 
-/// `Static<typeof ModelDefinitionSchema>`.
+/// A models entry of a chat model, the default type.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ModelsJsonModel {
+pub struct ModelsJsonChatModel {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<ChatModelType>,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -247,15 +413,17 @@ pub struct ModelsJsonModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thinking_level_map: Option<ThinkingLevelMap>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub input: Option<Vec<ModelInputModality>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_limits: Option<ModelInputLimits>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<ModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_level_map: Option<ThinkingLevelMap>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_cache: Option<ModelPromptCache>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -267,9 +435,143 @@ pub struct ModelsJsonModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sampling_params_by_thinking_level: Option<SamplingParamsByThinkingLevel>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+}
+
+/// A models entry of an image generation model.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonImageModel {
+    pub r#type: ImageModelType,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Vec<ModelInputModality>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<Vec<ImageModelOutput>>,
+}
+
+/// A models entry of a decision model.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonClassifierModel {
+    pub r#type: ClassifierModelType,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Vec<ModelInputModality>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    pub context_window: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub compat: Option<JsonObject>,
+}
+
+/// `Static<typeof ModelDefinitionSchema>`: a models entry, of the type its `type` field names.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "models entries are read once per load, as a list"
+)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum ModelsJsonModel {
+    Chat(ModelsJsonChatModel),
+    Image(ModelsJsonImageModel),
+    Classifier(ModelsJsonClassifierModel),
+}
+
+impl ModelsJsonModel {
+    /// `definition.type ?? "chat"`.
+    pub fn model_type(&self) -> ModelType {
+        match self {
+            ModelsJsonModel::Chat(_) => ModelType::Chat,
+            ModelsJsonModel::Image(_) => ModelType::Image,
+            ModelsJsonModel::Classifier(_) => ModelType::Classifier,
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            ModelsJsonModel::Chat(model) => &model.id,
+            ModelsJsonModel::Image(model) => &model.id,
+            ModelsJsonModel::Classifier(model) => &model.id,
+        }
+    }
+
+    pub fn api(&self) -> Option<&str> {
+        match self {
+            ModelsJsonModel::Chat(model) => model.api.as_deref(),
+            ModelsJsonModel::Image(model) => model.api.as_deref(),
+            ModelsJsonModel::Classifier(model) => model.api.as_deref(),
+        }
+    }
+
+    pub fn base_url(&self) -> Option<&str> {
+        match self {
+            ModelsJsonModel::Chat(model) => model.base_url.as_deref(),
+            ModelsJsonModel::Image(model) => model.base_url.as_deref(),
+            ModelsJsonModel::Classifier(model) => model.base_url.as_deref(),
+        }
+    }
+
+    pub fn headers(&self) -> Option<&IndexMap<String, String>> {
+        match self {
+            ModelsJsonModel::Chat(model) => model.headers.as_ref(),
+            ModelsJsonModel::Image(model) => model.headers.as_ref(),
+            ModelsJsonModel::Classifier(model) => model.headers.as_ref(),
+        }
+    }
+}
+
+impl Serialize for ModelsJsonModel {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            ModelsJsonModel::Chat(model) => model.serialize(serializer),
+            ModelsJsonModel::Image(model) => model.serialize(serializer),
+            ModelsJsonModel::Classifier(model) => model.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ModelsJsonModel {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<ModelsJsonModel, D::Error> {
+        use serde::de::Error as _;
+        let value = Value::deserialize(deserializer)?;
+        let result = match value.get("type") {
+            None => pi_durable_rs_js::from_value(value).map(ModelsJsonModel::Chat),
+            Some(Value::String(r#type)) => match r#type.as_str() {
+                "chat" => pi_durable_rs_js::from_value(value).map(ModelsJsonModel::Chat),
+                "image" => pi_durable_rs_js::from_value(value).map(ModelsJsonModel::Image),
+                "classifier" => {
+                    pi_durable_rs_js::from_value(value).map(ModelsJsonModel::Classifier)
+                }
+                other => return Err(D::Error::custom(format!("unknown model type {other:?}"))),
+            },
+            Some(other) => return Err(D::Error::custom(format!("unknown model type {other}"))),
+        };
+        result.map_err(D::Error::custom)
+    }
 }
 
 /// `Static<typeof ModelOverrideSchema>`.
@@ -300,6 +602,44 @@ pub struct ModelsJsonModelOverride {
     pub sampling_params_by_thinking_level: Option<SamplingParamsByThinkingLevel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+}
+
+/// `Static<typeof ImageModelOverrideSchema>`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonImageModelOverride {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Vec<ModelInputModality>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<PartialModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<Vec<ImageModelOutput>>,
+}
+
+/// `Static<typeof ClassifierModelOverrideSchema>`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonClassifierModelOverride {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Vec<ModelInputModality>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<PartialModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compat: Option<JsonObject>,
 }
@@ -335,6 +675,66 @@ pub struct ModelsJsonProvider {
     pub models: Option<Vec<ModelsJsonModel>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model_overrides: Option<IndexMap<String, ModelsJsonModelOverride>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_model_overrides: Option<IndexMap<String, ModelsJsonImageModelOverride>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classifier_model_overrides: Option<IndexMap<String, ModelsJsonClassifierModelOverride>>,
+}
+
+/// The schema errors of a models.json value, one line each. Runs only for a file that failed validation.
+fn models_config_errors(value: &Value) -> Vec<String> {
+    let mut lines: Vec<String> = typebox_errors::errors(&models_config_shape_schema(), value)
+        .iter()
+        .map(format_validation_error)
+        .collect();
+    // The value failed validation, so any part of it may be malformed: walk only what is there.
+    let Some(Value::Object(providers)) = value.get("providers") else {
+        return lines;
+    };
+    for (provider_id, provider) in providers {
+        let Some(Value::Array(models)) = provider.get("models") else {
+            continue;
+        };
+        let path = format!(
+            "/providers/{}/models",
+            provider_id.replace('~', "~0").replace('/', "~1")
+        );
+        for (index, entry) in models.iter().enumerate() {
+            lines.extend(model_entry_errors(entry, &format!("{path}/{index}")));
+        }
+    }
+    lines
+}
+
+fn format_validation_error(error: &TypeBoxError) -> String {
+    format!("  - {}: {}", format_validation_path(error), error.message)
+}
+
+/// The errors of one models entry against the schema its `type` (omitted: chat) selects.
+fn model_entry_errors(entry: &Value, path: &str) -> Vec<String> {
+    let schema = match entry.get("type") {
+        None => chat_model_definition_schema(),
+        Some(Value::String(r#type)) if r#type == "chat" => chat_model_definition_schema(),
+        Some(Value::String(r#type)) if r#type == "image" => image_model_definition_schema(),
+        Some(Value::String(r#type)) if r#type == "classifier" => {
+            classifier_model_definition_schema()
+        }
+        Some(_) => {
+            return Vec::from([format!(
+                "  - {}.type: must be \"chat\", \"image\" or \"classifier\"",
+                path.strip_prefix('/').unwrap_or(path).replace('/', ".")
+            )]);
+        }
+    };
+    typebox_errors::errors(&schema, entry)
+        .into_iter()
+        .map(|error| {
+            format_validation_error(&TypeBoxError {
+                instance_path: format!("{path}{}", error.instance_path),
+                ..error
+            })
+        })
+        .collect()
 }
 
 fn format_validation_path(error: &TypeBoxError) -> String {
@@ -438,11 +838,7 @@ impl ModelConfig {
         };
 
         if !typebox_errors::check(&MODELS_CONFIG_SCHEMA, &parsed) {
-            let errors = typebox_errors::errors(&MODELS_CONFIG_SCHEMA, &parsed)
-                .iter()
-                .map(|error| format!("  - {}: {}", format_validation_path(error), error.message))
-                .collect::<Vec<_>>()
-                .join("\n");
+            let errors = models_config_errors(&parsed).join("\n");
             let errors = if errors.is_empty() {
                 "Unknown schema error".to_owned()
             } else {
@@ -534,8 +930,11 @@ mod tests {
         let local = config.get_provider("local").unwrap();
         assert_eq!(local.base_url.as_deref(), Some("http://localhost:1234/v1"));
         let models = local.models.as_ref().unwrap();
-        assert_eq!(models[0].id, "m");
-        assert_eq!(models[0].context_window, Some(1000.0));
+        let ModelsJsonModel::Chat(model) = &models[0] else {
+            panic!("expected a chat model, got {:?}", models[0]);
+        };
+        assert_eq!(model.id, "m");
+        assert_eq!(model.context_window, Some(1000.0));
 
         std::fs::write(
             &path,
@@ -573,5 +972,52 @@ mod tests {
                 dir.path().to_str().unwrap()
             )
         );
+    }
+
+    #[tokio::test]
+    async fn reports_models_errors_against_the_schema_of_the_entry_s_type_next_to_other_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        std::fs::write(
+            &path,
+            pi_durable_rs_js::stringify(&json!({
+                "providers": {
+                    "local": {
+                        "models": [
+                            { "type": "classifier", "id": "jev", "api": "typesafe-system-one" },
+                            { "type": "video", "id": "clip" },
+                            { "type": null, "id": "nothing" },
+                        ],
+                        "classifierModelOverrides": { "jev-latest": { "contextWindow": 0 } },
+                    },
+                },
+            })),
+        )
+        .unwrap();
+        let config = ModelConfig::load(Some(path.to_str().unwrap())).await;
+        let error = config.get_error().unwrap_or_default();
+        assert!(
+            error.contains("providers.local.models.0.contextWindow"),
+            "{error}"
+        );
+        assert!(
+            error.contains(
+                "providers.local.models.1.type: must be \"chat\", \"image\" or \"classifier\""
+            ),
+            "{error}"
+        );
+        assert!(
+            error.contains(
+                "providers.local.models.2.type: must be \"chat\", \"image\" or \"classifier\""
+            ),
+            "{error}"
+        );
+        assert!(
+            error.contains("providers.local.classifierModelOverrides.jev-latest.contextWindow"),
+            "{error}"
+        );
+        // Errors of the other types' schemas would only confuse.
+        assert!(!error.contains("anyOf"), "{error}");
+        assert!(!error.contains("constant"), "{error}");
     }
 }

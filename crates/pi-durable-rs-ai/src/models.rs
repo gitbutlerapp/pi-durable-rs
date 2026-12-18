@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared, join_all, try_join_all};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use parking_lot::{Mutex, RwLock};
 use pi_durable_rs_js::abort::{AbortController, AbortSignal};
 use serde_json::Value;
@@ -49,10 +49,10 @@ use crate::models_store::{
 };
 use crate::telemetry::{ObservedRequestOptions, observe_model_request};
 use crate::types::{
-    AnyModel, AssistantImages, AssistantMessage, AssistantMessageEventStream, BaseModel,
-    CancelDeferredFunction, ClassifierContext, ClassifierFunction, ClassifierModel,
+    AnyModel, Api, AssistantImages, AssistantMessage, AssistantMessageEventStream, BaseModel,
+    CancelDeferredFunction, ClassifierApi, ClassifierContext, ClassifierFunction, ClassifierModel,
     ClassifierOptions, ClassifierResult, Context, DeferredCancelOptions, DeferredFetchOptions,
-    DeferredHandle, FetchDeferredFunction, ImageModel, ImagesContext, ImagesFunction,
+    DeferredHandle, FetchDeferredFunction, ImageApi, ImageModel, ImagesContext, ImagesFunction,
     ImagesOptions, Model, ModelCostRates, ModelThinkingLevel, ModelType, ProviderClassifier,
     ProviderError, ProviderHeaders, ProviderImages, ProviderRequestOptions, ProviderStreamOptions,
     ProviderStreams, SimpleStreamOptions, StreamFunction, ThinkingLevelMap, Usage, UsageCost,
@@ -301,6 +301,11 @@ pub struct Provider {
     /// and keeps every other model.
     pub filter_all_models: Option<FilterAllModelsFn>,
 
+    /// Chat APIs `stream` and `stream_simple` implement, also before the provider lists a model on them.
+    /// Callers also treat an api as implemented when the provider lists a chat model on it, so `None` changes
+    /// nothing.
+    pub chat_apis: Option<Vec<Api>>,
+
     /// Stream a normalized transcript. `Models` normalizes the caller's `Context` before dispatching here.
     pub stream: StreamFunction<ProviderStreamOptions>,
 
@@ -308,8 +313,17 @@ pub struct Provider {
     pub fetch_deferred: Option<FetchDeferredFunction>,
     pub cancel_deferred: Option<CancelDeferredFunction>,
 
+    /// Image APIs `generate_images` implements, also before the provider lists a model on them. Callers
+    /// also treat an api as implemented when the provider lists an image model on it, so `None` changes nothing.
+    pub image_apis: Option<Vec<ImageApi>>,
+
     /// Present when the provider supports dedicated image models. Never rejects.
     pub generate_images: Option<ImagesFunction<ImagesOptions>>,
+
+    /// Classifier APIs `classify` implements, also before the provider lists a model on them. Callers
+    /// also treat an api as implemented when the provider lists a classifier model on it, so `None` changes
+    /// nothing.
+    pub classifier_apis: Option<Vec<ClassifierApi>>,
 
     /// Present when the provider supports structured classifier models. Never rejects.
     pub classify: Option<ClassifierFunction<ClassifierOptions>>,
@@ -339,6 +353,7 @@ impl Default for Provider {
             refresh_models_auth: None,
             filter_models: None,
             filter_all_models: None,
+            chat_apis: None,
             stream: Arc::new(|model, _context, options| {
                 missing_stream(model, options.and_then(|options| options.signal.clone()))
             }),
@@ -347,7 +362,9 @@ impl Default for Provider {
             }),
             fetch_deferred: None,
             cancel_deferred: None,
+            image_apis: None,
             generate_images: None,
+            classifier_apis: None,
             classify: None,
         }
     }
@@ -2065,6 +2082,23 @@ pub fn create_provider(input: CreateProviderOptions) -> Result<Provider, CreateP
     if streams.is_empty() && images.is_none() && classifiers.is_none() {
         return Err(CreateProviderError { id: input.id });
     }
+    // A single implementation carries no api name: it serves the apis of the models it was created with.
+    let chat_apis: Vec<Api> = match &input.api {
+        Some(ProviderApi::Single(_)) => chat_models_of(&input.models)
+            .into_iter()
+            .map(|model| model.api)
+            .collect::<IndexSet<Api>>()
+            .into_iter()
+            .collect(),
+        Some(ProviderApi::ByApi(by_api)) => by_api.keys().cloned().collect(),
+        None => Vec::new(),
+    };
+    let image_apis: Vec<ImageApi> = images.iter().flat_map(IndexMap::keys).cloned().collect();
+    let classifier_apis: Vec<ClassifierApi> = classifiers
+        .iter()
+        .flat_map(IndexMap::keys)
+        .cloned()
+        .collect();
 
     let baseline_models = Arc::new(input.models.clone());
     // Merged once per publish, not per read: getModels() is on hot paths such as Models.getModel() (#12311).
@@ -2199,6 +2233,7 @@ pub fn create_provider(input: CreateProviderOptions) -> Result<Provider, CreateP
         refresh_models_auth: None,
         filter_models: input.filter_models.clone(),
         filter_all_models: input.filter_all_models.clone(),
+        chat_apis: (!chat_apis.is_empty()).then_some(chat_apis),
         stream: {
             let api_for = api_for.clone();
             let no_api_stream = no_api_stream.clone();
@@ -2225,7 +2260,9 @@ pub fn create_provider(input: CreateProviderOptions) -> Result<Provider, CreateP
         },
         fetch_deferred: None,
         cancel_deferred: None,
+        image_apis: (!image_apis.is_empty()).then_some(image_apis),
         generate_images: None,
+        classifier_apis: (!classifier_apis.is_empty()).then_some(classifier_apis),
         classify: None,
     };
 

@@ -261,3 +261,163 @@ mod stored_and_fetched_models_of_unknown_types {
         assert_eq!(persisted_ids, ["fetched-chat"]);
     }
 }
+
+mod created_providers {
+    use super::*;
+    use indexmap::IndexMap;
+    use pi_durable_rs_ai::{
+        AssistantImages, ClassifierModel, ClassifierModelType, ClassifierResult,
+        ProviderClassifier, ProviderImages,
+    };
+
+    fn classifier_model(provider: &str, id: &str) -> ClassifierModel {
+        ClassifierModel {
+            r#type: ClassifierModelType::Classifier,
+            id: id.to_owned(),
+            name: id.to_owned(),
+            api: "test-classifier".to_owned(),
+            provider: provider.to_owned(),
+            base_url: "https://example.test/v1".to_owned(),
+            input: Vec::from([ModelInputModality::Text]),
+            cost: ModelCost::default(),
+            context_window: 1000.0,
+            ..ClassifierModel::default()
+        }
+    }
+
+    fn classifier() -> ProviderClassifier {
+        ProviderClassifier {
+            classify: Arc::new(|model, _context, _options| {
+                let result = ClassifierResult {
+                    api: model.api.clone(),
+                    provider: model.provider.clone(),
+                    model: model.id.clone(),
+                    ..ClassifierResult::default()
+                };
+                async move { Ok(result) }.boxed()
+            }),
+        }
+    }
+
+    fn images() -> ProviderImages {
+        ProviderImages {
+            generate_images: Arc::new(|_model, _context, _options| {
+                async { Ok(AssistantImages::default()) }.boxed()
+            }),
+        }
+    }
+
+    fn streams() -> ProviderStreams {
+        ProviderStreams {
+            stream: Arc::new(|_, _, _| AssistantMessageEventStream::new()),
+            stream_simple: Arc::new(|_, _, _| AssistantMessageEventStream::new()),
+            fetch_deferred: None,
+            cancel_deferred: None,
+        }
+    }
+
+    #[test]
+    fn list_the_classifier_apis_they_implement() {
+        let provider = create_provider(CreateProviderOptions {
+            id: "lister".to_owned(),
+            auth: no_auth(),
+            classifiers: Some(IndexMap::from([(
+                "test-classifier".to_owned(),
+                classifier(),
+            )])),
+            ..CreateProviderOptions::default()
+        })
+        .unwrap();
+        assert_eq!(
+            provider.classifier_apis,
+            Some(Vec::from(["test-classifier".to_owned()]))
+        );
+        assert_eq!(provider.image_apis, None);
+    }
+
+    #[test]
+    fn list_the_image_apis_they_implement() {
+        let provider = create_provider(CreateProviderOptions {
+            id: "painter".to_owned(),
+            auth: no_auth(),
+            images: Some(IndexMap::from([("test-images".to_owned(), images())])),
+            ..CreateProviderOptions::default()
+        })
+        .unwrap();
+        assert_eq!(
+            provider.image_apis,
+            Some(Vec::from(["test-images".to_owned()]))
+        );
+        assert_eq!(provider.classifier_apis, None);
+        assert_eq!(provider.chat_apis, None);
+    }
+
+    #[test]
+    fn list_the_keys_of_their_chat_api_map() {
+        let provider = create_provider(CreateProviderOptions {
+            id: "mapped".to_owned(),
+            auth: no_auth(),
+            api: Some(ProviderApi::ByApi(IndexMap::from([(
+                "test-chat".to_owned(),
+                streams(),
+            )]))),
+            ..CreateProviderOptions::default()
+        })
+        .unwrap();
+        assert_eq!(
+            provider.chat_apis,
+            Some(Vec::from(["test-chat".to_owned()]))
+        );
+    }
+
+    #[tokio::test]
+    async fn with_a_single_chat_implementation_list_the_apis_of_their_creation_time_models() {
+        let fetch_models: FetchModelsFn = Arc::new(|_context: RefreshModelsContext| {
+            let fetched = Model {
+                api: "other-chat".to_owned(),
+                ..chat_model("single", "d")
+            };
+            async move { Ok(Vec::from([AnyModel::Chat(fetched)])) }.boxed()
+        });
+        let models = create_models(None);
+        models.set_provider(
+            create_provider(CreateProviderOptions {
+                id: "single".to_owned(),
+                auth: no_auth(),
+                models: Vec::from([
+                    AnyModel::Chat(chat_model("single", "a")),
+                    AnyModel::Chat(chat_model("single", "b")),
+                    AnyModel::Classifier(classifier_model("single", "c")),
+                ]),
+                fetch_models: Some(fetch_models),
+                api: Some(ProviderApi::Single(streams())),
+                ..CreateProviderOptions::default()
+            })
+            .unwrap(),
+        );
+        let provider = models.get_provider("single").unwrap();
+        assert_eq!(
+            provider.chat_apis,
+            Some(Vec::from(["test-chat".to_owned()]))
+        );
+
+        let refreshed = models
+            .refresh(ModelsRefreshOptions {
+                providers: Some(Vec::from(["single".to_owned()])),
+                ..ModelsRefreshOptions::default()
+            })
+            .await;
+        assert!(refreshed.errors.is_empty(), "{:?}", refreshed.errors);
+        assert!(
+            models
+                .get_models(Some("single"))
+                .iter()
+                .any(|model| model.id == "d")
+        );
+        // A catalog refresh adds models but not apis: the list says what the code was built for.
+        assert_eq!(
+            models.get_provider("single").unwrap().chat_apis,
+            Some(Vec::from(["test-chat".to_owned()]))
+        );
+    }
+}
