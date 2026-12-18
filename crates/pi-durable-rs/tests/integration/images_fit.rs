@@ -527,6 +527,12 @@ impl HookApi for EmptyHookApi {
     fn models(&self) -> Arc<dyn Models> {
         unreachable!("the hook API is empty")
     }
+    fn agent(
+        &self,
+        _context: &Context,
+    ) -> BoxFuture<'static, Result<pi_durable_rs::harness::types::Agent, AbortReason>> {
+        unreachable!("the hook API is empty")
+    }
     fn memo(
         &self,
         _name: &str,

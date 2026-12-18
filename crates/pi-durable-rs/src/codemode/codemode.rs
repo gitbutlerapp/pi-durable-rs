@@ -95,14 +95,14 @@ use crate::codemode::output::{
 use crate::documents::define_doc;
 use crate::env::{ExecutionEnv, FileContent};
 use crate::errors::error_message;
-use crate::harness::define::{define_extension, define_tool, section};
+use crate::harness::define::{define_extension, define_tool, hook, section};
 use crate::harness::namespaces::pending_namespaces;
-use crate::harness::tool::{NESTED_CALL_DOC, NestedCallState, ToolTaskInput};
+use crate::harness::tool::{NESTED_CALL_DOC, NestedCallState, TOOL_TASK, ToolTaskInput};
 use crate::harness::types::{
-    AnyTask, CommitValue, Extension, JsonMap, NestedCallOptions, NestedToolCall,
+    AnyTask, CommitValue, Extension, HookApi, JsonMap, NestedCallOptions, NestedToolCall,
     NestedToolExecutionResult, ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity,
-    ToolExecutionApi, ToolExecutionResult, ToolOutputLimits, ToolPark, ToolRegistration,
-    ToolReplay, ToolReturn, ToolTaskOptions,
+    ToolExecutionApi, ToolExecutionResult, ToolHookCall, ToolHooks, ToolOutputLimits, ToolPark,
+    ToolRegistration, ToolReplay, ToolReturn, ToolTaskOptions,
 };
 use crate::types::{
     CommonDocDefinition, ConversationDocToken, DocArgs, DocDefinition, DocumentFork,
@@ -499,6 +499,15 @@ pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
     extension.tools = Some(tools);
     // The timer of a parked script with `timeout_ms`: without it, such a script never parks.
     extension.tasks = Some(vec![AnyTask::new(CODEMODE_DEADLINE_TASK.clone())]);
+    extension.hooks = Some(vec![hook(
+        &TOOL_TASK,
+        ToolHooks {
+            after_tool: Some(Arc::new(|call, result, api, context| {
+                script_only_hint(call, result, api, context).boxed()
+            })),
+            ..ToolHooks::default()
+        },
+    )]);
     extension.sections = Some(vec![section(
         "codemode",
         Arc::new(move |input, _context| {
@@ -531,6 +540,57 @@ pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
         None,
     )]);
     define_extension(extension)
+}
+
+/// A model-issued call of a tool only scripts may call fails `tool_unavailable` with the bare "Tool X is not
+/// available": models call such tools directly, since the `codemode` section names them, and without saying where the
+/// tool is the model retries blind. Its diagnostic says to call it from a script, while the model is offered code mode
+/// and not the tool (a tool installed during the run is offered by the next request).
+async fn script_only_hint(
+    call: ToolHookCall,
+    result: ToolExecutionResult,
+    api: Arc<dyn HookApi>,
+    context: Context,
+) -> Result<Option<ToolExecutionResult>, AbortReason> {
+    // Every result passes here: the agent is read only for a direct call that failed to resolve.
+    if call.parent.is_some() || call.call.name.starts_with(CODEMODE_INTERNAL_PREFIX) {
+        return Ok(None);
+    }
+    let diagnostics = result.diagnostics.clone().unwrap_or_default();
+    // A result rebuilt from the call's slot ends with the Harness's own diagnostic.
+    let Some(index) = diagnostics
+        .iter()
+        .rposition(|diagnostic| diagnostic.code.as_deref() == Some("tool_unavailable"))
+    else {
+        return Ok(None);
+    };
+    // In an abort handler the agent may not resolve, as `tool_for_limits` knows; the result then stays as it is.
+    let Ok(agent) = api.agent(&context).await else {
+        return Ok(None);
+    };
+    let name = &call.call.name;
+    if !agent
+        .tools
+        .iter()
+        .any(|tool| tool.name == CODEMODE_TOOL_NAME)
+        || agent.tools.iter().any(|tool| &tool.name == name)
+        || !agent.callable.iter().any(|tool| &tool.name == name)
+    {
+        return Ok(None);
+    }
+    let message = format!(
+        "Tool {name} is not available as a direct tool call: call it from a {CODEMODE_TOOL_NAME} script, as `await tools.{}(args)`",
+        to_codemode_identifier(name)
+    );
+    let mut diagnostics = diagnostics;
+    diagnostics[index] = ToolDiagnostic {
+        message,
+        ..diagnostics[index].clone()
+    };
+    Ok(Some(ToolExecutionResult {
+        diagnostics: Some(diagnostics),
+        ..result
+    }))
 }
 
 /// What a script gets for a nested call, as in the coding agent. A tool with a schema resolves with its value, also on

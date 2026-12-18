@@ -2846,3 +2846,219 @@ mod durable_code_mode_output_and_tool_search {
         );
     }
 }
+
+mod durable_code_mode_s_hint_on_direct_calls_of_script_only_tools {
+    use pi_durable_rs::MemoryStorage;
+    use pi_durable_rs::codemode::codemode::create_codemode_extension;
+    use pi_durable_rs::harness::types::{AgentChange, ModelToolsChange, Registry, ToolCaller};
+
+    use super::*;
+
+    const HINT: &str = "Tool grep is not available as a direct tool call: call it from a codemode script, as `await tools.grep(args)`";
+
+    /// What the model got for its call: the text of its result and its diagnostics' messages.
+    #[derive(Debug, PartialEq)]
+    struct ModelCall {
+        text: String,
+        diagnostics: Vec<String>,
+    }
+
+    /// What runs as the model answers its first request, given the chat's registry.
+    type Respond = Arc<dyn Fn(&Arc<dyn Registry>) + Send + Sync>;
+
+    #[derive(Default)]
+    struct ModelCallOptions {
+        /// What the model is offered, when not every tool.
+        model_tools: Option<Vec<ToolRegistration>>,
+        respond: Option<Respond>,
+    }
+
+    fn script_only(tool: ToolRegistration) -> ToolRegistration {
+        ToolRegistration {
+            callers: Some(vec![ToolCaller::Tools]),
+            ..tool
+        }
+    }
+
+    fn empty_tool(name: &str) -> ToolRegistration {
+        tool(
+            name,
+            returning(ToolExecutionResult {
+                output: Some(Vec::new().into()),
+                ..ToolExecutionResult::default()
+            }),
+            ToolReplay::Safe,
+        )
+    }
+
+    /// What the model gets for its call `name` with `arguments`, in a chat with the `codemode` extension and `grep`,
+    /// which only scripts may call.
+    async fn model_call(name: &str, arguments: Value, options: ModelCallOptions) -> ModelCall {
+        let setup = chat_setup(RegisterFauxProviderOptions::default());
+        let mut codemode = CodemodeToolOptions::new(Arc::new(sandbox()));
+        codemode.models = Some(false);
+        setup
+            .registry
+            .install(Arc::new(create_codemode_extension(codemode)))
+            .unwrap();
+        add_tool(&setup.registry, script_only(empty_tool("grep")), None);
+        let registry = setup.registry.clone();
+        let respond = options.respond.clone();
+        let name = name.to_owned();
+        let arguments = arguments.as_object().cloned().unwrap_or_default();
+        setup.faux.set_responses(vec![
+            FauxResponseStep::factory(move |_, _, _, _| {
+                if let Some(respond) = &respond {
+                    respond(&registry);
+                }
+                Ok(faux_assistant_message(
+                    faux_tool_call(
+                        &name,
+                        arguments.clone(),
+                        FauxToolCallOptions {
+                            id: Some("d1".to_owned()),
+                        },
+                    ),
+                    FauxAssistantMessageOptions {
+                        stop_reason: Some(StopReason::ToolUse),
+                        ..FauxAssistantMessageOptions::default()
+                    },
+                ))
+            }),
+            done(),
+        ]);
+        let OpenedChat { harness, root } = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
+        if let Some(tools) = options.model_tools {
+            root.configure(
+                AgentChange {
+                    model_tools: Some(Some(ModelToolsChange::Exactly(tools))),
+                    ..AgentChange::default()
+                },
+                &context(),
+            )
+            .await
+            .unwrap();
+        }
+        root.submit(input("go"), &context())
+            .await
+            .unwrap()
+            .wait(&context())
+            .await
+            .unwrap();
+        let entries = all_entries(root.as_ref(), None).await.unwrap();
+        let entry = entries
+            .iter()
+            .find(|candidate| candidate.kind == "pi.tool-result")
+            .expect("a tool result")
+            .clone();
+        harness.close(&context()).await.unwrap();
+        let message = serde_json::to_value(&entry.model.as_ref().unwrap()[0]).unwrap();
+        let text = if message["role"] == "toolResult" {
+            message["content"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| {
+                    if item["type"] == "text" {
+                        item["text"].as_str().unwrap_or("")
+                    } else {
+                        ""
+                    }
+                })
+                .collect()
+        } else {
+            String::new()
+        };
+        let diagnostics = entry.data.as_ref().unwrap()["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|diagnostic| diagnostic["message"].as_str().unwrap().to_owned())
+            .collect();
+        ModelCall { text, diagnostics }
+    }
+
+    #[tokio::test]
+    async fn tells_the_model_to_call_a_tool_only_scripts_may_call_from_a_code_mode_script() {
+        assert_eq!(
+            model_call("grep", json!({}), ModelCallOptions::default()).await,
+            ModelCall {
+                text: format!("<harness>\n[error] {HINT}\n</harness>"),
+                diagnostics: vec![HINT.to_owned()],
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_a_tool_no_one_may_call_as_it_was() {
+        assert_eq!(
+            model_call("nope", json!({}), ModelCallOptions::default())
+                .await
+                .diagnostics,
+            ["Tool nope is not available"]
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_a_script_only_tool_as_it_was_where_the_model_is_not_offered_code_mode() {
+        let options = ModelCallOptions {
+            model_tools: Some(Vec::new()),
+            ..ModelCallOptions::default()
+        };
+        assert_eq!(
+            model_call("grep", json!({}), options).await.diagnostics,
+            ["Tool grep is not available"]
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_a_tool_installed_during_the_run_as_it_was_the_next_request_offers_it() {
+        let options = ModelCallOptions {
+            respond: Some(Arc::new(|registry: &Arc<dyn Registry>| {
+                add_tool(registry, empty_tool("late"), None);
+            })),
+            ..ModelCallOptions::default()
+        };
+        assert_eq!(
+            model_call("late", json!({}), options).await.diagnostics,
+            ["Tool late is not available"]
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_a_script_s_call_that_fails_tool_unavailable_as_it_was() {
+        // A script-only tool answering as an unavailable one would: only the call being nested keeps the hint away.
+        let options = ModelCallOptions {
+            respond: Some(Arc::new(|registry: &Arc<dyn Registry>| {
+                let unavailable = ToolDiagnostic {
+                    severity: ToolDiagnosticSeverity::Error,
+                    code: Some("tool_unavailable".to_owned()),
+                    message: "Tool proxied is not available".to_owned(),
+                    key_order: Default::default(),
+                };
+                let proxy = tool(
+                    "proxy",
+                    returning(ToolExecutionResult {
+                        output: Some(Vec::new().into()),
+                        is_error: Some(true),
+                        diagnostics: Some(vec![unavailable]),
+                        ..ToolExecutionResult::default()
+                    }),
+                    ToolReplay::Safe,
+                );
+                add_tool(registry, script_only(proxy), None);
+            })),
+            ..ModelCallOptions::default()
+        };
+        let code = "return await tools.proxy({}).catch((error) => error.message);";
+        let ModelCall { text, .. } = model_call("codemode", json!({ "code": code }), options).await;
+        assert!(text.contains("Tool proxied is not available"), "{text}");
+        assert!(!text.contains("direct tool call"), "{text}");
+    }
+}

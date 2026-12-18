@@ -6473,6 +6473,10 @@ impl<I, S, R, H> HookApi for RuntimeHookApi<I, S, R, H> {
         self.0.models()
     }
 
+    fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>> {
+        self.0.agent(context)
+    }
+
     fn memo(
         &self,
         name: &str,

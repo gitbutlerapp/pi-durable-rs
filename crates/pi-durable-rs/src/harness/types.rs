@@ -2333,6 +2333,8 @@ pub trait HookApi: DocumentReader + Send + Sync {
     fn conversation_id(&self) -> ConversationId;
     /// The current `HarnessOptions.models`, read at each access.
     fn models(&self) -> Arc<dyn Models>;
+    /// The conversation's agent as the asking task's phase resolved it, as `TaskRuntime.agent()`.
+    fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>>;
     fn memo(
         &self,
         name: &str,
