@@ -79,6 +79,9 @@ pub struct McpAuthProviderOptions {
     /// from a sign-in with a Client ID Metadata Document needs a redirect URI the documents list; a
     /// refresh never redirects, so any listed one works. Default: the loopback redirect URI of `settings`.
     pub redirect_url: Option<String>,
+    /// The fetch a refresh before the token expires goes through. Default: `default_fetch()`. A refresh
+    /// after a 401 uses the transport's fetch.
+    pub fetch: Option<McpFetch>,
 }
 
 /// Auth provider for MCP connections: sends the stored access token and refreshes it when it is about
@@ -153,10 +156,12 @@ pub fn create_mcp_auth_provider(options: McpAuthProviderOptions) -> McpAuthProvi
         let refresh = refresh.clone();
         let refreshing = refreshing.clone();
         let store = options.store.clone();
+        let fetch = options.fetch.clone().unwrap_or_else(default_fetch);
         Arc::new(move || {
             let refresh = refresh.clone();
             let refreshing = refreshing.clone();
             let store = store.clone();
+            let fetch = fetch.clone();
             Box::pin(async move {
                 if let Some(current) = refreshing.current() {
                     let _ = current.await;
@@ -179,7 +184,7 @@ pub fn create_mcp_auth_provider(options: McpAuthProviderOptions) -> McpAuthProvi
                     return Ok(token);
                 }
                 // Failures fall through: the request goes out with the old token and a 401 decides what happens.
-                let _ = refresh(token, default_fetch(), None).await;
+                let _ = refresh(token, fetch, None).await;
                 Ok(store
                     .load()
                     .await?

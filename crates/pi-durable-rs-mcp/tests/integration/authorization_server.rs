@@ -61,6 +61,20 @@ pub fn fetch() -> McpFetch {
     pi_durable_rs_mcp::transports::streamable_http::default_fetch()
 }
 
+/// A fetch that records `"<method> <path>"` of each request before sending it with `fetch()`.
+pub fn recording_fetch() -> (McpFetch, Arc<Mutex<Vec<String>>>) {
+    let requested: Arc<Mutex<Vec<String>>> = Arc::default();
+    let recorded = requested.clone();
+    let inner = fetch();
+    let recording: McpFetch = Arc::new(move |request: reqwest::Request| {
+        recorded
+            .lock()
+            .push(format!("{} {}", request.method(), request.url().path()));
+        inner(request)
+    });
+    (recording, requested)
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AuthorizationServerOptions {
     pub cimd: bool,

@@ -94,6 +94,7 @@ mod loopback_sign_in {
             redirect_url: redirect_url.clone(),
             challenge: None,
             signal: None,
+            fetch: None,
         };
         let McpSignInStart::Redirect(authorization) = start_mcp_sign_in(&options).await.unwrap()
         else {

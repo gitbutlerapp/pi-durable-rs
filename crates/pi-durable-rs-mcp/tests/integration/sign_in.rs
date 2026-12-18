@@ -16,7 +16,7 @@ use url::Url;
 
 use crate::authorization_server::{
     AuthorizationServer, AuthorizationServerOptions, RecordedSave, authorize_in_browser,
-    memory_store, query_param, recording_store, start_authorization_server,
+    memory_store, query_param, recording_fetch, recording_store, start_authorization_server,
 };
 use crate::helpers::close_servers;
 
@@ -50,6 +50,7 @@ fn sign_in_options(server: &AuthorizationServer, settings: McpOAuthSettings) -> 
         redirect_url: ROUTE.to_string(),
         challenge: None,
         signal: None,
+        fetch: None,
     }
 }
 
@@ -225,6 +226,37 @@ mod start_and_complete {
         assert_eq!(
             server.token_requests()[0].get("client_id"),
             Some("client-1")
+        );
+        close_servers().await;
+    }
+
+    #[tokio::test]
+    async fn sends_every_request_through_the_given_fetch() {
+        let server = start_authorization_server(AuthorizationServerOptions::default()).await;
+        let (fetch, requested) = recording_fetch();
+        let options = McpSignInOptions {
+            fetch: Some(fetch),
+            ..sign_in_options(&server, McpOAuthSettings::default())
+        };
+        sign_in(&options).await;
+        assert_eq!(
+            start_mcp_sign_in(&options).await.unwrap(),
+            McpSignInStart::Authorized
+        );
+
+        // Discovery, registration, the code exchange and the refresh: none went around it.
+        let requested = requested.lock().clone();
+        assert_eq!(
+            requested
+                .iter()
+                .filter(|line| line.starts_with("POST "))
+                .count(),
+            server.registrations().len() + server.token_requests().len()
+        );
+        assert!(requested.iter().any(|line| line.contains("/.well-known/")));
+        assert_eq!(
+            grant_types(&server),
+            ["authorization_code", "refresh_token"]
         );
         close_servers().await;
     }

@@ -20,6 +20,7 @@ use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use url::Url;
 
+use crate::auth_provider::McpFetch;
 use crate::oauth::auth_provider::{RefreshStoredTokensOptions, refresh_stored_tokens};
 use crate::oauth::callback::OAuthCallback;
 use crate::oauth::client_settings::{
@@ -46,6 +47,10 @@ pub struct McpSignInOptions {
     /// Aborting stops the sign-in at once with `McpSignInCancelledError`, also while `start_mcp_sign_in` waits
     /// for the store's refresh lock. A refresh already sent still completes and saves its tokens.
     pub signal: Option<AbortSignal>,
+    /// The fetch every request of the sign-in goes through: discovery on the MCP server, the authorization
+    /// server's metadata, client registration, the code exchange and a refresh. Default: `default_fetch()`.
+    /// An application whose requests must leave from another machine passes that machine's fetch.
+    pub fetch: Option<McpFetch>,
 }
 
 /// The browser step of a sign-in, from `start_mcp_sign_in`. Plain data, so an application can persist it.
@@ -167,6 +172,7 @@ async fn refresh_before_sign_in(
     let challenge = options.challenge.clone();
     let redirect_url = options.redirect_url.clone();
     let signal = options.signal.clone();
+    let fetch = options.fetch.clone();
     let store = client.store.clone();
     let refreshed = tokio::spawn(async move {
         let locked_store = store.clone();
@@ -198,7 +204,7 @@ async fn refresh_before_sign_in(
                     &client,
                     &state,
                     RefreshStoredTokensOptions {
-                        fetch: None,
+                        fetch,
                         challenge,
                         redirect_url: Some(redirect_url),
                     },
@@ -406,7 +412,7 @@ pub async fn complete_mcp_sign_in(
 fn flow_options(options: &McpSignInOptions) -> OAuthFlowOptions {
     OAuthFlowOptions {
         server_url: options.client.server_url.clone(),
-        fetch: Some(timed_fetch(None)),
+        fetch: Some(timed_fetch(options.fetch.clone())),
         signal: options.signal.clone(),
         resource_metadata_url: options
             .challenge
@@ -568,6 +574,7 @@ mod tests {
             redirect_url: "https://app.example/callback".to_string(),
             challenge: None,
             signal: None,
+            fetch: None,
         };
         let mut next = state_for_sign_in(&stored, &options);
         assert_eq!(

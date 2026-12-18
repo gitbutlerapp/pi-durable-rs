@@ -6,9 +6,9 @@ use pi_durable_rs_mcp::oauth::client_settings::ClientRegistration;
 use pi_durable_rs_mcp::oauth::errors::McpOAuthError;
 use pi_durable_rs_mcp::oauth::{
     McpAuthProvider, McpAuthorizationResponse, McpClientMetadataDocuments, McpOAuthClientOptions,
-    McpOAuthServerStore, McpOAuthSettings, McpSignInOptions, McpSignInRedirect, McpSignInStart,
-    OAuthChallenge, OAuthClientInformationFull, OAuthClientMetadata, complete_mcp_sign_in,
-    create_mcp_auth_provider, start_mcp_sign_in,
+    McpOAuthServerStore, McpOAuthSettings, McpOAuthState, McpSignInOptions, McpSignInRedirect,
+    McpSignInStart, OAuthChallenge, OAuthClientInformationFull, OAuthClientMetadata,
+    complete_mcp_sign_in, create_mcp_auth_provider, start_mcp_sign_in,
 };
 use pi_durable_rs_mcp::transports::streamable_http::McpFetchError;
 use pi_durable_rs_mcp::transports::transport::McpTransportError;
@@ -16,9 +16,17 @@ use url::Url;
 
 use crate::authorization_server::{
     AuthorizationServer, AuthorizationServerOptions, authorize_in_browser, fetch, memory_store,
-    query_param, start_authorization_server,
+    query_param, recording_fetch, start_authorization_server,
 };
 use crate::helpers::close_servers;
+
+/// `Date.now()`.
+fn date_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as f64
+}
 
 const ROUTE: &str = "https://app.example/mcp/callback";
 const LOOPBACK: &str = "http://127.0.0.1:1/callback";
@@ -80,6 +88,7 @@ impl Options {
             redirect_url: self.redirect_url.clone(),
             challenge: None,
             signal: None,
+            fetch: None,
         }
     }
 
@@ -89,7 +98,15 @@ impl Options {
         settings: McpOAuthSettings,
         documents: Option<McpClientMetadataDocuments>,
     ) -> McpAuthProvider {
-        create_mcp_auth_provider(McpAuthProviderOptions {
+        create_mcp_auth_provider(self.provider_options(settings, documents))
+    }
+
+    fn provider_options(
+        &self,
+        settings: McpOAuthSettings,
+        documents: Option<McpClientMetadataDocuments>,
+    ) -> McpAuthProviderOptions {
+        McpAuthProviderOptions {
             server_url: self.server_url.clone(),
             store: self.store.clone(),
             client_name: "app".to_string(),
@@ -97,7 +114,8 @@ impl Options {
             settings: Arc::new(move || Ok(settings.clone())),
             on_challenge: Arc::new(|_| {}),
             redirect_url: Some(self.redirect_url.clone()),
-        })
+            fetch: None,
+        }
     }
 }
 
@@ -163,6 +181,40 @@ mod createmcpauthprovider {
             server.token_requests()[1].get("client_id"),
             Some("client-1")
         );
+        close_servers().await;
+    }
+
+    #[tokio::test]
+    async fn refreshes_a_token_about_to_expire_through_its_fetch() {
+        let server = start_authorization_server(AuthorizationServerOptions::default()).await;
+        let options = Options::new(&server, ROUTE);
+        sign_in(&options.sign_in(McpOAuthSettings::default(), None)).await;
+        let state = options
+            .store
+            .load()
+            .await
+            .unwrap()
+            .expect("Expected a stored sign-in");
+        options
+            .store
+            .save(McpOAuthState {
+                tokens_expire_at: Some(date_now()),
+                ..state
+            })
+            .await
+            .unwrap();
+        let (own_fetch, requested) = recording_fetch();
+        let provider = create_mcp_auth_provider(McpAuthProviderOptions {
+            fetch: Some(own_fetch),
+            ..options.provider_options(McpOAuthSettings::default(), None)
+        });
+
+        assert_eq!(provider.token().await.unwrap().as_deref(), Some("access-2"));
+        assert_eq!(
+            server.token_requests()[1].get("grant_type"),
+            Some("refresh_token")
+        );
+        assert!(!requested.lock().is_empty());
         close_servers().await;
     }
 
