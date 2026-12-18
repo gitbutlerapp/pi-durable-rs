@@ -445,7 +445,7 @@ async fn read_image(
         data = to_base64(&bytes);
         image_mime_type = mime_type.to_owned();
     }
-    let message = std::iter::once(format!("Read image file [{image_mime_type}]."))
+    let message = std::iter::once(format!("Read image file {path} [{image_mime_type}]."))
         .chain(notes)
         .collect::<Vec<_>>()
         .join(" ");

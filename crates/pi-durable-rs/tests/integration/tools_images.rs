@@ -249,7 +249,7 @@ mod read_of_images_without_an_image_processor {
             result.output,
             Some(image_output(to_base64(&png), "image/png").into())
         );
-        assert_eq!(messages(&result), ["Read image file [image/png]."]);
+        assert_eq!(messages(&result), ["Read image file a.png [image/png]."]);
         let tiny = read(&directory, "a.gif", &tiny_gif(), ReadOptions::default())
             .await
             .unwrap();
@@ -349,7 +349,7 @@ mod read_of_images_without_an_image_processor {
         // The result is replayed after a switch to a vision model, so it keeps the image and no note that the model
         // cannot see it; pi-ai replaces the image per request instead.
         assert_eq!(only_image(&result).1, "image/png");
-        assert_eq!(messages(&result), ["Read image file [image/png]."]);
+        assert_eq!(messages(&result), ["Read image file a.png [image/png]."]);
         assert_eq!(
             result.details,
             Some(json!({ "imageUnsupportedByModel": "test" }))
@@ -560,7 +560,7 @@ mod read_of_images_with_the_pi_images_image_processor {
         assert_eq!(
             messages(&result),
             [format!(
-                "Read image file [{mime_type}]. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original."
+                "Read image file wide.png [{mime_type}]. Resized from 4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the original."
             )]
         );
     }
@@ -585,7 +585,7 @@ mod read_of_images_with_the_pi_images_image_processor {
         assert_eq!(mime_type, "image/jpeg");
         assert_eq!(
             messages(&result),
-            ["Read image file [image/jpeg]. Converted from image/png to image/jpeg."]
+            ["Read image file big.png [image/jpeg]. Converted from image/png to image/jpeg."]
         );
         assert!(data.len() as f64 <= DEFAULT_IMAGE_LIMITS.max_bytes);
         assert_eq!(decoded_size(&data), (1100, 1100));
@@ -710,7 +710,7 @@ mod read_of_images_with_the_pi_images_image_processor {
         assert_eq!(only_image(&result).1, "image/png");
         assert_eq!(
             messages(&result),
-            ["Read image file [image/png]. Converted from image/bmp to image/png."]
+            ["Read image file a.bmp [image/png]. Converted from image/bmp to image/png."]
         );
     }
 

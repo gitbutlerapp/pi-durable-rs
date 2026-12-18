@@ -1240,7 +1240,10 @@ mod durable_tools {
                 )
             );
             assert_eq!(ran.result.is_error, None);
-            assert_eq!(diagnostic_text(&ran.result), "Read image file [image/png].");
+            assert_eq!(
+                diagnostic_text(&ran.result),
+                "Read image file image.txt [image/png]."
+            );
         }
     }
 

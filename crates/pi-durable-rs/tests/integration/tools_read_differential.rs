@@ -58,7 +58,7 @@ fn reference_read(
             diagnostics: Some(vec![ToolDiagnostic {
                 severity: ToolDiagnosticSeverity::Info,
                 code: Some("image".to_owned()),
-                message: format!("Read image file [{mime_type}]."),
+                message: format!("Read image file {path} [{mime_type}]."),
                 key_order: Default::default(),
             }]),
             ..ToolExecutionResult::default()
