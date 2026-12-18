@@ -352,6 +352,14 @@ impl CodemodeChat {
 }
 
 fn codemode_chat(globals: Vec<CodemodeGlobal>) -> CodemodeChat {
+    codemode_chat_with(globals, None)
+}
+
+/// `codemode_chat()` with the code mode tool's default token budget.
+fn codemode_chat_with(
+    globals: Vec<CodemodeGlobal>,
+    max_output_tokens: Option<u64>,
+) -> CodemodeChat {
     let setup = chat_setup(RegisterFauxProviderOptions::default());
     let sandbox = Arc::new(CountingSandbox {
         sandbox: sandbox(),
@@ -361,6 +369,7 @@ fn codemode_chat(globals: Vec<CodemodeGlobal>) -> CodemodeChat {
     });
     let mut options = CodemodeToolOptions::new(sandbox.clone());
     options.globals = Some(globals);
+    options.max_output_tokens = max_output_tokens;
     add_tool(&setup.registry, create_codemode_tool(options), None);
     let echo: Arc<Mutex<IndexMap<String, usize>>> = Arc::default();
     let counts = echo.clone();
@@ -2400,6 +2409,26 @@ mod durable_code_mode_output_and_tool_search {
             std::fs::read_to_string(&path).unwrap(),
             format!("BEGIN{}END", "x".repeat(1000))
         );
+    }
+
+    #[tokio::test]
+    async fn takes_the_tool_s_own_default_token_budget_for_a_script_that_sets_none_a_script_s_own_winning()
+     {
+        let cut = run_script(
+            r#"text("BEGIN" + "x".repeat(1000) + "END");"#,
+            Some(codemode_chat_with(Vec::new(), Some(20))),
+        )
+        .await;
+        assert!(cut.text.contains("Warning: truncated output"));
+        assert!(cut.message["details"]["fullOutputPath"].is_string());
+        let own = run_script(
+            r#"// @options: {"max_output_tokens": 2000}
+			text("BEGIN" + "x".repeat(1000) + "END");"#,
+            Some(codemode_chat_with(Vec::new(), Some(20))),
+        )
+        .await;
+        assert!(!own.text.contains("Warning: truncated output"));
+        assert!(own.text.contains(&format!("BEGIN{}END", "x".repeat(1000))));
     }
 
     #[tokio::test]

@@ -415,6 +415,9 @@ pub struct CodemodeToolOptions {
     pub inline_budget: Option<usize>,
     /// Give scripts `models.*`: the model catalog, classifiers, and image generation. Default true.
     pub models: Option<bool>,
+    /// The token budget of a script's output when its options line sets no `max_output_tokens`; default
+    /// `DEFAULT_MAX_OUTPUT_TOKENS`. A rerun keeps the budget its script started with.
+    pub max_output_tokens: Option<u64>,
     /// Host functions scripts call as globals.
     pub globals: Option<Vec<CodemodeGlobal>>,
 }
@@ -426,6 +429,7 @@ impl CodemodeToolOptions {
             sandbox,
             inline_budget: None,
             models: None,
+            max_output_tokens: None,
             globals: None,
         }
     }
@@ -1122,6 +1126,7 @@ impl CodemodeCall {
         let timeout = source_options.timeout_ms.map(|timeout| timeout as f64);
         let max_output_tokens = source_options
             .max_output_tokens
+            .or(self.options.max_output_tokens)
             .map_or(DEFAULT_MAX_OUTPUT_TOKENS, |tokens| tokens as f64);
         let found = commit::<Found>(
             &api,

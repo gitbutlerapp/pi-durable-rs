@@ -191,6 +191,7 @@ async fn read(
     let tool = options.tool.unwrap_or_else(|| {
         create_read_tool(ReadToolOptions {
             images: options.images,
+            ..ReadToolOptions::default()
         })
     });
     // `read` never parks.
@@ -404,7 +405,8 @@ mod read_of_images_without_an_image_processor {
         );
         assert!(
             create_read_tool(ReadToolOptions {
-                images: Some(processor().await)
+                images: Some(processor().await),
+                ..ReadToolOptions::default()
             })
             .description
             .contains("(jpg, png, gif, webp, bmp)")
@@ -739,6 +741,7 @@ mod read_of_images_with_the_pi_images_image_processor {
         let directory = Directory::new();
         let tool = create_coding_tools(ReadToolOptions {
             images: Some(images().await),
+            ..ReadToolOptions::default()
         })
         .tools
         .unwrap()

@@ -15,7 +15,7 @@ use crate::env::{BinaryReader, FileInfo, LineScan, ScanLinesOptions, starts_with
 use crate::harness::define::define_tool;
 use crate::harness::types::{
     ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult,
-    ToolRegistration, ToolReturn,
+    ToolOutputLimits, ToolRegistration, ToolReturn,
 };
 use crate::tools::env::{ToolError, require_env};
 use crate::tools::image::{ByteSource, detect_supported_image_mime_type_of, image_dimensions};
@@ -26,7 +26,7 @@ use crate::tools::image_processor::{
 use crate::tools::path_utils::{ToolPath, resolve_read_tool_path};
 use crate::truncate::{
     DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, TextTotals, TruncatedBy, TruncationOptions,
-    TruncationResult, format_size, truncate_head_of, utf8_byte_length,
+    TruncationResult, format_limit, format_size, truncate_head_of, utf8_byte_length,
 };
 
 static READ_SCHEMA: LazyLock<JsonValue> = LazyLock::new(|| {
@@ -174,12 +174,13 @@ fn js_max(a: f64, b: f64) -> f64 {
 }
 
 /// The decoded start of bytes `[start, end)` of the file, decoded as part of the whole file: all of it, or enough for
-/// `truncate_head_of` (more than `DEFAULT_MAX_BYTES + 1` bytes, or `DEFAULT_MAX_LINES` newlines).
+/// `truncate_head_of` within `limits` (more than `max_bytes + 1` bytes, or `max_lines` newlines).
 async fn read_head(
     reader: &dyn BinaryReader,
     start: u64,
     end: u64,
     skip_bom: bool,
+    limits: ReadLimits,
     context: &Context,
 ) -> Result<String, AbortReason> {
     let mut decoder = Utf8Decoder::keeping_bom();
@@ -202,7 +203,7 @@ async fn read_head(
         let decoded = decoder.decode(&bytes);
         text.push_str(&decoded);
         newlines += decoded.matches('\n').count();
-        if newlines >= DEFAULT_MAX_LINES || utf8_byte_length(&text) > DEFAULT_MAX_BYTES + 1 {
+        if newlines >= limits.max_lines || utf8_byte_length(&text) > limits.max_bytes + 1 {
             return Ok(text);
         }
     }
@@ -215,6 +216,26 @@ pub struct ReadToolOptions {
     /// Resizes and converts images; without one, images within `DEFAULT_IMAGE_LIMITS.max_bytes` pass through as they
     /// are.
     pub images: Option<Arc<dyn ImageProcessor>>,
+    /// The most lines of text one read returns; default `DEFAULT_MAX_LINES`.
+    pub max_lines: Option<usize>,
+    /// The most bytes of text one read returns; default `DEFAULT_MAX_BYTES`.
+    pub max_bytes: Option<usize>,
+}
+
+/// The text a read returns at most, the defaults filled in.
+#[derive(Debug, Clone, Copy)]
+struct ReadLimits {
+    max_lines: usize,
+    max_bytes: usize,
+}
+
+impl ReadLimits {
+    fn of(options: &ReadToolOptions) -> Self {
+        Self {
+            max_lines: options.max_lines.unwrap_or(DEFAULT_MAX_LINES),
+            max_bytes: options.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
+        }
+    }
 }
 
 /// The open file as a `ByteSource` of `size` bytes, its reads failing as `getOrThrow` throws.
@@ -246,11 +267,13 @@ pub fn create_read_tool(options: ReadToolOptions) -> ToolRegistration {
     } else {
         "jpg, png, gif, webp, bmp"
     };
+    let limits = ReadLimits::of(&options);
     define_tool(ToolRegistration {
         name: "read".to_owned(),
         description: format!(
-            "Read the contents of a file. Supports text files and images ({formats}). Images are sent as attachments. For text files, output is truncated to {DEFAULT_MAX_LINES} lines or {}KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
-            DEFAULT_MAX_BYTES / 1024
+            "Read the contents of a file. Supports text files and images ({formats}). Images are sent as attachments. For text files, output is truncated to {} lines or {} (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+            limits.max_lines,
+            format_limit(limits.max_bytes)
         ),
         parameters: READ_SCHEMA.clone(),
         constrained_sampling: None,
@@ -262,7 +285,12 @@ pub fn create_read_tool(options: ReadToolOptions) -> ToolRegistration {
         subject: None,
         callers: None,
         deferred: false,
-        output_limits: None,
+        // The Harness bounds the result by the same limits: what the read cut to them passes whole.
+        output_limits: Some(ToolOutputLimits {
+            max_bytes: Some(limits.max_bytes as f64),
+            max_lines: Some(limits.max_lines as f64),
+            retain: None,
+        }),
         execute: Arc::new(move |args, api, context| {
             let options = options.clone();
             async move {
@@ -323,7 +351,10 @@ async fn read_opened(
         })
         .await?;
         let result = match mime_type {
-            None => read_text(reader, path, offset, limit, context).await?,
+            None => {
+                let limits = ReadLimits::of(options);
+                read_text(reader, path, offset, limit, limits, context).await?
+            }
             Some(mime_type) => {
                 read_image(
                     reader,
@@ -493,6 +524,7 @@ async fn read_text(
     path: &str,
     offset: Option<f64>,
     limit: Option<f64>,
+    limits: ReadLimits,
     context: &Context,
 ) -> Result<ToolExecutionResult, AbortReason> {
     let start_line = match offset {
@@ -581,6 +613,7 @@ async fn read_text(
             scan.start,
             scan.end,
             starts_with_bom(&first_bytes),
+            limits,
             context,
         )
         .await?
@@ -589,7 +622,10 @@ async fn read_text(
     let (head_text, truncation) = ReadTruncation::split(truncate_head_of(
         &head,
         totals,
-        TruncationOptions::default(),
+        TruncationOptions {
+            max_lines: Some(limits.max_lines),
+            max_bytes: Some(limits.max_bytes),
+        },
     ));
     let mut diagnostics: Vec<ToolDiagnostic> = Vec::new();
     let mut output_text = head_text;
@@ -605,7 +641,7 @@ async fn read_text(
             ""
         };
         let line_size = if integral { scan.first_line_bytes } else { 0 };
-        let end = character_end(line.as_bytes(), DEFAULT_MAX_BYTES);
+        let end = character_end(line.as_bytes(), limits.max_bytes);
         output_text = decode_dropping_bom(&line[..end.min(line.len())]);
         diagnostics.push(ToolDiagnostic {
             severity: ToolDiagnosticSeverity::Warn,
@@ -613,7 +649,7 @@ async fn read_text(
             message: format!(
                 "Line {start_line_text} is {}, exceeds the {} limit; showing its first {}. Use bash: sed -n '{start_line_text}p' {path} | tail -c +{}",
                 format_size(line_size as usize),
-                format_size(DEFAULT_MAX_BYTES),
+                format_size(limits.max_bytes),
                 format_size(end),
                 end + 1
             ),
@@ -633,7 +669,7 @@ async fn read_text(
         let limit_text = if truncation.truncated_by == Some(TruncatedBy::Lines) {
             String::new()
         } else {
-            format!(" ({} limit)", format_size(DEFAULT_MAX_BYTES))
+            format!(" ({} limit)", format_size(limits.max_bytes))
         };
         diagnostics.push(ToolDiagnostic {
             severity: ToolDiagnosticSeverity::Info,

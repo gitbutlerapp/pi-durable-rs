@@ -16,18 +16,19 @@ use pi_durable_rs::env::{
     ShellOutputWindow, TextLineReader, WatchTarget,
 };
 use pi_durable_rs::harness::types::{
-    Agent, CommitValue, ConversationHandle, ModelRef, NestedCallOptions, NestedToolCall,
-    NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
-    ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolRegistration, ToolReturn,
-    ToolTaskOptions,
+    Agent, CommitValue, ConversationHandle, Extension, ModelRef, NestedCallOptions, NestedToolCall,
+    NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot, RetainedOutput,
+    SettledTask, ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolOutputLimits,
+    ToolRegistration, ToolReturn, ToolTaskOptions,
 };
 use pi_durable_rs::signals::{SignalState, SignalToken};
 use pi_durable_rs::tools::file_mutation_queue::with_file_mutation_queue;
 use pi_durable_rs::tools::image::detect_supported_image_mime_type;
 use pi_durable_rs::tools::image_processor::from_base64;
 use pi_durable_rs::tools::{
-    BashExecution, BashToolOptions, PowerShellToolOptions, ReadToolOptions, create_bash_tool,
-    create_edit_tool, create_power_shell_tool, create_read_tool, create_write_tool,
+    BashExecution, BashToolOptions, PowerShellToolOptions, ReadToolOptions, ShellOutputOptions,
+    create_bash_tool, create_coding_tools, create_edit_tool, create_power_shell_tool,
+    create_read_tool, create_write_tool,
 };
 use pi_durable_rs::truncate::DEFAULT_MAX_LINES;
 use pi_durable_rs::types::{
@@ -1020,6 +1021,98 @@ mod durable_tools {
             assert_eq!(truncation["outputBytes"], json!(51_200));
             assert_eq!(truncation["outputLines"], json!(1));
             assert!(truncation.get("content").is_none());
+        }
+
+        #[tokio::test]
+        async fn truncates_by_the_line_and_byte_limits_it_was_made_with_and_says_them_in_its_description()
+         {
+            let (env, _dir) = create_env();
+            let lines = (1..=100)
+                .map(|index| format!("Line {index}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            write(&*env, "lines.txt", &lines).await;
+            let by_lines = create_read_tool(ReadToolOptions {
+                max_lines: Some(10),
+                ..ReadToolOptions::default()
+            });
+            assert!(
+                by_lines
+                    .description
+                    .contains("truncated to 10 lines or 50KB")
+            );
+            assert_eq!(
+                by_lines.output_limits,
+                Some(ToolOutputLimits {
+                    max_lines: Some(10.0),
+                    max_bytes: Some(50.0 * 1024.0),
+                    retain: None,
+                })
+            );
+            let result = run(
+                &by_lines,
+                json!({ "path": "lines.txt" }),
+                as_env(&env),
+                None,
+            )
+            .await
+            .unwrap()
+            .result;
+            assert_eq!(text_output(&result).split('\n').count(), 10);
+            assert_eq!(
+                diagnostic_text(&result),
+                "Showing lines 1-10 of 100. Use offset=11 to continue."
+            );
+            let by_bytes = create_read_tool(ReadToolOptions {
+                max_bytes: Some(64),
+                ..ReadToolOptions::default()
+            });
+            assert!(
+                by_bytes
+                    .description
+                    .contains("truncated to 2000 lines or 64B")
+            );
+            let cut = run(
+                &by_bytes,
+                json!({ "path": "lines.txt" }),
+                as_env(&env),
+                None,
+            )
+            .await
+            .unwrap()
+            .result;
+            assert!(text_output(&cut).len() <= 64);
+            let message = diagnostic_text(&cut);
+            assert!(
+                regex::Regex::new(r"^Showing lines 1-\d+ of 100 \(64B limit\)")
+                    .unwrap()
+                    .is_match(&message),
+                "{message}"
+            );
+            // More than the defaults: a read past 2000 lines returns them all.
+            let large = (1..=2500)
+                .map(|index| format!("Line {index}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            write(&*env, "large.txt", &large).await;
+            let whole = run(
+                &create_read_tool(ReadToolOptions {
+                    max_lines: Some(5000),
+                    ..ReadToolOptions::default()
+                }),
+                json!({ "path": "large.txt" }),
+                as_env(&env),
+                None,
+            )
+            .await
+            .unwrap()
+            .result;
+            assert!(text_output(&whole).contains("Line 2500"));
+            assert_eq!(
+                result.diagnostics.as_ref().unwrap()[0].code.as_deref(),
+                Some("truncated")
+            );
+            assert_eq!(whole.diagnostics, Some(Vec::new()));
         }
 
         #[tokio::test]
@@ -2060,6 +2153,7 @@ mod durable_tools {
                         Box::pin(async move { Ok(execution) })
                     }
                 })),
+                ..BashToolOptions::default()
             }));
             let ran = run(
                 &tool,
@@ -2102,6 +2196,7 @@ mod durable_tools {
                 &create_bash_tool(Some(BashToolOptions {
                     command_prefix: Some("value=hello".to_owned()),
                     prepare: None,
+                    ..BashToolOptions::default()
                 })),
                 json!({ "command": "printf $value" }),
                 as_env(&env),
@@ -2132,6 +2227,101 @@ mod durable_tools {
                 .map(str::to_owned)
                 .expect("a spill path");
             assert_eq!(read_file(&*env, &full_output_path).await, expected);
+        }
+
+        #[tokio::test]
+        async fn spills_past_the_limits_it_was_made_with_keeping_them_as_its_output_limits_and_in_its_description()
+         {
+            let (env, _dir) = create_env();
+            let tool = create_bash_tool(Some(BashToolOptions {
+                output: ShellOutputOptions {
+                    max_lines: Some(10),
+                    max_bytes: Some(4096),
+                },
+                ..BashToolOptions::default()
+            }));
+            assert!(
+                tool.description
+                    .contains("truncated to last 10 lines or 4KB")
+            );
+            assert_eq!(
+                tool.output_limits,
+                Some(ToolOutputLimits {
+                    max_lines: Some(10.0),
+                    max_bytes: Some(4096.0),
+                    retain: Some(OutputRetain::Tail),
+                })
+            );
+            let ran = run(
+                &tool,
+                json!({ "command": "i=1; while [ $i -le 20 ]; do echo line-$i; i=$((i + 1)); done" }),
+                as_env(&env),
+                None,
+            )
+            .await
+            .unwrap();
+            assert!(ran.reported[0].message.starts_with("Full output: "));
+            let within = run(
+                &create_bash_tool(Some(BashToolOptions {
+                    output: ShellOutputOptions {
+                        max_lines: Some(10),
+                        max_bytes: None,
+                    },
+                    ..BashToolOptions::default()
+                })),
+                json!({ "command": "printf 'a\\nb\\n'" }),
+                as_env(&env),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(within.reported, Vec::new());
+        }
+
+        #[test]
+        fn hands_the_coding_tools_limits_to_read_and_bash_alike() {
+            let limited = create_coding_tools(ReadToolOptions {
+                max_lines: Some(10),
+                max_bytes: Some(4096),
+                ..ReadToolOptions::default()
+            });
+            let by_name = |extension: &Extension, name: &str| {
+                extension
+                    .tools
+                    .iter()
+                    .flatten()
+                    .find(|tool| tool.name == name)
+                    .cloned()
+                    .unwrap()
+            };
+            assert_eq!(
+                by_name(&limited, "read").output_limits,
+                Some(ToolOutputLimits {
+                    max_lines: Some(10.0),
+                    max_bytes: Some(4096.0),
+                    retain: None,
+                })
+            );
+            assert_eq!(
+                by_name(&limited, "bash").output_limits,
+                Some(ToolOutputLimits {
+                    max_lines: Some(10.0),
+                    max_bytes: Some(4096.0),
+                    retain: Some(OutputRetain::Tail),
+                })
+            );
+            // Without limits: the descriptions as they always were.
+            let defaults = create_coding_tools(ReadToolOptions::default());
+            assert!(
+                by_name(&defaults, "bash")
+                    .description
+                    .contains("truncated to last 2000 lines or 50KB")
+            );
+            assert!(
+                by_name(&defaults, "read")
+                    .description
+                    .contains("truncated to 2000 lines or 50KB")
+            );
         }
 
         #[tokio::test]

@@ -94,6 +94,15 @@ pub fn format_size(bytes: usize) -> String {
     }
 }
 
+/// A byte limit as tools' descriptions say it: whole kilobytes as `50KB`, any other size as `format_size` does.
+pub fn format_limit(bytes: usize) -> String {
+    if bytes.is_multiple_of(1024) && bytes >= 1024 {
+        format!("{}KB", bytes / 1024)
+    } else {
+        format_size(bytes)
+    }
+}
+
 /// Truncate content from the head (keep first N lines/bytes).
 /// Suitable for file reads where you want to see the beginning.
 ///
