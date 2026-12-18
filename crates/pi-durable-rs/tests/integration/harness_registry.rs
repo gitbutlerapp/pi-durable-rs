@@ -748,7 +748,7 @@ mod agent_resolution {
         b.hooks = Some(vec![second.clone()]);
         local.install(Arc::new(define_extension(b))).unwrap();
         let hooks_of = |agent: &Agent<AppTool>, task: &str| {
-            agent_hooks(agent, task)
+            agent_hooks(&agent.extensions, task)
                 .into_iter()
                 .map(|each| (each.extension, each.handlers))
                 .collect::<Vec<_>>()

@@ -16,6 +16,7 @@ pub mod prompt;
 pub mod provider;
 pub mod registry;
 pub mod registry_reader;
+pub mod run_ends;
 pub mod scheduler;
 pub mod submissions;
 pub mod task_graph;

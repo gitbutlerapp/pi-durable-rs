@@ -19,6 +19,7 @@ use pi_durable_rs_telemetry::TelemetryContext;
 use serde::{Deserialize, Serialize};
 
 use crate::env::{ExecutionEnv, ShellOutputSkip, ShellOutputWindow};
+use crate::harness::live::RunFailureReason;
 use crate::harness::scheduler::{
     BlockedReason, InvocationRuntime, TypedRuntime, to_json, typed_record,
 };
@@ -2433,6 +2434,12 @@ pub type AfterToolsHook = Arc<
 /// `GenerationHooks.afterRun`.
 pub type AfterRunHook =
     Arc<dyn Fn(RunSummary, Arc<dyn HookApi>, Context) -> HookResult<HookTasks> + Send + Sync>;
+/// `GenerationHooks.onRunEnd`. Its result is never awaited by the run: an `Err`, at once or later, is reported.
+pub type OnRunEndHook = Arc<
+    dyn Fn(RunEnd, Arc<dyn RunEndApi>, Context) -> BoxFuture<'static, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
 
 /// Hooks of the built-in generation task; each is optional (`Partial<GenerationHooks>`).
 #[derive(Clone, Default)]
@@ -2461,6 +2468,10 @@ pub struct GenerationHooks {
     /// busy, until they are terminal; then queued items are placed and the run ends. A crash before they
     /// are created asks again; once created, never again for this run.
     pub after_run: Option<AfterRunHook>,
+    /// Observe-only: every run's end, however it ended, once, after the commit that ended it. Called by no task, one
+    /// microtask after that commit's publication, before any later commit is published; never awaited, its result
+    /// ignored, an `Err` reported. A process that stops before the call makes no call, and no later process makes it.
+    pub on_run_end: Option<OnRunEndHook>,
 }
 
 /// `RunSummary.reason`.
@@ -2485,6 +2496,88 @@ pub struct RunSummary {
     pub answer: EntryId,
     /// The run's last entry: the answer; for a `terminate` round its newest result, or the reset of its handoff.
     pub last: EntryId,
+}
+
+/// How a run ended, for `onRunEnd` hooks: with an answer (its inputs settled `done`), or without one (settled
+/// `unanswered`, as `pi.live.runFailure` records it). Read the run's history with
+/// `api.entries({ minEntryId: first, maxEntryId: last })`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RunEnd {
+    #[serde(rename_all = "camelCase")]
+    Answered {
+        #[serde(flatten)]
+        summary: RunSummary,
+        /// The generation whose commit ended the run; unique per run end.
+        task_id: TaskId,
+        /// Set when the tasks the run waited for after it answered (its `onYield` or `afterRun` tasks) did not
+        /// finish: the run was aborted, its task faulted or was orphaned, or that phase was cut off
+        /// `settings.restartLimit` times.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cut: Option<RunCut>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Unanswered {
+        /// `pi.live.runFailure.reason`.
+        reason: RunFailureReason,
+        /// `pi.live.runFailure.detail`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        /// The generation whose commit ended the run; unique per run end.
+        task_id: TaskId,
+        /// The run's first entry (`LiveRun.first`); absent for a run that has none, such as a continue with nothing
+        /// to answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first: Option<EntryId>,
+        /// The conversation's newest entry when the run ended: with what the ending commit appended for the run (an
+        /// error answer, a converted partial, aborted results), without what it placed for a later run. Absent only
+        /// in a conversation without entries.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        last: Option<EntryId>,
+    },
+}
+
+impl RunEnd {
+    /// The generation whose commit ended the run.
+    pub fn task_id(&self) -> TaskId {
+        match self {
+            Self::Answered { task_id, .. } | Self::Unanswered { task_id, .. } => *task_id,
+        }
+    }
+}
+
+/// How the after-answer tasks of a run that answered were cut short (`RunEnd::Answered::cut`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunCut {
+    Aborted,
+    Faulted,
+    Orphaned,
+    RestartLimit,
+}
+
+/// What an `onRunEnd` hook may use: committed reads of the run's conversation. No task runs the hook, so it has no
+/// task ID, memos, or signals.
+pub trait RunEndApi: DocumentReader + Send + Sync {
+    fn conversation_id(&self) -> ConversationId;
+    /// The current `HarnessOptions.models`, read at each access.
+    fn models(&self) -> Arc<dyn Models>;
+    /// The Harness clock.
+    fn now(&self) -> f64;
+    /// A committed entry visible from the conversation, as `HookApi.entry()`.
+    fn entry(
+        &self,
+        id: EntryId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>>;
+    /// Committed raw history of the conversation, as `HookApi.entries()`. `query.conversation_id` is ignored.
+    fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>>;
 }
 
 /// A task a hook (`afterTools`, `onYield`, `afterRun`) asks for, built by `hookTask()`.

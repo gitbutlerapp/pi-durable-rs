@@ -60,7 +60,7 @@ use super::keys::{
     ALL_KEYS, GatedStorage, TouchGate, append_key, conversation_key, document_key, incarnation_key,
 };
 use super::transaction::{
-    AdoptedDocuments, HeldChange, HeldDocument, LoadedDocument, Transaction, TransactionHost,
+    AdoptedDocuments, HeldChange, HeldDocument, LoadedDocument, Note, Transaction, TransactionHost,
     TransactionScope, store_held,
 };
 use super::writer::{
@@ -84,6 +84,9 @@ pub enum ObservedCommit {
 /// One of the Session's own listeners (`followCommits()`); an `Err` is a throw, which fails the Session.
 pub type InternalListener =
     Arc<dyn Fn(&ObservedCommit, &Context) -> Result<(), AbortReason> + Send + Sync>;
+
+/// A listener of what stored commits noted (`SessionImpl::follow_notes`).
+pub type NoteListener = Arc<dyn Fn(&[Note], &Context) + Send + Sync>;
 
 /// Release of a pin (`pin_document`); idempotent.
 type Unpin = Arc<dyn Fn() + Send + Sync>;
@@ -519,6 +522,7 @@ struct State {
     /// The Session's own listeners, such as its scheduler's: they keep memory in step with storage, so a throw fails
     /// it.
     internal_listeners: JsMap<u64, InternalListener>,
+    note_listeners: JsMap<u64, NoteListener>,
     close_listeners: JsMap<u64, Arc<CloseListener>>,
     next_listener: u64,
     /// The end of the last line job: the line runs one job at a time.
@@ -705,6 +709,7 @@ impl SessionImpl {
                     document_timers_unavailable: false,
                     commit_listeners: JsMap::new(),
                     internal_listeners: JsMap::new(),
+                    note_listeners: JsMap::new(),
                     close_listeners: JsMap::new(),
                     next_listener: 0,
                     tail: LineTail::settled(),
@@ -1407,6 +1412,7 @@ impl SessionImpl {
         {
             let mut state = self.state.lock();
             state.internal_listeners.clear();
+            state.note_listeners.clear();
             state.documents.clear();
             state.idle_documents.clear();
             state.attached_documents.clear();
@@ -1589,6 +1595,23 @@ impl SessionImpl {
         Ok(detach_here(Arc::new(move || {
             if let Some(session) = session.upgrade() {
                 session.state.lock().internal_listeners.shift_remove(&id);
+            }
+        })))
+    }
+
+    /// Internal: follow what stored commits noted (`Transaction::note()`), for the Harness. A listener is called at
+    /// the commit's publication, once memory adopted it and before its telemetry events, host dispatch, and own
+    /// observers, so a task it spawns on the core runs before every host observer of the commit and every wait the
+    /// commit resolves. It runs no host code itself.
+    pub fn follow_notes(&self, listener: NoteListener) -> Result<Detach, AbortReason> {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => this.follow_notes(listener));
+        self.assert_usable()?;
+        let id = self.next_listener();
+        self.state.lock().note_listeners.insert(id, listener);
+        let session = self.weak.clone();
+        Ok(detach_here(Arc::new(move || {
+            if let Some(session) = session.upgrade() {
+                session.state.lock().note_listeners.shift_remove(&id);
             }
         })))
     }
@@ -2017,6 +2040,13 @@ impl SessionImpl {
             }
         };
         self.index_task_documents(tx, writes, &documents, seq);
+        if let Some(notes) = tx.notes() {
+            let listeners: Vec<NoteListener> =
+                self.state.lock().note_listeners.values().cloned().collect();
+            for listener in listeners {
+                listener(&notes, context);
+            }
+        }
         let failure = self.publish(seq, writes, &documents, !taken.is_empty(), context);
         if !taken.is_empty() {
             self.release(taken.iter().map(|hold| hold.0.clone()).collect());

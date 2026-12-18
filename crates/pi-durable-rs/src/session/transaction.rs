@@ -624,7 +624,12 @@ struct State {
     documents: Vec<DocumentEntry>,
     /// Latest transaction-local incarnation or retirement marker at each logical address, by index in `documents`.
     latest_document_by_address: HashMap<String, usize>,
+    /// Values for the Session's note listeners (`note()`), in staging order; absent until the first.
+    notes: Option<Vec<Note>>,
 }
+
+/// A value a commit hands to the Session's note listeners once it is published (`Transaction::note()`).
+pub type Note = Arc<dyn std::any::Any + Send + Sync>;
 
 impl State {
     fn task_entry(&mut self, id: TaskId) -> &mut TransactionTask {
@@ -691,6 +696,7 @@ impl Transaction {
                     plans: Vec::new(),
                     documents: Vec::new(),
                     latest_document_by_address: HashMap::new(),
+                    notes: None,
                 }),
             }),
         }
@@ -828,6 +834,52 @@ impl Transaction {
             async move { promise(tx.host().latest_entry_id(conversation_id, &tx.context())).await }
                 .boxed()
         })
+    }
+
+    /// Internal: the newest entry ID visible from `conversation_id`, this transaction's own appends included. Not a
+    /// caller table read, so it works after the commit's first table write: the Session knows the tail from its own
+    /// commits, and the commit's appends are its own.
+    pub fn tail(
+        &self,
+        conversation_id: ConversationId,
+    ) -> BoxFuture<'static, Result<Option<EntryId>, AbortReason>> {
+        let tracked = {
+            let mut state = self.inner.state.lock();
+            if let Err(error) = state.assert_open() {
+                return future::ready(Err(error)).boxed();
+            }
+            let appended = state.writes.iter().rev().find_map(|write| match write {
+                StorageWrite::Entry { value } if value.conversation_id == conversation_id => {
+                    Some(value.id)
+                }
+                _ => None,
+            });
+            if let Some(id) = appended {
+                return promise(future::ready(Ok(Some(id)))).boxed();
+            }
+            let tx = self.clone();
+            let operation = async move {
+                promise(tx.host().latest_entry_id(conversation_id, &tx.context())).await
+            }
+            .boxed();
+            self.track(&mut state, operation)
+        };
+        start(&tracked);
+        tracked.boxed()
+    }
+
+    /// Internal: hand `value` to the Session's note listeners (`SessionImpl::follow_notes()`) once this commit is
+    /// published, in the order it was noted; a commit that is never published hands on nothing.
+    pub fn note(&self, value: Note) -> Result<(), AbortReason> {
+        let mut state = self.inner.state.lock();
+        state.assert_open()?;
+        state.notes.get_or_insert_with(Vec::new).push(value);
+        Ok(())
+    }
+
+    /// Internal: what this transaction noted (`note()`), in order.
+    pub fn notes(&self) -> Option<Vec<Note>> {
+        self.inner.state.lock().notes.clone()
     }
 
     pub fn scan_tasks(

@@ -445,9 +445,12 @@ pub struct AgentHook {
 }
 
 /// Handlers of the selected extensions' hooks for a task name, in extension order.
-pub fn agent_hooks<T: AsToolRegistration>(agent: &Agent<T>, task_name: &str) -> Vec<AgentHook> {
+pub fn agent_hooks<T: AsToolRegistration>(
+    extensions: &[Arc<Extension<T>>],
+    task_name: &str,
+) -> Vec<AgentHook> {
     let mut handlers = Vec::new();
-    for extension in &agent.extensions {
+    for extension in extensions {
         for hook in extension.hooks.iter().flatten() {
             if hook.task == task_name {
                 handlers.push(AgentHook {
@@ -694,7 +697,7 @@ fn filter_tools<T: AsToolRegistration>(tools: Vec<T>, filter: Option<&ToolSelect
 }
 
 /// Selected installed extensions: the stored array, or the default selection edited by `{ add, remove }`.
-fn select_extensions<T: AsToolRegistration>(
+pub fn select_extensions<T: AsToolRegistration>(
     stored: Option<&ExtensionSelection>,
     snapshot: &dyn RegistrySnapshot<T>,
     settings: &Settings,
@@ -1232,7 +1235,7 @@ mod tests {
         assert_eq!(section_extension(&agent, "intro").as_deref(), Some("extra"));
         assert_eq!(section_extension(&agent, "other"), None);
         assert_eq!(tool_extension(&agent, "read").as_deref(), Some("base"));
-        let hooks = agent_hooks(&agent, "pi.generation");
+        let hooks = agent_hooks(&agent.extensions, "pi.generation");
         assert_eq!(hooks.len(), 1);
         assert_eq!(hooks[0].extension, "base");
 

@@ -5319,7 +5319,7 @@ impl InvocationRuntime {
             None => self.task_name(),
         };
         let agent = promise(self.agent_shared()).await?;
-        for hook in agent_hooks(&agent, &task) {
+        for hook in agent_hooks(&agent.extensions, &task) {
             let Some(ran) = invoke(hook.handlers.as_ref()) else {
                 continue;
             };

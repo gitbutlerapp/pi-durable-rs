@@ -41,13 +41,14 @@ use crate::harness::inbox::{
     withdraw_queued_inputs,
 };
 use crate::harness::live::{
-    LIVE_DOC, PROGRESS_COMMIT, RunEnd, RunFailureReason, ToolSlot, cut_off_count,
+    LIVE_DOC, PROGRESS_COMMIT, RunFailureReason, RunSettlement, ToolSlot, answer_of, cut_off_count,
     cut_off_too_often, end_run, salvageable,
 };
 use crate::harness::partial_changes::PartialChanges;
 use crate::harness::prompt::{ReportSection, plan_system_entry, render_sections, replay_sections};
 use crate::harness::provider::ensure_provider_session_id;
 use crate::harness::registry::BUILTIN_TASKS;
+use crate::harness::run_ends::conversation_tail;
 use crate::harness::scheduler::{RuntimeHookApi, ended_by_crashes, hook_api};
 use crate::harness::tool::{
     TOOL_TASK, ToolResultMeta, ToolTaskInput, append_tool_result, harness_error,
@@ -55,7 +56,7 @@ use crate::harness::tool::{
 use crate::harness::types::{
     AfterFailedRun, AfterToolsDecision, Agent, BeforeRequest, CompactionPolicy, CompactionReason,
     ContextView, ConversationStreamOptions, GenerationHooks, HookTask, HookTasks, ModelRef,
-    PromptInput, PromptSection, ProviderRequest, RunSummary, RunSummaryReason, Settings,
+    PromptInput, PromptSection, ProviderRequest, RunCut, RunSummary, RunSummaryReason, Settings,
     ToolControl, ToolExecutionMode, UserInput, YieldHookResult,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
@@ -226,7 +227,7 @@ struct Request {
 const DEFAULT_POLL_AFTER_MS: f64 = 5000.0;
 
 /// The generation's task kind.
-const GENERATION_NAME: &str = "pi.generation";
+pub(crate) const GENERATION_NAME: &str = "pi.generation";
 
 /// The provider session IDs of a runtime's Harness, attached to the runtime's signal by the scheduler.
 #[derive(Clone, Default)]
@@ -357,6 +358,12 @@ fn owned_run(live: &Draft, task_id: TaskId) -> Result<Option<Draft>, AbortReason
     Ok(Some(at(live, "run")?))
 }
 
+/// `live.run` as JSON, when the run belongs to `task_id`.
+fn owned_run_json(live: &Draft, task_id: TaskId) -> Result<Option<Json>, AbortReason> {
+    let run = live.get("run").map_err(type_error)?;
+    Ok(run.filter(|run| run.get("taskId").and_then(Json::as_f64) == Some(task_id.0 as f64)))
+}
+
 /// One commit callback of a phase.
 fn change<F>(
     f: F,
@@ -401,11 +408,12 @@ fn failed(message: String, reason: &str) -> Next {
     }
 }
 
-fn unanswered(reason: RunFailureReason, detail: Option<String>) -> RunEnd {
-    RunEnd::Unanswered {
+fn unanswered(reason: RunFailureReason, detail: Option<String>) -> RunSettlement {
+    RunSettlement::Unanswered {
         reason,
         detail,
         settlement: None,
+        last: None,
     }
 }
 
@@ -936,7 +944,7 @@ async fn finish(task: Running, runtime: Runtime, context: Context) -> Result<(),
         return Err(unexpected(&checkpoint, "finish"));
     };
     if cut_off(&task, &runtime) {
-        return end_answered_cut_off(&runtime, &task, run.answer, &context).await;
+        return end_answered_cut_off(&runtime, &task, Answered::from(run), &context).await;
     }
     let prepared = Arc::new(Mutex::new(Vec::new()));
     {
@@ -969,7 +977,7 @@ async fn finish(task: Running, runtime: Runtime, context: Context) -> Result<(),
     }
     let prepared = std::mem::take(&mut *prepared.lock());
     if prepared.is_empty() {
-        return end_answered_run(&runtime, run.answer, &context).await;
+        return end_answered_run(&runtime, Answered::from(run), &context).await;
     }
     let conversation_id = runtime.conversation_id();
     let task_id = runtime.task_id();
@@ -982,11 +990,21 @@ async fn finish(task: Running, runtime: Runtime, context: Context) -> Result<(),
                     if let Some(live_run) = owned_run(&live, task_id)?
                         && get(&live_run, "afterRun")?.is_some()
                     {
+                        let after_run = at(&live_run, "afterRun")?;
                         set(
-                            &at(&live_run, "afterRun")?,
+                            &after_run,
                             "tasks",
                             serde_json::to_value(&tasks).map_err(AbortReason::error)?,
                         )?;
+                        // A run held by an earlier version stored no summary; `drain`'s checkpoint keeps only the
+                        // answer.
+                        if get(&after_run, "summary")?.is_none() {
+                            set(
+                                &after_run,
+                                "summary",
+                                serde_json::to_value(run).map_err(AbortReason::error)?,
+                            )?;
+                        }
                     }
                     let checkpoint = GenerationCheckpoint::Drain {
                         answer: run.answer,
@@ -1002,16 +1020,18 @@ async fn finish(task: Running, runtime: Runtime, context: Context) -> Result<(),
         .await
 }
 
-/// The after-run tasks are terminal, whatever their outcomes: end the run.
+/// The after-run tasks are terminal, whatever their outcomes: end the run. It reports the summary `pi.live` holds;
+/// the checkpoint's answer is the fallback for a run held by an earlier version without one (`answer_of()`).
 async fn drain(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {
     let checkpoint = checkpoint_of(&task)?;
     let GenerationCheckpoint::Drain { answer, .. } = checkpoint else {
         return Err(unexpected(&checkpoint, "drain"));
     };
+    let fallback = plain_answer(answer);
     if cut_off(&task, &runtime) {
-        return end_answered_cut_off(&runtime, &task, answer, &context).await;
+        return end_answered_cut_off(&runtime, &task, fallback, &context).await;
     }
-    end_answered_run(&runtime, answer, &context).await
+    end_answered_run(&runtime, fallback, &context).await
 }
 
 /// The `afterTools` tasks are terminal: end the round, the run too when one asked to terminate.
@@ -1083,7 +1103,7 @@ async fn yield_(task: Running, runtime: Runtime, context: Context) -> Result<(),
     };
     // The run answered: the limit ends it with the answer.
     if cut_off(&task, &runtime) {
-        return end_answered_cut_off(&runtime, &task, answer, &context).await;
+        return end_answered_cut_off(&runtime, &task, plain_answer(answer), &context).await;
     }
     let outcomes = runtime.outcomes(&tasks, &context).await?;
     let continuation = outcomes.iter().find_map(yield_continuation);
@@ -1175,13 +1195,18 @@ async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), 
                         )
                         .await?;
                     }
-                    // In `finish` and `drain` the run answered already: it ends without a failure, its inputs stay
-                    // `done`. In `yield` it answered too, and its inputs settle `done` with that answer.
-                    let end = match checkpoint {
-                        GenerationCheckpoint::Yield { answer, .. } => RunEnd::Done { answer },
-                        _ => unanswered(RunFailureReason::Aborted, None),
+                    // In `finish`, `drain`, and `yield` the run answered already: it ends with that answer, without
+                    // a failure, its inputs `done` (settled with the answer in `yield`).
+                    let run = owned_run_json(&live, task_id)?;
+                    let answered = answer_of(run.as_ref(), checkpoint_answer(&checkpoint))?;
+                    let end = match answered {
+                        Some(answered) => RunSettlement::Done {
+                            answered,
+                            cut: Some(RunCut::Aborted),
+                        },
+                        None => unanswered(RunFailureReason::Aborted, None),
                     };
-                    end_run(tx, &live, task_id, end)?;
+                    end_run(tx, &live, conversation_id, task_id, end).await?;
                     Ok(Some(Next::Terminal {
                         outcome: TaskOutcome::Aborted {
                             reason: None,
@@ -1555,13 +1580,14 @@ async fn fail_no_model(
                         &runtime_,
                         &live,
                         failure,
-                        RunEnd::Unanswered {
+                        RunSettlement::Unanswered {
                             reason: RunFailureReason::NoModel,
                             detail: Some(message.clone()),
                             settlement: Some(SubmissionSettlement::Unanswered {
                                 reason: "no_model".to_owned(),
                                 detail: None,
                             }),
+                            last: None,
                         },
                     )
                     .await?;
@@ -1632,10 +1658,10 @@ async fn end_failed_run(
     runtime: &Runtime,
     live: &Draft,
     failure: Failure,
-    end: RunEnd,
+    end: RunSettlement,
 ) -> Result<(), AbortReason> {
     let conversation_id = runtime.conversation_id();
-    end_run(tx, live, runtime.task_id(), end)?;
+    end_run(tx, live, conversation_id, runtime.task_id(), end).await?;
     if failure.policy == AfterFailedRun::Withdraw {
         withdraw_queued_inputs(tx, conversation_id, "run_failed").await?;
     }
@@ -2397,7 +2423,14 @@ async fn conclude_answer(
         delete(live, "generation")?;
         return Ok(result);
     }
-    end_run(tx, live, task_id, RunEnd::Done { answer })?;
+    end_run(
+        tx,
+        live,
+        conversation_id,
+        task_id,
+        RunSettlement::done(plain_answer(answer)),
+    )
+    .await?;
     if !placed.users.is_empty() {
         start_run(
             tx,
@@ -2466,10 +2499,50 @@ fn after_tools_decision(result: &JsonValue) -> Option<AfterToolsDecision> {
     }
 }
 
+/// How a run answered, as its end reports it (`RunSummary` without its first entry).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Answered {
+    pub reason: RunSummaryReason,
+    pub answer: EntryId,
+    pub last: EntryId,
+}
+
+impl From<RunSummary> for Answered {
+    fn from(summary: RunSummary) -> Self {
+        Self {
+            reason: summary.reason,
+            answer: summary.answer,
+            last: summary.last,
+        }
+    }
+}
+
+/// A final answer: itself the run's last entry.
+pub fn plain_answer(answer: EntryId) -> Answered {
+    Answered {
+        reason: RunSummaryReason::Answer,
+        answer,
+        last: answer,
+    }
+}
+
+/// How the run answered, by a checkpoint of a generation that answered and waits for after-answer work (`finish`,
+/// `drain`, `yield`); `None` at any other phase. `drain` and `yield` keep only the answer: a held run's summary is in
+/// `pi.live` (`LiveRun.afterRun.summary`), which `answer_of()` prefers, so this is its fallback.
+pub fn checkpoint_answer(checkpoint: &GenerationCheckpoint) -> Option<Answered> {
+    match checkpoint {
+        GenerationCheckpoint::Finish { run } => Some(Answered::from(*run)),
+        GenerationCheckpoint::Drain { answer, .. } | GenerationCheckpoint::Yield { answer, .. } => {
+            Some(plain_answer(*answer))
+        }
+        _ => None,
+    }
+}
+
 /// Whether the phase's agent selects an `afterRun` hook, so a run that answers waits for its tasks.
 async fn asks_after_run(runtime: &Runtime, context: &Context) -> Result<bool, AbortReason> {
     let agent = runtime.agent(context).await?;
-    let hooks = agent_hooks(&agent, GENERATION_NAME);
+    let hooks = agent_hooks(&agent.extensions, GENERATION_NAME);
     Ok(hooks.iter().any(|hook| {
         hook.handlers
             .downcast_ref::<GenerationHooks>()
@@ -2499,11 +2572,6 @@ fn hold_run(
         Some(first) if !first.is_null() => Some(from_json(first)?),
         _ => None,
     };
-    set(&run, "inputs", json!([]))?;
-    set(&run, "afterRun", json!({}))?;
-    delete(live, "generation")?;
-    delete(live, "tools")?;
-    delete(live, "nestedTools")?;
     // A run started before `first` was recorded has its answer as its first entry.
     let summary = RunSummary {
         reason,
@@ -2511,6 +2579,16 @@ fn hold_run(
         answer,
         last,
     };
+    set(&run, "inputs", json!([]))?;
+    // Kept for the run's end, which reports how it answered whichever way it ends (`RunEnd`).
+    set(
+        &run,
+        "afterRun",
+        json!({ "summary": serde_json::to_value(summary).map_err(AbortReason::error)? }),
+    )?;
+    delete(live, "generation")?;
+    delete(live, "tools")?;
+    delete(live, "nestedTools")?;
     Ok(Some(Next::Running {
         checkpoint: GenerationCheckpoint::Finish { run: summary },
     }))
@@ -2655,7 +2733,7 @@ async fn create_hook_tasks(
 /// final boundary selects, end the run, and start the next one for selected user items.
 async fn end_answered_run(
     runtime: &Runtime,
-    answer: EntryId,
+    fallback: Answered,
     context: &Context,
 ) -> Result<(), AbortReason> {
     let conversation_id = runtime.conversation_id();
@@ -2667,10 +2745,20 @@ async fn end_answered_run(
                     let mut boundary =
                         prepare_boundary(tx, conversation_id, queue_modes(&runtime_)).await?;
                     let live = live_doc(tx, conversation_id).await?;
+                    let run = live.get("run").map_err(type_error)?;
+                    let answered = answer_of(run.as_ref(), Some(fallback))?.unwrap_or(fallback);
+                    let answer = answered.answer;
                     let placed =
                         apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime_.now()?)
                             .await?;
-                    end_run(tx, &live, runtime_.task_id(), RunEnd::Done { answer })?;
+                    end_run(
+                        tx,
+                        &live,
+                        conversation_id,
+                        runtime_.task_id(),
+                        RunSettlement::done(answered),
+                    )
+                    .await?;
                     if !placed.users.is_empty() {
                         start_run(
                             tx,
@@ -2700,7 +2788,7 @@ async fn end_answered_run(
 async fn end_answered_cut_off(
     runtime: &Runtime,
     task: &Running,
-    answer: EntryId,
+    fallback: Answered,
     context: &Context,
 ) -> Result<(), AbortReason> {
     let checkpoint = checkpoint_of(task)?;
@@ -2716,7 +2804,14 @@ async fn end_answered_cut_off(
             change(move |tx, _| {
                 async move {
                     let live = live_doc(tx, conversation_id).await?;
-                    end_run(tx, &live, task_id, RunEnd::Done { answer })?;
+                    let run = live.get("run").map_err(type_error)?;
+                    let answered = answer_of(run.as_ref(), Some(fallback))?.unwrap_or(fallback);
+                    let answer = answered.answer;
+                    let end = RunSettlement::Done {
+                        answered,
+                        cut: Some(RunCut::RestartLimit),
+                    };
+                    end_run(tx, &live, conversation_id, task_id, end).await?;
                     let completed =
                         serde_json::to_value(completed(answer)).map_err(AbortReason::error)?;
                     Ok(Some(from_json(ended_by_crashes(completed, &text))?))
@@ -3059,7 +3154,19 @@ async fn end_tool_round(
                     if terminate {
                         let placed =
                             apply_boundary(tx, &mut boundary, BoundaryAt::Final, now).await?;
-                        end_run(tx, &live, task_id, RunEnd::Done { answer: assistant })?;
+                        let answered = Answered {
+                            reason: RunSummaryReason::Terminate,
+                            answer: assistant,
+                            last,
+                        };
+                        end_run(
+                            tx,
+                            &live,
+                            conversation_id,
+                            task_id,
+                            RunSettlement::done(answered),
+                        )
+                        .await?;
                         if !placed.users.is_empty() {
                             start_run(
                                 tx,
@@ -3098,16 +3205,25 @@ async fn end_tool_round(
                         )
                         .await?;
                     } else {
+                        // The run's last entry, should a queued reset end it: read before the boundary places the
+                        // reset and what follows.
+                        let items = get(&boundary.inbox, "items")?.unwrap_or(json!([]));
+                        let tail = if has_queued_reset(&from_json::<Vec<_>>(items)?) {
+                            conversation_tail(tx, conversation_id).await?
+                        } else {
+                            None
+                        };
                         let placed =
                             apply_boundary(tx, &mut boundary, BoundaryAt::PostTools, now).await?;
                         if placed.reset {
                             // The queued reset cut the run's context before an answer.
-                            end_run(
-                                tx,
-                                &live,
-                                task_id,
-                                unanswered(RunFailureReason::Reset, None),
-                            )?;
+                            let end = RunSettlement::Unanswered {
+                                reason: RunFailureReason::Reset,
+                                detail: None,
+                                settlement: None,
+                                last: tail,
+                            };
+                            end_run(tx, &live, conversation_id, task_id, end).await?;
                             if !placed.users.is_empty() {
                                 start_run(
                                     tx,

@@ -9,18 +9,17 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_durable_rs::harness::compaction::COMPACTION_TASK;
 use pi_durable_rs::harness::define::{define_extension, hook, hook_task};
+use pi_durable_rs::harness::generation::plain_answer;
 use pi_durable_rs::harness::generation::{GENERATION_TASK, HookTaskRequestsRejected};
 use pi_durable_rs::harness::harness::harness_impl;
 use pi_durable_rs::harness::inbox::INBOX_DOC;
-use pi_durable_rs::harness::live::{LIVE_DOC, RunEnd, RunFailureReason, end_run};
+use pi_durable_rs::harness::live::{LIVE_DOC, RunFailureReason, RunSettlement, end_run};
 use pi_durable_rs::harness::types::{
     AfterRunHook, AgentChange, AnyTask, CompactDecision, CompactionHooks, CompactionSettings,
     Conversation, ConversationCreateOptions, ConversationHandle, Extension, GenerationHooks,
     Harness, HookTask, HookTasks, PartialProgressPolicy, RunSummary, RunSummaryReason,
     TaskInspectionState, ToolReturn, YieldHookResult,
 };
-use pi_durable_rs::session::session::create_session;
-use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::tasks::define_task;
 use pi_durable_rs::types::{
     ConversationOwnership, DocArgs, EntryDraft, EntryId, EntryQuery, EntryRecord, PhaseHandler,
@@ -28,7 +27,7 @@ use pi_durable_rs::types::{
 };
 use pi_durable_rs_ai::providers::faux::FauxResponseStep;
 use pi_durable_rs_ai::types::{Message, UserMessageContent};
-use pi_durable_rs_chord::delta::{Json, track};
+use pi_durable_rs_chord::delta::Json;
 use pi_durable_rs_js::AbortReason;
 use serde_json::{Value as JsonValue, json};
 
@@ -2055,7 +2054,19 @@ mod afterrun {
         let opened = open_killable(&path, &setup).await;
         let stored = live(opened.harness.as_ref(), opened.root.as_ref()).await;
         assert_eq!(stored.get("generation"), None);
-        assert_eq!(stored["run"]["afterRun"], json!({}));
+        let summary = &stored["run"]["afterRun"]["summary"];
+        assert_eq!(
+            stored["run"]["afterRun"]
+                .as_object()
+                .map(|after| after.len()),
+            Some(1)
+        );
+        assert_eq!(summary["reason"], json!("answer"));
+        assert!(
+            ["first", "answer", "last"]
+                .iter()
+                .all(|key| summary[key].is_number())
+        );
         let assistant = kind_of(&entries(opened.root.as_ref()).await, "pi.assistant");
         assert_eq!(
             text_of(assistant[0].model.as_ref().and_then(|model| model.first())),
@@ -2078,20 +2089,26 @@ mod afterrun {
 mod endrun {
     use super::*;
 
-    /// Run `end_run` on a draft of `live` in a commit of a fresh Session, and return the draft's value.
-    async fn ended(live: JsonValue, ends: Vec<(u64, RunEnd)>) -> JsonValue {
-        let session = create_session(Arc::new(MemoryStorage::new()), None);
-        session
+    /// Run `ends` through `end_run` on the root's `pi.live`, set to `live` first, in one commit of a fresh chat, and
+    /// return the document's value.
+    async fn ended(live: JsonValue, ends: Vec<(u64, RunSettlement)>) -> JsonValue {
+        let (harness, root) = open(&setup()).await;
+        let id = root.id();
+        let value = root
             .commit(
-                tx_change(move |tx| {
+                Box::new(move |tx| {
                     async move {
-                        let tracker = track(Json::from(live));
-                        let change = tracker.begin_change();
-                        let draft = change.state().map_err(AbortReason::error)?;
-                        for (task, end) in ends {
-                            end_run(tx, &draft, TaskId(task), end)?;
+                        let draft = tx.doc(&LIVE_DOC.erased(), DocArgs::owned(id), None).await?;
+                        for (key, member) in live.as_object().expect("an object") {
+                            draft
+                                .set(key.as_str(), Json::from(member.clone()))
+                                .map_err(AbortReason::error)?;
                         }
-                        Ok(draft.value().map_err(AbortReason::error)?.to_value())
+                        for (task, end) in ends {
+                            end_run(tx, &draft, id, TaskId(task), end).await?;
+                        }
+                        let value = draft.value().map_err(AbortReason::error)?.to_value();
+                        Ok(Box::new(value) as pi_durable_rs::harness::types::CommitValue)
                     }
                     .boxed()
                 }),
@@ -2099,14 +2116,17 @@ mod endrun {
                 None,
             )
             .await
-            .unwrap()
+            .unwrap();
+        harness.close(&context()).await.unwrap();
+        *value.downcast::<JsonValue>().expect("the document's value")
     }
 
-    fn unanswered(reason: RunFailureReason) -> RunEnd {
-        RunEnd::Unanswered {
+    fn unanswered(reason: RunFailureReason) -> RunSettlement {
+        RunSettlement::Unanswered {
             reason,
             detail: None,
             settlement: None,
+            last: None,
         }
     }
 
@@ -2123,7 +2143,7 @@ mod endrun {
             live,
             vec![
                 (2, unanswered(RunFailureReason::Faulted)),
-                (1, unanswered(RunFailureReason::Aborted)),
+                (1, RunSettlement::done(plain_answer(EntryId(7)))),
             ],
         )
         .await;

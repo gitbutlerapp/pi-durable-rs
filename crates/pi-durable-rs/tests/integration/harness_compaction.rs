@@ -12,21 +12,22 @@ use parking_lot::Mutex;
 use pi_durable_rs::harness::compaction::{COMPACTION_TASK, select_cut, serialize_conversation};
 use pi_durable_rs::harness::context::order_tool_results;
 use pi_durable_rs::harness::define::{SectionOptions, define_tool};
+use pi_durable_rs::harness::generation::GENERATION_TASK;
 use pi_durable_rs::harness::harness::harness_impl;
-use pi_durable_rs::harness::live::LIVE_DOC;
+use pi_durable_rs::harness::live::{LIVE_DOC, RunFailureReason};
 use pi_durable_rs::harness::provider::PROVIDER_DOC;
 use pi_durable_rs::harness::types::{
     AgentChange, AnyTask, BeforeCompact, CommitValue, CompactDecision, CompactionHooks,
     CompactionPolicy, CompactionReason, CompactionSettings, ContextView, Conversation,
-    ConversationCreateOptions, ConversationStreamOptions, Harness, PartialRetryPolicy, Submission,
-    SubmissionAbortResult, SubmissionDraft, ToolExecutionResult, ToolRegistration, ToolReturn,
-    ToolsChange,
+    ConversationCreateOptions, ConversationStreamOptions, GenerationHooks, Harness,
+    PartialRetryPolicy, RunEnd, Submission, SubmissionAbortResult, SubmissionDraft,
+    ToolExecutionResult, ToolRegistration, ToolReturn, ToolsChange,
 };
 use pi_durable_rs::harness::usage::USAGE_DOC;
 use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::tasks::define_task;
 use pi_durable_rs::types::{
-    ConversationOwnership, DocArgs, EntryRecord, PhaseHandler, Session, Storage, Task,
+    ConversationOwnership, DocArgs, EntryQuery, EntryRecord, PhaseHandler, Session, Storage, Task,
     TaskDefinition, TaskId, TaskOptions, TaskOwnership, TaskRecord,
 };
 use pi_durable_rs_ai::auth::resolve::AuthResolutionOverrides;
@@ -2456,6 +2457,20 @@ mod blocking_threshold_compaction {
         history(&chat).await;
         chat.set_policy(BLOCKING_POLICY);
         chat.faux.summary(failure("bad request"));
+        let ends = Arc::new(Mutex::new(Vec::<RunEnd>::new()));
+        let pushed = ends.clone();
+        add_hooks(
+            &chat.setup.registry,
+            &GENERATION_TASK,
+            GenerationHooks {
+                on_run_end: Some(Arc::new(move |end, _api, _context| {
+                    pushed.lock().push(end);
+                    async { Ok(()) }.boxed()
+                })),
+                ..GenerationHooks::default()
+            },
+            None,
+        );
         let requests = chat.faux.agent_requests().len();
         let submitted = chat
             .root
@@ -2470,6 +2485,32 @@ mod blocking_threshold_compaction {
                 "detail": "Compaction failed: Summarization failed: bad request",
             }),
         );
+        // Its run's end says the same, and ends at the input: the compaction appended nothing.
+        let user = chat
+            .root
+            .entries(EntryQuery::new(chat.root.id()), 1, None, &context())
+            .await
+            .unwrap()
+            .items[0]
+            .id;
+        let ends = ends.lock().clone();
+        assert_eq!(ends.len(), 1);
+        let RunEnd::Unanswered {
+            reason,
+            detail,
+            first,
+            last,
+            ..
+        } = &ends[0]
+        else {
+            panic!("an unanswered end: {:?}", ends[0]);
+        };
+        assert_eq!(*reason, RunFailureReason::ModelError);
+        assert_eq!(
+            detail.as_deref(),
+            Some("Compaction failed: Summarization failed: bad request")
+        );
+        assert_eq!((*first, *last), (Some(user), Some(user)));
         assert_eq!(chat.faux.agent_requests().len(), requests);
         assert_eq!(
             kinds(chat.root.as_ref()).await.last().map(String::as_str),

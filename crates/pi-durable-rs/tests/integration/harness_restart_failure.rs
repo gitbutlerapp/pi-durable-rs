@@ -606,7 +606,7 @@ async fn wait_for_info(setup: &ChatSetup, check: impl Fn(&[JsonValue]) -> bool +
     .await;
 }
 
-type FetchDeferred = Arc<
+pub(crate) type FetchDeferred = Arc<
     dyn Fn(
             Model,
             DeferredHandle,
@@ -616,13 +616,14 @@ type FetchDeferred = Arc<
         + Sync,
 >;
 
-type CancelDeferred = Arc<dyn Fn() -> BoxFuture<'static, Result<(), AuthError>> + Send + Sync>;
+pub(crate) type CancelDeferred =
+    Arc<dyn Fn() -> BoxFuture<'static, Result<(), AuthError>> + Send + Sync>;
 
 /// `models` with `fetchDeferred` or `cancelDeferred` replaced.
-struct OverridingModels {
-    inner: Arc<dyn MutableModels>,
-    fetch_deferred: Option<FetchDeferred>,
-    cancel_deferred: Option<CancelDeferred>,
+pub(crate) struct OverridingModels {
+    pub(crate) inner: Arc<dyn MutableModels>,
+    pub(crate) fetch_deferred: Option<FetchDeferred>,
+    pub(crate) cancel_deferred: Option<CancelDeferred>,
 }
 
 #[async_trait]
@@ -800,7 +801,7 @@ impl MutableModels for OverridingModels {
 }
 
 /// `setup` with `models` in place of its own.
-fn with_models(base: ChatSetup, models: Arc<dyn MutableModels>) -> ChatSetup {
+pub(crate) fn with_models(base: ChatSetup, models: Arc<dyn MutableModels>) -> ChatSetup {
     ChatSetup { models, ..base }
 }
 
@@ -1940,10 +1941,10 @@ mod the_restart_limit_on_the_normal_path_11139 {
                 // One generation round with one tool call, no more often than before the restart limit applied to every kind
                 // (49; group commit coalesces some reconcile passes).
                 let per_round = (resolutions() - before) as f64 / rounds as f64;
-                // The TypeScript pi-durable has 45 per round on every run: Rust resolves the settings exactly where it
-                // does.
+                // The TypeScript pi-durable has 46 per round on every run, one of them the run end's delivery to the
+                // `onRunEnd` hooks: Rust resolves the settings exactly where it does.
                 assert!(per_round <= 49.0, "{per_round} resolutions per round");
-                assert_eq!(per_round, 45.0, "resolutions per round");
+                assert_eq!(per_round, 46.0, "resolutions per round");
                 harness.close(&context()).await.unwrap();
             })
             .await;

@@ -54,6 +54,7 @@ mod harness_registry;
 mod harness_registry_reader;
 mod harness_reports;
 mod harness_restart_failure;
+mod harness_run_end;
 mod harness_run_failure;
 mod harness_scheduler_indexes;
 mod harness_scheduler_retention;

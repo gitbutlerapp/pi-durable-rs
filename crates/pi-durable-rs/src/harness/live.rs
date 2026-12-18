@@ -9,13 +9,18 @@ use pi_durable_rs_js::AbortReason;
 use serde::{Deserialize, Serialize};
 
 use crate::documents::define_doc;
-use crate::harness::generation::convert_partial;
+use crate::harness::generation::{
+    Answered, GenerationCheckpoint, checkpoint_answer, convert_partial, plain_answer,
+};
+use crate::harness::run_ends::{conversation_tail, note_run_end};
 use crate::harness::scheduler::SchedulerOutcome;
-use crate::harness::types::{CompactionReason, JsonMap, ToolDiagnostic};
+use crate::harness::types::{
+    CompactionReason, JsonMap, RunCut, RunEnd, RunSummary, ToolDiagnostic,
+};
 use crate::types::{
-    CommitOptions, CommitPersistence, CommonDocDefinition, ConversationDocToken, DocArgs,
-    DocDefinition, DocumentFork, DocumentHistory, DocumentSemantics, EntryId, Id, SubmissionId,
-    SubmissionSettlement, TaskId, TaskOutcome, TaskRecord, Tx,
+    CommitOptions, CommitPersistence, CommonDocDefinition, ConversationDocToken, ConversationId,
+    DocArgs, DocDefinition, DocumentFork, DocumentHistory, DocumentSemantics, EntryId, Id,
+    SubmissionId, SubmissionSettlement, TaskId, TaskOutcome, TaskRecord, Tx,
 };
 
 /// `SlotProgress.status`: `sleeping` or `waiting` while the call is parked; a parked slot
@@ -175,6 +180,10 @@ pub struct RunFailure {
 pub struct LiveAfterRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<Vec<TaskId>>,
+    /// How the run answered, which its end reports (`RunEnd`); absent in a run held by an earlier version, whose end
+    /// reports it from the generation's checkpoint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<RunSummary>,
 }
 
 /// `LiveRun.yield`.
@@ -412,18 +421,34 @@ pub fn cut_off_count(restarts: Option<u32>) -> String {
     }
 }
 
-/// How a run ends: with an answer, or without one, settling its inputs `unanswered` and recording why.
+/// How a run ends: with an answer (also a run that answered and is cut short while its after-answer tasks run, `cut`),
+/// or without one, settling its inputs `unanswered` and recording why. A run that answered before its end commit, held
+/// or yielding, gets its answer from `answer_of()`.
 #[derive(Debug, Clone, PartialEq)]
-pub enum RunEnd {
+pub enum RunSettlement {
     Done {
-        answer: EntryId,
+        answered: Answered,
+        cut: Option<RunCut>,
     },
     Unanswered {
         reason: RunFailureReason,
         detail: Option<String>,
         /// The inputs' settlement; default `unanswered` with `reason` and `detail`.
         settlement: Option<SubmissionSettlement>,
+        /// The run's last entry when the commit has placed entries of a later run already; default the
+        /// conversation's newest entry (`RunEnd::Unanswered::last`).
+        last: Option<EntryId>,
     },
+}
+
+impl RunSettlement {
+    /// An end with `answered` that nothing cut short.
+    pub fn done(answered: Answered) -> Self {
+        Self::Done {
+            answered,
+            cut: None,
+        }
+    }
 }
 
 fn draft_error(error: pi_durable_rs_chord::delta::TypeError) -> AbortReason {
@@ -451,55 +476,104 @@ fn reason_name(reason: RunFailureReason) -> String {
     }
 }
 
-/// End the run owned by `task_id`: settle each of its inputs, remove `run`, and, without an answer, record
-/// `runFailure`. A run that answered already, and runs only its `afterRun` tasks, records no failure, however it
-/// ends. Always removes `generation`, `tools`, and `nestedTools`, whose presentation belongs to the ending run. `live`
-/// is the draft of `pi.live`.
-pub fn end_run(tx: &dyn Tx, live: &Draft, task_id: TaskId, end: RunEnd) -> Result<(), AbortReason> {
+/// End the run owned by `task_id` in `conversation_id`: settle each of its inputs, remove `run`, without an answer
+/// record `runFailure`, and note its `RunEnd` for the `onRunEnd` hooks. Always removes `generation`, `tools`, and
+/// `nestedTools`, whose presentation belongs to the ending run. `live` is the draft of `pi.live`.
+pub async fn end_run(
+    tx: &dyn Tx,
+    live: &Draft,
+    conversation_id: ConversationId,
+    task_id: TaskId,
+    end: RunSettlement,
+) -> Result<(), AbortReason> {
     let run = live.get("run").map_err(draft_error)?;
+    let mut ended = None;
     if let Some(run) = run.filter(|run| is_task(run.get("taskId"), task_id)) {
-        let inputs: Vec<SubmissionId> = from_json(run.get("inputs").unwrap_or(&Json::Null))?;
-        let first: Option<EntryId> = match run.get("first") {
-            Some(first) => Some(from_json(first)?),
-            None => None,
-        };
-        match end {
-            RunEnd::Done { answer } => {
-                for id in &inputs {
-                    tx.settle_submission(*id, SubmissionSettlement::Done { answer });
-                }
-            }
-            RunEnd::Unanswered {
-                reason,
-                detail,
-                settlement,
-            } if run.get("afterRun").is_none() => {
-                let settlement = settlement.unwrap_or_else(|| SubmissionSettlement::Unanswered {
-                    reason: reason_name(reason),
-                    detail: detail.clone().map(JsonValue::String),
-                });
-                for id in &inputs {
-                    tx.settle_submission(*id, settlement.clone());
-                }
-                live.set(
-                    "runFailure",
-                    to_json(&RunFailure {
-                        task_id,
-                        inputs,
-                        reason,
-                        detail,
-                        first,
-                    }),
-                )
-                .map_err(draft_error)?;
-            }
-            RunEnd::Unanswered { .. } => {}
-        }
+        ended = Some(settle_run(tx, live, &run, conversation_id, task_id, end).await?);
         live.delete("run").map_err(draft_error)?;
     }
     live.delete("generation").map_err(draft_error)?;
     live.delete("tools").map_err(draft_error)?;
-    live.delete("nestedTools").map_err(draft_error)
+    live.delete("nestedTools").map_err(draft_error)?;
+    if let Some(ended) = ended {
+        note_run_end(tx, conversation_id, ended).await?;
+    }
+    Ok(())
+}
+
+/// Settle the inputs of `run`, ending now, record `runFailure` when it did not answer, and say how it ended.
+async fn settle_run(
+    tx: &dyn Tx,
+    live: &Draft,
+    run: &Json,
+    conversation_id: ConversationId,
+    task_id: TaskId,
+    end: RunSettlement,
+) -> Result<RunEnd, AbortReason> {
+    let inputs: Vec<SubmissionId> = from_json(run.get("inputs").unwrap_or(&Json::Null))?;
+    let first: Option<EntryId> = match run.get("first") {
+        Some(first) => Some(from_json(first)?),
+        None => None,
+    };
+    let (reason, detail, settlement, last) = match end {
+        RunSettlement::Done { answered, cut } => {
+            let Answered {
+                reason,
+                answer,
+                last,
+            } = answered;
+            for id in &inputs {
+                tx.settle_submission(*id, SubmissionSettlement::Done { answer });
+            }
+            return Ok(RunEnd::Answered {
+                summary: RunSummary {
+                    reason,
+                    // A run started before `first` was recorded has its answer as its first entry, as its summary
+                    // does.
+                    first: first.unwrap_or(answer),
+                    answer,
+                    last,
+                },
+                task_id,
+                cut,
+            });
+        }
+        RunSettlement::Unanswered {
+            reason,
+            detail,
+            settlement,
+            last,
+        } => (reason, detail, settlement, last),
+    };
+    let settlement = settlement.unwrap_or_else(|| SubmissionSettlement::Unanswered {
+        reason: reason_name(reason),
+        detail: detail.clone().map(JsonValue::String),
+    });
+    for id in &inputs {
+        tx.settle_submission(*id, settlement.clone());
+    }
+    live.set(
+        "runFailure",
+        to_json(&RunFailure {
+            task_id,
+            inputs,
+            reason,
+            detail: detail.clone(),
+            first,
+        }),
+    )
+    .map_err(draft_error)?;
+    let last = match last {
+        Some(last) => Some(last),
+        None => conversation_tail(tx, conversation_id).await?,
+    };
+    Ok(RunEnd::Unanswered {
+        reason,
+        detail,
+        task_id,
+        first,
+        last,
+    })
 }
 
 /// Add the status of a compaction task created in this commit; statuses stay in task ID order.
@@ -746,17 +820,36 @@ pub async fn settle_scheduler_outcome(
     if !is_task(run.get("taskId"), record.id) {
         return Ok(());
     }
-    // The run answered and waited for its `onYield` tasks: it ends with its answer, without a failure.
-    if let Some(answer) = run.get("yield").and_then(|value| value.get("answer")) {
-        let answer: EntryId = from_json(answer)?;
-        return end_run(tx, &live, record.id, RunEnd::Done { answer });
+    let conversation_id = record.conversation_id;
+    // The run answered and waited for its `onYield` or `afterRun` tasks: it ends with its answer, without a failure.
+    // A held outcome (`completing`) keeps no checkpoint; the run's recorded summary comes first anyway.
+    let fallback = record
+        .state
+        .checkpoint()
+        .and_then(|checkpoint| {
+            pi_durable_rs_js::from_value::<GenerationCheckpoint>(checkpoint.clone()).ok()
+        })
+        .and_then(|checkpoint| checkpoint_answer(&checkpoint));
+    if let Some(answered) = answer_of(Some(&run), fallback)? {
+        let cut = if !faulted {
+            RunCut::Orphaned
+        } else if cut_off {
+            RunCut::Aborted
+        } else {
+            RunCut::Faulted
+        };
+        let end = RunSettlement::Done {
+            answered,
+            cut: Some(cut),
+        };
+        return end_run(tx, &live, conversation_id, record.id, end).await;
     }
     // Cut off, the abort handler may have died converting the partial: the run ends without it.
     if !cut_off {
-        convert_partial(tx, &live, record.conversation_id).await?;
+        convert_partial(tx, &live, conversation_id).await?;
     }
     let end = if faulted {
-        RunEnd::Unanswered {
+        RunSettlement::Unanswered {
             reason: if cut_off {
                 RunFailureReason::Aborted
             } else {
@@ -764,18 +857,44 @@ pub async fn settle_scheduler_outcome(
             },
             detail: Some(message.to_owned()),
             settlement: None,
+            last: None,
         }
     } else {
-        RunEnd::Unanswered {
+        RunSettlement::Unanswered {
             reason: RunFailureReason::Orphaned,
             detail: Some(message.to_owned()),
             settlement: Some(SubmissionSettlement::Unanswered {
                 reason: message.to_owned(),
                 detail: None,
             }),
+            last: None,
         }
     };
-    end_run(tx, &live, record.id, end)
+    end_run(tx, &live, conversation_id, record.id, end).await
+}
+
+/// How a run that answered before its end, held for its `afterRun` tasks or yielding to its `onYield` tasks,
+/// answered: the one place that decides it. A held run's recorded summary (`LiveRun.afterRun.summary`), a yielding
+/// run's answer, else `fallback`, its generation checkpoint's (`checkpoint_answer()`), which a run held by an earlier
+/// version without a summary needs; `None` when there is none of them (a run that has not answered). `run` is
+/// `live.run` as JSON.
+pub fn answer_of(
+    run: Option<&Json>,
+    fallback: Option<Answered>,
+) -> Result<Option<Answered>, AbortReason> {
+    let Some(run) = run else {
+        return Ok(fallback);
+    };
+    if let Some(answer) = run.get("yield").and_then(|value| value.get("answer")) {
+        return Ok(Some(plain_answer(from_json(answer)?)));
+    }
+    match run.get("afterRun").and_then(|value| value.get("summary")) {
+        Some(summary) => {
+            let summary: RunSummary = from_json(summary)?;
+            Ok(Some(Answered::from(summary)))
+        }
+        None => Ok(fallback),
+    }
 }
 
 #[cfg(test)]
@@ -926,11 +1045,11 @@ mod tests {
                 end_run(
                     tx,
                     &live,
+                    ROOT_CONVERSATION_ID,
                     TaskId(8),
-                    RunEnd::Done {
-                        answer: EntryId(1),
-                    },
-                )?;
+                    RunSettlement::done(plain_answer(EntryId(1))),
+                )
+                .await?;
                 assert_eq!(
                     value(&live),
                     json!({ "run": { "taskId": 7, "inputs": [input.0], "turns": 1, "first": 3 } })
@@ -938,13 +1057,16 @@ mod tests {
                 end_run(
                     tx,
                     &live,
+                    ROOT_CONVERSATION_ID,
                     TaskId(7),
-                    RunEnd::Unanswered {
+                    RunSettlement::Unanswered {
                         reason: RunFailureReason::ModelError,
                         detail: Some("overloaded".into()),
                         settlement: None,
+                        last: None,
                     },
-                )?;
+                )
+                .await?;
                 assert_eq!(
                     value(&live),
                     json!({
@@ -959,19 +1081,18 @@ mod tests {
                 );
                 set_live(
                     &live,
-                    json!({ "run": { "taskId": 9, "inputs": [after.0], "turns": 0, "afterRun": {} } }),
+                    json!({ "run": { "taskId": 9, "inputs": [], "turns": 0, "afterRun": {} } }),
                 );
                 live.delete("runFailure").unwrap();
+                // A run that answered already ends with its answer, without a failure.
                 end_run(
                     tx,
                     &live,
+                    ROOT_CONVERSATION_ID,
                     TaskId(9),
-                    RunEnd::Unanswered {
-                        reason: RunFailureReason::Faulted,
-                        detail: None,
-                        settlement: None,
-                    },
-                )?;
+                    RunSettlement::done(plain_answer(EntryId(1))),
+                )
+                .await?;
                 assert_eq!(value(&live), json!({}));
                 Ok((input, after))
             }
@@ -985,7 +1106,7 @@ mod tests {
                 assert_eq!(input.status, SubmissionStatus::Unanswered);
                 assert_eq!(input.reason.as_deref(), Some("model_error"));
                 assert_eq!(input.detail, Some(json!("overloaded")));
-                // A run that answered settles nothing when it ends without a failure.
+                // A held run's inputs were settled when it answered: its end settles nothing more.
                 let after = tx.submission(after).await?.unwrap();
                 assert_eq!(after.status, SubmissionStatus::Queued);
                 Ok(())
