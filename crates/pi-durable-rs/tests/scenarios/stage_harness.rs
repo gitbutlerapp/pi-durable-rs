@@ -58,7 +58,7 @@ use pi_durable_rs::harness::types::{
     AgentChange, Conversation, ConversationCreateOptions, Extension, Harness, HarnessModels,
     HarnessOptions, HarnessSettings, HarnessSettingsSource, JsonMap, ModelRef, NestedCallOptions,
     OutputChunk, RootOptions, Submission, ToolExecutionApi, ToolExecutionResult, ToolNamespace,
-    ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject,
+    ToolOutcome, ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject,
 };
 use pi_durable_rs::session::core_thread::CoreHandle;
 use pi_durable_rs::session::core_thread::Returned;
@@ -1957,7 +1957,7 @@ fn build_tool(
         prepare_arguments: None,
         structured_output_schema: spec.structured_output_schema.clone(),
         subject: spec.subject.clone().map(|keys| {
-            Arc::new(move |args: &JsonMap| {
+            Arc::new(move |args: &JsonMap, _: Option<&ToolOutcome>| {
                 Ok(keys
                     .iter()
                     .filter_map(|key| Some((key.clone(), args.get(key)?.clone())))

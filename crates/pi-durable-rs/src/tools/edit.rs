@@ -271,7 +271,7 @@ pub fn create_edit_tool() -> ToolRegistration {
         prepare_arguments: Some(Arc::new(|input| Ok(prepare_edit_arguments(input)))),
         structured_output_schema: None,
         // A caller listing its calls (code mode) keeps the file, which its cut arguments may lose behind the content.
-        subject: Some(Arc::new(|args| Ok(path_subject(args)))),
+        subject: Some(Arc::new(|args, _| Ok(path_subject(args)))),
         callers: None,
         deferred: false,
         output_limits: None,

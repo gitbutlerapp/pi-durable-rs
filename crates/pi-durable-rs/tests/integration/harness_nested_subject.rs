@@ -1,13 +1,14 @@
 //! A nested call's subject (`ToolRegistration.subject`, `NestedToolExecutionResult.subject`): what a caller that lists
 //! its calls keeps of one, from its recorded final arguments (repaired and rewritten by a hook, never what `execute` or
 //! `cancel` does with the value they get; a park stores the recorded intent, so an abort or a wake after it reads it
-//! too). Kept for every ending after intent (done, an error result, an error, an invalid park, aborted while running or
-//! parked, interrupted by a restart, cut off `restartLimit` times), none before intent (unresolved, invalid, blocked,
-//! aborted at its gate), none on the abort attempt that skips the hooks, none for a model-issued call (whose assistant
-//! entry keeps the request). Called once per settling attempt: again when a crash cuts the attempt off before its
-//! commit or an abort wins it, never again for a stored result (a keyed replay). At most 1,024 UTF-16 code units of
-//! compact JSON; a longer one, one too deep to copy, or an error is dropped whole with a `subject_dropped` warning and an
-//! `extension_error` naming the tool's extension; none for a tool without `subject`; a stored result written before
+//! too), and for a call that completed without error from its outcome too (its result's `structuredOutput` and
+//! `details`). Kept for every ending after intent (done, an error result, an error, an invalid park, aborted while
+//! running or parked, interrupted by a restart, cut off `restartLimit` times), none before intent (unresolved, invalid,
+//! blocked, aborted at its gate), none on the abort attempt that skips the hooks, none for a model-issued call (whose
+//! assistant entry keeps the request). Called once per settling attempt: again when a crash cuts the attempt off before
+//! its commit or an abort wins it, never again for a stored result (a keyed replay). At most 1,024 UTF-16 code units of
+//! compact JSON; a longer one, one too deep to copy, or an error is dropped whole with a `subject_dropped` warning and
+//! an `extension_error` naming the tool's extension; none for a tool without `subject`; a stored result written before
 //! subjects existed reads as one without.
 
 use std::future::Future;
@@ -24,8 +25,8 @@ use pi_durable_rs::harness::tool::{NESTED_CALL_DOC, TOOL_TASK};
 use pi_durable_rs::harness::types::{
     BeforeToolDecision, CommitValue, Conversation, Extension, GateSleep, Harness, JsonMap,
     NestedCallOptions, NestedToolExecutionResult, ToolExecute, ToolExecutionApi,
-    ToolExecutionResult, ToolHooks, ToolPark, ToolRegistration, ToolReplay, ToolReturn,
-    ToolSubject,
+    ToolExecutionResult, ToolHooks, ToolOutcome, ToolPark, ToolRegistration, ToolReplay,
+    ToolReturn, ToolSubject,
 };
 use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::storage::sqlite::node::open_node_sqlite_storage;
@@ -143,7 +144,7 @@ fn file_tool(
     let subjects = Arc::new(AtomicUsize::new(0));
     let counted = subjects.clone();
     let mut tool = registration(name, execute);
-    tool.subject = Some(Arc::new(move |args| {
+    tool.subject = Some(Arc::new(move |args, _| {
         counted.fetch_add(1, Ordering::SeqCst);
         Ok(path_subject(args))
     }));
@@ -914,6 +915,119 @@ mod by_its_ending {
     }
 }
 
+mod with_what_the_call_came_to {
+    use super::*;
+
+    /// A tool that opens a window (`details`) and answers its number (`structuredOutput`), its subject naming both, and
+    /// the outcomes its `subject` saw.
+    struct Opener {
+        registration: ToolRegistration,
+        seen: Arc<Mutex<Vec<Option<ToolOutcome>>>>,
+    }
+
+    fn opener(name: &str, execute: ToolExecute) -> Opener {
+        let seen: Arc<Mutex<Vec<Option<ToolOutcome>>>> = Arc::default();
+        let kept = seen.clone();
+        let mut tool = registration(name, execute);
+        tool.structured_output_schema = Some(obj([("window", opt(str()).into())]).into_value());
+        tool.subject = Some(Arc::new(move |args, outcome| {
+            kept.lock().push(outcome.cloned());
+            let mut subject = path_subject(args);
+            if let Some(outcome) = outcome {
+                let window = outcome
+                    .details
+                    .as_ref()
+                    .and_then(|details| details.get("window"))
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("undefined");
+                subject.insert("window".to_owned(), json!(window));
+            }
+            Ok(subject)
+        }));
+        Opener {
+            registration: define_tool(tool),
+            seen,
+        }
+    }
+
+    #[tokio::test]
+    async fn gives_subject_the_result_s_structuredoutput_and_details_for_a_call_that_completed_without_error()
+     {
+        let setup = chat_setup(RegisterFauxProviderOptions::default());
+        let open = opener(
+            "open",
+            execute(|_args, api, call_context| async move {
+                api.details(json!({ "window": "w1" }), &call_context)
+                    .await?;
+                Ok(ToolReturn::Result(ToolExecutionResult {
+                    structured_output: Some(json!({ "window": "w1" })),
+                    ..text_result("opened")
+                }))
+            }),
+        );
+        add_tool(&setup.registry, open.registration.clone(), None);
+        let results = caller(&setup, vec![("open", json!({ "path": "a" }))]);
+        let harness = run_once(&setup, vec![call("batch", json!({})), done()]).await;
+        let first = results.lock()[0].clone();
+        assert!(!first.is_error);
+        assert_eq!(
+            first.subject.map(JsonValue::Object),
+            Some(json!({ "path": "a", "window": "w1" }))
+        );
+        assert_eq!(
+            *open.seen.lock(),
+            [Some(ToolOutcome {
+                structured_output: Some(json!({ "window": "w1" })),
+                details: Some(json!({ "window": "w1" })),
+            })]
+        );
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn gives_subject_no_outcome_for_an_error_result_or_a_throw_its_recorded_intent_alone() {
+        let setup = chat_setup(RegisterFauxProviderOptions::default());
+        let refused = opener(
+            "refused",
+            execute(|_args, _api, _context| async {
+                Ok(ToolReturn::Result(ToolExecutionResult {
+                    is_error: Some(true),
+                    ..text_result("no")
+                }))
+            }),
+        );
+        let threw = opener(
+            "threw",
+            execute(|_args, _api, _context| async { Err(plain_error("broken")) }),
+        );
+        add_tool(&setup.registry, refused.registration.clone(), None);
+        add_tool(&setup.registry, threw.registration.clone(), None);
+        let results = caller(
+            &setup,
+            vec![
+                ("refused", json!({ "path": "r" })),
+                ("threw", json!({ "path": "t" })),
+            ],
+        );
+        let harness = run_once(&setup, vec![call("batch", json!({})), done()]).await;
+        let subjects: Vec<Option<JsonMap>> = results
+            .lock()
+            .iter()
+            .map(|each| each.subject.clone())
+            .collect();
+        assert_eq!(subjects, [path("r"), path("t")]);
+        let seen: Vec<Option<ToolOutcome>> = refused
+            .seen
+            .lock()
+            .iter()
+            .chain(threw.seen.lock().iter())
+            .cloned()
+            .collect();
+        assert_eq!(seen, [None, None]);
+        harness.close(&context()).await.unwrap();
+    }
+}
+
 mod its_bound_and_failures {
     use super::*;
 
@@ -952,7 +1066,7 @@ mod its_bound_and_failures {
     }
 
     fn returning(subject: JsonMap) -> ToolSubject {
-        Arc::new(move |_args| Ok(subject.clone()))
+        Arc::new(move |_args, _| Ok(subject.clone()))
     }
 
     fn of_path(path: String) -> ToolSubject {
@@ -989,7 +1103,7 @@ mod its_bound_and_failures {
      {
         let setup = chat_setup(RegisterFauxProviderOptions::default());
         let provided = file_tool("provided", wrote(), |tool| {
-            tool.subject = Some(Arc::new(|_args| Err(plain_error("no path"))));
+            tool.subject = Some(Arc::new(|_args, _| Err(plain_error("no path"))));
         });
         let mut extension = Extension::new("myfiles");
         extension.tools = Some(vec![provided.registration]);
@@ -1042,7 +1156,7 @@ mod its_bound_and_failures {
     #[tokio::test]
     async fn drops_a_subject_whose_subject_fails_with_a_warning() {
         let SubjectOf { result, reports } =
-            subject_of(Arc::new(|_args| Err(plain_error("no path")))).await;
+            subject_of(Arc::new(|_args, _| Err(plain_error("no path")))).await;
         assert_eq!(result.subject, None);
         assert_eq!(
             as_json(&result.diagnostics),
@@ -1065,7 +1179,7 @@ mod its_bound_and_failures {
 
     #[tokio::test]
     async fn drops_a_subject_nested_too_deep_to_copy_with_a_warning() {
-        let SubjectOf { result, .. } = subject_of(Arc::new(|_args| {
+        let SubjectOf { result, .. } = subject_of(Arc::new(|_args, _| {
             let mut value = json!([]);
             for _ in 0..=pi_durable_rs_js::depth::MAX_DEPTH {
                 value = JsonValue::Array(vec![value]);
@@ -1086,7 +1200,7 @@ mod its_bound_and_failures {
     #[tokio::test]
     async fn drops_a_subject_whose_subject_fails_with_what_is_not_an_error() {
         let SubjectOf { result, .. } =
-            subject_of(Arc::new(|_args| Err(AbortReason::value(json!({}))))).await;
+            subject_of(Arc::new(|_args, _| Err(AbortReason::value(json!({}))))).await;
         assert_dropped_unharmed(&result);
     }
 
@@ -1192,7 +1306,7 @@ mod once_per_settling_attempt {
                 first.clone(),
             );
             file_tool("write", wrote(), move |tool| {
-                tool.subject = Some(Arc::new(move |args| {
+                tool.subject = Some(Arc::new(move |args, _| {
                     if calls.fetch_add(1, Ordering::SeqCst) == 0 {
                         first.lock().as_ref().unwrap().kill(&killed);
                         reached.resolve(());

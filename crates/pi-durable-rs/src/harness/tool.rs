@@ -48,7 +48,7 @@ use crate::harness::types::{
     NestedToolCall, NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot,
     RetainedOutput, SettledTask, ToolCallParent, ToolControl, ToolDiagnostic,
     ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult, ToolHookCall, ToolHooks,
-    ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject, ToolTaskOptions,
+    ToolOutcome, ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject, ToolTaskOptions,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
@@ -3031,7 +3031,9 @@ async fn settle(
     }
     // Tool code: outside the commit, once per settling attempt (an abort winning before the commit, or a crash, settles
     // again and calls it again; only the committed result counts).
-    let listed = intended.map(listed_subject).unwrap_or_default();
+    let listed = intended
+        .map(|intended| listed_subject(intended, outcome_of(&ending, &result).as_ref()))
+        .unwrap_or_default();
     // A tool's bug, as a broken `structuredOutput` is: reported as its extension's, so its author hears of it.
     if let (Some(intended), Some(dropped)) = (intended, &listed.dropped) {
         report_tool_error(
@@ -3185,15 +3187,16 @@ struct Listed {
 /// long file path (1,024 is macOS's `PATH_MAX`) and its JSON quoting.
 const MAX_NESTED_SUBJECT_CHARS: usize = 1024;
 
-/// `intended.subject` of the call's final arguments, as strict JSON; an error, a value that is not strict JSON, or one
-/// longer than [`MAX_NESTED_SUBJECT_CHARS`] is dropped whole (a cut would not be JSON), with a warning.
-fn listed_subject(intended: &Intended) -> Listed {
+/// `intended.subject` of the call's final arguments and its `outcome` (a call that completed without error), as strict
+/// JSON; an error, a value that is not strict JSON, or one longer than [`MAX_NESTED_SUBJECT_CHARS`] is dropped whole (a
+/// cut would not be JSON), with a warning.
+fn listed_subject(intended: &Intended, outcome: Option<&ToolOutcome>) -> Listed {
     let Intended {
         name,
         subject,
         args,
     } = intended;
-    let subject = subject(args).and_then(|subject| {
+    let subject = subject(args, outcome).and_then(|subject| {
         // A value nested too deep to copy is dropped without the recursion of `Value`'s drop.
         let subject = pi_durable_rs_js::DropDeep(JsonValue::Object(subject));
         pi_durable_rs_chord::json::copy_json(
@@ -3232,6 +3235,17 @@ fn listed_subject(intended: &Intended) -> Listed {
             "Tool {name}'s subject has {length} characters of JSON, more than {MAX_NESTED_SUBJECT_CHARS}: not kept"
         ))),
     }
+}
+
+/// What a call that completed without error came to, for its tool's `subject()`; none for any other ending.
+fn outcome_of(ending: &Ending, result: &ToolExecutionResult) -> Option<ToolOutcome> {
+    if !matches!(ending, Ending::Completed) || result.is_error == Some(true) {
+        return None;
+    }
+    Some(ToolOutcome {
+        structured_output: result.structured_output.clone(),
+        details: result.details.clone(),
+    })
 }
 
 /// The warning a dropped subject leaves in the nested result.

@@ -83,8 +83,8 @@ pub use harness::types::{
     QueueMode, Registry, RegistryReader, RegistrySnapshot, RunCut, RunEnd, RunEndApi, RunSummary,
     Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, Summarized,
     SummaryNote, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode,
-    ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration,
-    UserInput, Wake, Wrap, YieldDecision,
+    ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolOutcome, ToolPark,
+    ToolRegistration, UserInput, Wake, Wrap, YieldDecision,
 };
 pub use harness::usage::{USAGE_DOC, UsageBucket, UsageState, record_usage};
 pub use harness::view::{ConversationView, ConversationWindow};

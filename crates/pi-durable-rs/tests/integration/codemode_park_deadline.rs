@@ -711,7 +711,7 @@ mod a_timed_out_scripts_listed_calls_and_their_subjects {
             let result = text(format!("filed {label}"));
             async move { Ok(result) }.boxed()
         });
-        filed.subject = Some(Arc::new(|args| {
+        filed.subject = Some(Arc::new(|args, _| {
             Ok(JsonMap::from_iter([(
                 "label".to_owned(),
                 args.get("label").cloned().unwrap_or_else(|| json!("")),
@@ -794,7 +794,7 @@ mod a_scripts_listed_call_its_request_and_its_subject {
         });
         {
             let asked = asked.clone();
-            write.subject = Some(Arc::new(move |args| {
+            write.subject = Some(Arc::new(move |args, _| {
                 asked.fetch_add(1, Ordering::SeqCst);
                 Ok(JsonMap::from_iter([
                     (

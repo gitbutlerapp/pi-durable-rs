@@ -1255,7 +1255,7 @@ mod durable_tools {
             let subject = create_write_tool().subject.unwrap();
             let args = json!({ "path": "src/a.ts", "content": "x".repeat(10_000) });
             assert_eq!(
-                JsonValue::Object(subject(args.as_object().unwrap()).unwrap()),
+                JsonValue::Object(subject(args.as_object().unwrap(), None).unwrap()),
                 json!({ "path": "src/a.ts" })
             );
         }
@@ -1329,7 +1329,7 @@ mod durable_tools {
             let subject = create_edit_tool().subject.unwrap();
             let args = json!({ "path": "src/a.ts", "edits": [{ "oldText": "a".repeat(5000), "newText": "b" }] });
             assert_eq!(
-                JsonValue::Object(subject(args.as_object().unwrap()).unwrap()),
+                JsonValue::Object(subject(args.as_object().unwrap(), None).unwrap()),
                 json!({ "path": "src/a.ts" })
             );
         }

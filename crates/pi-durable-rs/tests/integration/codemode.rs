@@ -1398,7 +1398,7 @@ mod durable_code_mode {
         );
         filed.parameters =
             obj([("path", opt(str()).into()), ("content", opt(str()).into())]).into_value();
-        filed.subject = Some(Arc::new(|args| {
+        filed.subject = Some(Arc::new(|args, _| {
             Ok(Map::from_iter([(
                 "path".to_owned(),
                 args.get("path").cloned().unwrap_or_else(|| json!("")),
