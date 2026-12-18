@@ -540,6 +540,75 @@ mod typesafe_system_one {
         );
     }
 
+    /// A model that takes at most `max_images` images per request, in Clef's form.
+    fn clef_with_image_limit(max_images: u32) -> ClassifierModel {
+        model_with(json!({
+            "input": ["text", "image"],
+            "compat": { "imageInput": "images" },
+            "inputLimits": { "images": { "maxPerRequest": max_images } },
+        }))
+    }
+
+    fn png_images(count: usize) -> ClassifierContext {
+        context_with_images(std::iter::repeat_n(image_png()[0].clone(), count).collect())
+    }
+
+    #[tokio::test]
+    async fn sends_as_many_images_as_the_model_takes() {
+        let (fetch, requests) = recording_fetch(json!({ "answers": wire_answers() }));
+        let result = run(&clef_with_image_limit(2), &png_images(2), options(fetch)).await;
+
+        assert_eq!(result.stop_reason, ClassifierStopReason::Stop);
+        let requests = requests.lock().clone();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].body["images"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn rejects_more_images_than_the_model_takes_before_sending() {
+        let (fetch, requests) = recording_fetch(json!({ "answers": wire_answers() }));
+        let result = run(&clef_with_image_limit(2), &png_images(3), options(fetch)).await;
+
+        assert!(requests.lock().is_empty());
+        assert_eq!(result.stop_reason, ClassifierStopReason::Error);
+        assert_eq!(
+            result.error_message.as_deref(),
+            Some("System One API accepts at most 2 images for jev-latest, got 3")
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_more_assets_than_the_model_takes_before_sending() {
+        let (fetch, requests) = recording_fetch(json!({ "answers": wire_answers() }));
+        let model = model_with(json!({
+            "input": ["text", "image"],
+            "inputLimits": { "images": { "maxPerRequest": 1 } },
+        }));
+        let result = run(&model, &png_images(2), options(fetch)).await;
+
+        assert!(requests.lock().is_empty());
+        assert_eq!(
+            result.error_message.as_deref(),
+            Some("System One API accepts at most 1 images for jev-latest, got 2")
+        );
+    }
+
+    #[tokio::test]
+    async fn sends_any_number_of_images_to_a_model_without_an_image_limit() {
+        let (fetch, requests) = recording_fetch(json!({ "answers": wire_answers() }));
+        let model = model_with(json!({
+            "input": ["text", "image"],
+            "compat": { "imageInput": "images" },
+        }));
+        let result = run(&model, &png_images(5), options(fetch)).await;
+
+        assert_eq!(result.stop_reason, ClassifierStopReason::Stop);
+        assert_eq!(
+            requests.lock()[0].body["images"].as_array().unwrap().len(),
+            5
+        );
+    }
+
     #[tokio::test]
     async fn sends_images_to_openrouter_as_image_url_parts_in_the_state() {
         let (fetch, requests) = recording_fetch(json!({ "answers": wire_answers() }));

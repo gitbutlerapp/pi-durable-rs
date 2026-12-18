@@ -139,3 +139,47 @@ fn anthropic_and_openai_codex_have_chat_models() {
         assert!(chat.count() > 0, "{file} has no {api} chat models");
     }
 }
+
+/// `inputLimits.images.maxPerRequest` of a built-in Workers AI classifier.
+fn workers_ai_images_per_request(model_id: &str) -> Option<f64> {
+    pi_durable_rs_ai::providers::all::get_builtin_classifier_model(
+        "cloudflare-workers-ai",
+        model_id,
+    )
+    .unwrap_or_else(|| panic!("missing Cloudflare {model_id} model"))
+    .input_limits
+    .and_then(|limits| limits.images)
+    .and_then(|images| images.max_per_request)
+}
+
+#[test]
+fn workers_ai_clef_2_takes_32_images_per_request() {
+    assert_eq!(
+        workers_ai_images_per_request("@cf/cloudflare/clef-2"),
+        Some(32.0)
+    );
+}
+
+#[test]
+fn workers_ai_clef_takes_4_images_per_request() {
+    assert_eq!(
+        workers_ai_images_per_request("@cf/cloudflare/clef"),
+        Some(4.0)
+    );
+}
+
+#[test]
+fn workers_ai_clef_flash_takes_4_images_per_request() {
+    assert_eq!(
+        workers_ai_images_per_request("@cf/cloudflare/clef-flash"),
+        Some(4.0)
+    );
+}
+
+#[test]
+fn workers_ai_clef_omni_takes_4_images_per_request() {
+    assert_eq!(
+        workers_ai_images_per_request("@cf/cloudflare/clef-omni"),
+        Some(4.0)
+    );
+}

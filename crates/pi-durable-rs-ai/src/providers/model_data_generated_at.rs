@@ -32,7 +32,7 @@ mod tests {
         let generated_at = get_builtin_model_data_generated_at().unwrap();
         assert_eq!(
             generated_at,
-            DateTime::parse_from_rfc3339("2026-12-15T09:02:51.116Z")
+            DateTime::parse_from_rfc3339("2026-12-18T08:12:07.514Z")
                 .unwrap()
                 .timestamp_millis() as f64
         );

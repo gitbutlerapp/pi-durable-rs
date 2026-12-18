@@ -191,8 +191,6 @@ fn asset_format(mime_type: &str) -> Option<&'static str> {
 }
 
 const DATA_URL_TYPES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
-/// Clef accepts at most this many images per request.
-const MAX_DATA_URL_IMAGES: usize = 4;
 
 /// `data:${image.mimeType};base64,${image.data}`.
 fn data_url(image: &ImageContent) -> String {
@@ -211,14 +209,22 @@ fn add_images(
     images: &[ImageContent],
     request: &mut SystemOneWireRequest,
 ) -> Result<(), ClassifierError> {
+    // Checked before sending: an image count the service rejects would still upload every image.
+    let max_images = model
+        .input_limits
+        .as_ref()
+        .and_then(|limits| limits.images.as_ref())
+        .and_then(|images| images.max_per_request);
+    if let Some(max_images) = max_images
+        && images.len() as f64 > max_images
+    {
+        return Err(ClassifierError::Message(format!(
+            "{label} accepts at most {max_images} images for {}, got {}",
+            model.id,
+            images.len()
+        )));
+    }
     if input == SystemOneImageInput::Images {
-        if images.len() > MAX_DATA_URL_IMAGES {
-            return Err(ClassifierError::Message(format!(
-                "{label} accepts at most {MAX_DATA_URL_IMAGES} images for {}, got {}",
-                model.id,
-                images.len()
-            )));
-        }
         request.images = Some(
             images
                 .iter()
