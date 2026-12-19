@@ -28,7 +28,7 @@ use crate::harness::inbox::{INBOX_DOC, QueueModes, withdraw_aborted_inputs};
 use crate::harness::live::{LIMITS_RESTARTS, LIVE_DOC, settle_scheduler_outcome};
 use crate::harness::provider::PROVIDER_DOC;
 use crate::harness::registry::BUILTIN_TASKS;
-use crate::harness::run_ends::{RunEndsHost, follow_run_ends};
+use crate::harness::run_ends::{HarnessRunEnds, follow_run_ends};
 use crate::harness::scheduler::{
     IdleState, IndexSizes, InvocationBinding, TaskScheduler, TaskSchedulerOptions,
 };
@@ -79,7 +79,7 @@ pub static DEFAULT_HARNESS_IDENTITY: LazyLock<ClientIdentity> = LazyLock::new(||
 });
 
 /// `report(error, info, context?)`, as the Harness's components call it.
-type ReportFn = Arc<dyn Fn(AbortReason, ReportInfo, Option<&Context>) + Send + Sync>;
+pub(crate) type ReportFn = Arc<dyn Fn(AbortReason, ReportInfo, Option<&Context>) + Send + Sync>;
 
 /// Where a conversation is created (`CreateTarget`).
 enum CreateTarget {
@@ -359,7 +359,11 @@ pub struct HarnessImpl {
     views: Arc<ConversationViews>,
     now: Arc<dyn Fn() -> f64 + Send + Sync>,
     /// What the `onRunEnd` hooks read and report through, kept for the Harness's life.
-    run_ends: std::sync::OnceLock<Arc<dyn RunEndsHost>>,
+    #[expect(
+        dead_code,
+        reason = "only owned here: the Session's note listener holds it weakly"
+    )]
+    run_ends: Arc<HarnessRunEnds>,
     /// Internal, for tests: resolutions of the host settings so far ([`HarnessImpl::settings_resolutions`]).
     #[cfg(feature = "test-hooks")]
     settings_resolutions: Arc<std::sync::atomic::AtomicUsize>,
@@ -418,6 +422,14 @@ impl HarnessImpl {
             resolve_settings(settings_source().as_ref())
         }) as Arc<dyn Fn() -> crate::harness::types::Settings + Send + Sync>;
         let models = current_models(options.models.clone(), options.identity.as_ref());
+        let run_ends = Arc::new(HarnessRunEnds::new(
+            session.clone(),
+            options.registry.clone(),
+            models.clone(),
+            settings.clone(),
+            now.clone(),
+            report.clone(),
+        ));
         let harness = Arc::new_cyclic(|weak: &Weak<HarnessImpl>| {
             let report_timer = report.clone();
             let scheduler_report = report.clone();
@@ -552,23 +564,13 @@ impl HarnessImpl {
                 task_graph,
                 views: ConversationViews::new(session.clone()),
                 now: now.clone(),
-                run_ends: std::sync::OnceLock::new(),
+                run_ends: run_ends.clone(),
                 #[cfg(feature = "test-hooks")]
                 settings_resolutions: settings_resolutions.clone(),
             }
         });
-        let run_ends: Arc<dyn RunEndsHost> = Arc::new(HarnessRunEnds {
-            session: harness.session.clone(),
-            registry: harness.registry.clone(),
-            models,
-            settings,
-            now: harness.now.clone(),
-            report: harness.report.clone(),
-        });
         // Followed for the Harness's life: the Session drops its note listeners at close.
-        let run_ends_host = Arc::downgrade(&run_ends);
-        harness.run_ends.set(run_ends).ok();
-        follow_run_ends(&harness.session, run_ends_host, context)
+        follow_run_ends(&harness.session, Arc::downgrade(&run_ends), context)
             .expect("a new Session takes listeners");
         let hooks: Weak<dyn SessionHooks> = Arc::downgrade(&harness) as Weak<dyn SessionHooks>;
         harness.session.set_hooks(hooks);
@@ -830,92 +832,6 @@ impl SessionHooks for HarnessImpl {
                 },
             );
         }
-    }
-}
-
-/// The Harness as the `onRunEnd` hooks see it (`RunEndsHost`).
-struct HarnessRunEnds {
-    session: Arc<SessionImpl>,
-    registry: Arc<dyn RegistryReader>,
-    models: Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync>,
-    settings: Arc<dyn Fn() -> crate::harness::types::Settings + Send + Sync>,
-    now: Arc<dyn Fn() -> f64 + Send + Sync>,
-    report: ReportFn,
-}
-
-impl DocumentReader for HarnessRunEnds {
-    fn snapshot(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        DocumentReader::snapshot(&*self.session, token, args, context)
-    }
-
-    fn snapshot_as_of(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        at: EntryId,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        DocumentReader::snapshot_as_of(&*self.session, token, args, at, context)
-    }
-}
-
-impl RunEndsHost for HarnessRunEnds {
-    fn entry(
-        &self,
-        conversation_id: ConversationId,
-        id: EntryId,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
-        let context = context.clone();
-        let read = self.session.read_on_line(move |storage| {
-            async move { storage.entry_in(conversation_id, id, &context).await }.boxed()
-        });
-        async move { Ok(read.await?.map(|stored| stored.entry)) }.boxed()
-    }
-
-    fn entries(
-        &self,
-        conversation_id: ConversationId,
-        query: EntryQuery,
-        limit: usize,
-        cursor: Option<Cursor>,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
-        let scan = conversation_entries(conversation_id, &query);
-        let context = context.clone();
-        self.session.read_on_line(move |storage| {
-            async move {
-                storage
-                    .scan_entries(&scan, limit, cursor.as_ref(), &context)
-                    .await
-            }
-            .boxed()
-        })
-    }
-
-    fn registry_snapshot(&self) -> Arc<dyn RegistrySnapshot> {
-        self.registry.snapshot()
-    }
-
-    fn settings(&self) -> crate::harness::types::Settings {
-        (self.settings)()
-    }
-
-    fn models(&self) -> Arc<dyn Models> {
-        (self.models)()
-    }
-
-    fn now(&self) -> f64 {
-        (self.now)()
-    }
-
-    fn report(&self, error: AbortReason, info: ReportInfo, context: Option<&Context>) {
-        (self.report)(error, info, context)
     }
 }
 

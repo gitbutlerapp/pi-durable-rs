@@ -3,7 +3,6 @@
 //! by the process that published the commit, or by none.
 
 use std::sync::{Arc, Weak};
-use std::task::Poll;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
@@ -15,10 +14,12 @@ use pi_durable_rs_js::{AbortController, AbortReason};
 use crate::documents::AnyDocToken;
 use crate::harness::agent::{AGENT_DOC, agent_hooks, select_extensions};
 use crate::harness::generation::GENERATION_NAME;
+use crate::harness::harness::ReportFn;
 use crate::harness::types::{
-    ExtensionSelection, GenerationHooks, OnRunEndHook, RegistrySnapshot, RunEnd, RunEndApi,
-    Settings,
+    ExtensionSelection, GenerationHooks, OnRunEndHook, RegistryReader, RegistrySnapshot, RunEnd,
+    RunEndApi, Settings,
 };
+use crate::harness::util::conversation_entries;
 use crate::session::core_thread::spawn_on_core;
 use crate::session::session::SessionImpl;
 use crate::session::transaction::{Note, Transaction};
@@ -29,14 +30,48 @@ use crate::types::{
 
 /// What the Harness reads and reports through, for the hooks and their `RunEndApi`. Its documents are committed
 /// document reads.
-pub trait RunEndsHost: DocumentReader + Send + Sync {
+pub struct HarnessRunEnds {
+    session: Arc<SessionImpl>,
+    registry: Arc<dyn RegistryReader>,
+    models: Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync>,
+    settings: Arc<dyn Fn() -> Settings + Send + Sync>,
+    now: Arc<dyn Fn() -> f64 + Send + Sync>,
+    report: ReportFn,
+}
+
+impl HarnessRunEnds {
+    pub(crate) fn new(
+        session: Arc<SessionImpl>,
+        registry: Arc<dyn RegistryReader>,
+        models: Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync>,
+        settings: Arc<dyn Fn() -> Settings + Send + Sync>,
+        now: Arc<dyn Fn() -> f64 + Send + Sync>,
+        report: ReportFn,
+    ) -> Self {
+        Self {
+            session,
+            registry,
+            models,
+            settings,
+            now,
+            report,
+        }
+    }
+
     /// A committed entry visible from a conversation.
     fn entry(
         &self,
         conversation_id: ConversationId,
         id: EntryId,
         context: &Context,
-    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>>;
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        let context = context.clone();
+        let read = self.session.read_on_line(move |storage| {
+            async move { storage.entry_in(conversation_id, id, &context).await }.boxed()
+        });
+        async move { Ok(read.await?.map(|stored| stored.entry)) }.boxed()
+    }
+
     /// A page of a conversation's committed raw history.
     fn entries(
         &self,
@@ -45,14 +80,39 @@ pub trait RunEndsHost: DocumentReader + Send + Sync {
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>>;
-    /// The registry's current snapshot.
-    fn registry_snapshot(&self) -> Arc<dyn RegistrySnapshot>;
-    /// The current resolved settings.
-    fn settings(&self) -> Settings;
-    fn models(&self) -> Arc<dyn Models>;
-    fn now(&self) -> f64;
-    fn report(&self, error: AbortReason, info: ReportInfo, context: Option<&Context>);
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        let scan = conversation_entries(conversation_id, &query);
+        let context = context.clone();
+        self.session.read_on_line(move |storage| {
+            async move {
+                storage
+                    .scan_entries(&scan, limit, cursor.as_ref(), &context)
+                    .await
+            }
+            .boxed()
+        })
+    }
+}
+
+impl DocumentReader for HarnessRunEnds {
+    fn snapshot(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        DocumentReader::snapshot(&*self.session, token, args, context)
+    }
+
+    fn snapshot_as_of(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        at: EntryId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        DocumentReader::snapshot_as_of(&*self.session, token, args, at, context)
+    }
 }
 
 /// What the commit that ends a run notes: the end, and the conversation's stored extension selection then.
@@ -108,7 +168,7 @@ fn transaction(tx: &dyn Tx) -> Result<&Transaction, AbortReason> {
 /// when close begins.
 pub fn follow_run_ends(
     session: &SessionImpl,
-    host: Weak<dyn RunEndsHost>,
+    host: Weak<HarnessRunEnds>,
     context: &Context,
 ) -> Result<(), AbortReason> {
     let closing = AbortController::new();
@@ -141,9 +201,9 @@ struct HookCall {
 
 /// Call the `onRunEnd` hooks of each of `notes`, as `follow_run_ends()` says. Every note's hooks are resolved before
 /// any is called.
-fn deliver(host: &Arc<dyn RunEndsHost>, notes: &[Note], context: &Context) {
-    let settings = host.settings();
-    let snapshot = host.registry_snapshot();
+fn deliver(host: &Arc<HarnessRunEnds>, notes: &[Note], context: &Context) {
+    let settings = (host.settings)();
+    let snapshot = host.registry.snapshot();
     let calls: Vec<HookCall> = notes
         .iter()
         // The only notes are the Harness's own run ends (`note_run_end()`).
@@ -162,7 +222,7 @@ fn deliver(host: &Arc<dyn RunEndsHost>, notes: &[Note], context: &Context) {
             let host = host.clone();
             let context = context.clone();
             move |error: AbortReason| {
-                host.report(
+                (host.report)(
                     error,
                     ReportInfo::ExtensionError {
                         extension: Some(extension.clone()),
@@ -177,11 +237,10 @@ fn deliver(host: &Arc<dyn RunEndsHost>, notes: &[Note], context: &Context) {
         // context; a later one too, except once the hook's own context aborted at close, which is the hook doing as
         // asked.
         let mut pending = observe(end, api, context.clone());
-        let mut poll_context = std::task::Context::from_waker(futures::task::noop_waker_ref());
-        match pending.as_mut().poll(&mut poll_context) {
-            Poll::Ready(Ok(())) => {}
-            Poll::Ready(Err(error)) => report(error),
-            Poll::Pending => {
+        match (&mut pending).now_or_never() {
+            Some(Ok(())) => {}
+            Some(Err(error)) => report(error),
+            None => {
                 let context = context.clone();
                 drop(spawn_on_core(async move {
                     if let Err(error) = pending.await
@@ -199,7 +258,7 @@ fn deliver(host: &Arc<dyn RunEndsHost>, notes: &[Note], context: &Context) {
 
 /// The `onRunEnd` hooks to call for `note`, in extension order.
 fn hook_calls(
-    host: &Arc<dyn RunEndsHost>,
+    host: &Arc<HarnessRunEnds>,
     note: &RunEndNote,
     snapshot: &dyn RegistrySnapshot,
     settings: &Settings,
@@ -236,7 +295,7 @@ fn hook_calls(
 
 /// The committed reads of a conversation an `onRunEnd` hook gets.
 struct HostRunEndApi {
-    host: Arc<dyn RunEndsHost>,
+    host: Arc<HarnessRunEnds>,
     conversation_id: ConversationId,
 }
 
@@ -267,11 +326,11 @@ impl RunEndApi for HostRunEndApi {
     }
 
     fn models(&self) -> Arc<dyn Models> {
-        self.host.models()
+        (self.host.models)()
     }
 
     fn now(&self) -> f64 {
-        self.host.now()
+        (self.host.now)()
     }
 
     fn entry(
@@ -279,7 +338,7 @@ impl RunEndApi for HostRunEndApi {
         id: EntryId,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
-        RunEndsHost::entry(&*self.host, self.conversation_id, id, context)
+        self.host.entry(self.conversation_id, id, context)
     }
 
     fn entries(
@@ -289,14 +348,7 @@ impl RunEndApi for HostRunEndApi {
         cursor: Option<Cursor>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
-        RunEndsHost::entries(
-            &*self.host,
-            self.conversation_id,
-            query,
-            limit,
-            cursor,
-            context,
-        )
-        .boxed()
+        self.host
+            .entries(self.conversation_id, query, limit, cursor, context)
     }
 }
