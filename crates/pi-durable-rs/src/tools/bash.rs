@@ -20,7 +20,7 @@ use crate::harness::types::{
     ToolExecutionResult, ToolOutputLimits, ToolRegistration, ToolReturn,
 };
 use crate::tools::env::{ToolError, require_env};
-use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, format_limit};
+use crate::truncate::{TextLimits, format_limit};
 
 /// The error `api.output()` threw out of `onOutput`, as the cause of the environment's `callback_error`.
 #[derive(Debug)]
@@ -143,7 +143,10 @@ pub struct ShellOutputOptions {
 pub struct BashToolOptions {
     pub command_prefix: Option<String>,
     pub prepare: Option<BashPrepare>,
-    pub output: ShellOutputOptions,
+    /// Default `DEFAULT_MAX_LINES`.
+    pub max_lines: Option<usize>,
+    /// Default `DEFAULT_MAX_BYTES`.
+    pub max_bytes: Option<usize>,
 }
 
 #[derive(Clone, Default)]
@@ -153,40 +156,27 @@ pub struct PowerShellToolOptions {
     pub prepare: Option<BashPrepare>,
     /// PowerShell programs to try in order; default `pwsh`, then `powershell`. A program that cannot start is skipped.
     pub programs: Option<Vec<String>>,
-    pub output: ShellOutputOptions,
+    /// Default `DEFAULT_MAX_LINES`.
+    pub max_lines: Option<usize>,
+    /// Default `DEFAULT_MAX_BYTES`.
+    pub max_bytes: Option<usize>,
 }
 
-/// A shell call's output limits, the defaults filled in.
-#[derive(Debug, Clone, Copy)]
-struct ShellLimits {
-    max_lines: usize,
-    max_bytes: usize,
+/// What a shell tool's description says of its output.
+fn output_line(limits: TextLimits) -> String {
+    format!(
+        "Output is truncated to last {} lines or {} (whichever is hit first). If truncated, full output is saved to a temp file.",
+        limits.max_lines,
+        format_limit(limits.max_bytes)
+    )
 }
 
-impl ShellLimits {
-    fn of(options: ShellOutputOptions) -> Self {
-        Self {
-            max_lines: options.max_lines.unwrap_or(DEFAULT_MAX_LINES),
-            max_bytes: options.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
-        }
-    }
-
-    /// What a shell tool's description says of its output.
-    fn output_line(self) -> String {
-        format!(
-            "Output is truncated to last {} lines or {} (whichever is hit first). If truncated, full output is saved to a temp file.",
-            self.max_lines,
-            format_limit(self.max_bytes)
-        )
-    }
-
-    /// The tool's output limits: these, the tail retained.
-    fn output_limits(self) -> ToolOutputLimits {
-        ToolOutputLimits {
-            max_bytes: Some(self.max_bytes as f64),
-            max_lines: Some(self.max_lines as f64),
-            retain: Some(OutputRetain::Tail),
-        }
+/// A shell tool's output limits: `limits`, the tail retained.
+fn output_limits(limits: TextLimits) -> ToolOutputLimits {
+    ToolOutputLimits {
+        max_bytes: Some(limits.max_bytes as f64),
+        max_lines: Some(limits.max_lines as f64),
+        retain: Some(OutputRetain::Tail),
     }
 }
 
@@ -237,7 +227,7 @@ async fn run_command(
     commands: Vec<ExecCommand>,
     execution: &BashExecution,
     timeout: Option<f64>,
-    limits: ShellLimits,
+    limits: TextLimits,
     api: &Arc<dyn ToolExecutionApi>,
     context: &Context,
 ) -> Result<ToolReturn, AbortReason> {
@@ -347,18 +337,19 @@ fn read_input(args: JsonValue) -> Result<BashToolInput, AbortReason> {
 }
 
 /// Runs a command through the environment's shell. Its output streams to `api.output()`, where the Harness keeps the
-/// tail within the limits (`options.output`; the defaults without them); the result content is that retained output. The retained window goes to the
-/// environment, which may omit output outside it and report how much it omitted, so dropped counts stay exact. Output
-/// beyond the limits is spilled to a file whose path is reported as a diagnostic. A nonzero exit is an error result with
-/// the exit code; a timeout throws, which makes an error result that still carries the output and diagnostics.
+/// tail within the limits (`options.max_lines` and `options.max_bytes`; the defaults without them); the result content
+/// is that retained output. The retained window goes to the environment, which may omit output outside it and report
+/// how much it omitted, so dropped counts stay exact. Output beyond the limits is spilled to a file whose path is
+/// reported as a diagnostic. A nonzero exit is an error result with the exit code; a timeout throws, which makes an
+/// error result that still carries the output and diagnostics.
 pub fn create_bash_tool(options: Option<BashToolOptions>) -> ToolRegistration {
     let options = options.unwrap_or_default();
-    let limits = ShellLimits::of(options.output);
+    let limits = TextLimits::of(options.max_lines, options.max_bytes);
     define_tool(ToolRegistration {
         name: "bash".to_owned(),
         description: format!(
             "Execute a bash command in the current working directory. Returns combined stdout and stderr. {} Optionally provide a timeout in seconds.",
-            limits.output_line()
+            output_line(limits)
         ),
         parameters: BASH_SCHEMA.clone(),
         constrained_sampling: None,
@@ -370,7 +361,7 @@ pub fn create_bash_tool(options: Option<BashToolOptions>) -> ToolRegistration {
         subject: None,
         callers: None,
         deferred: false,
-        output_limits: Some(limits.output_limits()),
+        output_limits: Some(output_limits(limits)),
         execute: Arc::new(move |args, api, context| {
             let options = options.clone();
             async move {
@@ -412,12 +403,12 @@ pub fn create_power_shell_tool(options: Option<PowerShellToolOptions>) -> ToolRe
         .programs
         .clone()
         .unwrap_or_else(|| vec!["pwsh".to_owned(), "powershell".to_owned()]);
-    let limits = ShellLimits::of(options.output);
+    let limits = TextLimits::of(options.max_lines, options.max_bytes);
     define_tool(ToolRegistration {
         name: "powershell".to_owned(),
         description: format!(
             "Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. {} Optionally provide a timeout in seconds.",
-            limits.output_line()
+            output_line(limits)
         ),
         parameters: POWERSHELL_SCHEMA.clone(),
         constrained_sampling: None,
@@ -429,7 +420,7 @@ pub fn create_power_shell_tool(options: Option<PowerShellToolOptions>) -> ToolRe
         subject: None,
         callers: None,
         deferred: false,
-        output_limits: Some(limits.output_limits()),
+        output_limits: Some(output_limits(limits)),
         execute: Arc::new(move |args, api, context| {
             let options = options.clone();
             let programs = programs.clone();

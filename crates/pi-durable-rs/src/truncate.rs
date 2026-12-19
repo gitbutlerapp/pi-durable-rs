@@ -13,6 +13,22 @@ pub use pi_durable_rs_chord::output::utf8_byte_length;
 pub const DEFAULT_MAX_LINES: usize = 2000;
 pub const DEFAULT_MAX_BYTES: usize = 50 * 1024; // 50KB
 
+/// The most text a tool returns, the defaults filled in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TextLimits {
+    pub(crate) max_lines: usize,
+    pub(crate) max_bytes: usize,
+}
+
+impl TextLimits {
+    pub(crate) fn of(max_lines: Option<usize>, max_bytes: Option<usize>) -> Self {
+        Self {
+            max_lines: max_lines.unwrap_or(DEFAULT_MAX_LINES),
+            max_bytes: max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
+        }
+    }
+}
+
 /// Which limit a truncation hit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

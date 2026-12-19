@@ -30,10 +30,8 @@ pub use write::{WriteToolInput, create_write_tool};
 /// `max_lines` and `max_bytes` bound what `read` and `bash` return (the defaults without them).
 pub fn create_coding_tools(options: ReadToolOptions) -> Extension {
     let bash = BashToolOptions {
-        output: ShellOutputOptions {
-            max_lines: options.max_lines,
-            max_bytes: options.max_bytes,
-        },
+        max_lines: options.max_lines,
+        max_bytes: options.max_bytes,
         ..BashToolOptions::default()
     };
     define_extension(Extension {

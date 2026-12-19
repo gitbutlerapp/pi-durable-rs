@@ -26,9 +26,9 @@ use pi_durable_rs::tools::file_mutation_queue::with_file_mutation_queue;
 use pi_durable_rs::tools::image::detect_supported_image_mime_type;
 use pi_durable_rs::tools::image_processor::from_base64;
 use pi_durable_rs::tools::{
-    BashExecution, BashToolOptions, PowerShellToolOptions, ReadToolOptions, ShellOutputOptions,
-    create_bash_tool, create_coding_tools, create_edit_tool, create_power_shell_tool,
-    create_read_tool, create_write_tool,
+    BashExecution, BashToolOptions, PowerShellToolOptions, ReadToolOptions, create_bash_tool,
+    create_coding_tools, create_edit_tool, create_power_shell_tool, create_read_tool,
+    create_write_tool,
 };
 use pi_durable_rs::truncate::DEFAULT_MAX_LINES;
 use pi_durable_rs::types::{
@@ -2232,17 +2232,23 @@ mod durable_tools {
             assert_eq!(read_file(&*env, &full_output_path).await, expected);
         }
 
+        /// A bash tool made with these output limits.
+        fn limited_bash_tool(
+            max_lines: Option<usize>,
+            max_bytes: Option<usize>,
+        ) -> ToolRegistration {
+            create_bash_tool(Some(BashToolOptions {
+                max_lines,
+                max_bytes,
+                ..BashToolOptions::default()
+            }))
+        }
+
         #[tokio::test]
         async fn spills_past_the_limits_it_was_made_with_keeping_them_as_its_output_limits_and_in_its_description()
          {
             let (env, _dir) = create_env();
-            let tool = create_bash_tool(Some(BashToolOptions {
-                output: ShellOutputOptions {
-                    max_lines: Some(10),
-                    max_bytes: Some(4096),
-                },
-                ..BashToolOptions::default()
-            }));
+            let tool = limited_bash_tool(Some(10), Some(4096));
             assert!(
                 tool.description
                     .contains("truncated to last 10 lines or 4KB")
@@ -2264,14 +2270,13 @@ mod durable_tools {
             .await
             .unwrap();
             assert!(ran.reported[0].message.starts_with("Full output: "));
+        }
+
+        #[tokio::test]
+        async fn reports_nothing_for_output_within_the_limits_it_was_made_with() {
+            let (env, _dir) = create_env();
             let within = run(
-                &create_bash_tool(Some(BashToolOptions {
-                    output: ShellOutputOptions {
-                        max_lines: Some(10),
-                        max_bytes: None,
-                    },
-                    ..BashToolOptions::default()
-                })),
+                &limited_bash_tool(Some(10), None),
                 json!({ "command": "printf 'a\\nb\\n'" }),
                 as_env(&env),
                 None,

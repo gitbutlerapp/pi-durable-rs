@@ -25,8 +25,8 @@ use crate::tools::image_processor::{
 };
 use crate::tools::path_utils::{ToolPath, resolve_read_tool_path};
 use crate::truncate::{
-    DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, TextTotals, TruncatedBy, TruncationOptions,
-    TruncationResult, format_limit, format_size, truncate_head_of, utf8_byte_length,
+    TextLimits, TextTotals, TruncatedBy, TruncationOptions, TruncationResult, format_limit,
+    format_size, truncate_head_of, utf8_byte_length,
 };
 
 static READ_SCHEMA: LazyLock<JsonValue> = LazyLock::new(|| {
@@ -180,7 +180,7 @@ async fn read_head(
     start: u64,
     end: u64,
     skip_bom: bool,
-    limits: ReadLimits,
+    limits: TextLimits,
     context: &Context,
 ) -> Result<String, AbortReason> {
     let mut decoder = Utf8Decoder::keeping_bom();
@@ -222,22 +222,6 @@ pub struct ReadToolOptions {
     pub max_bytes: Option<usize>,
 }
 
-/// The text a read returns at most, the defaults filled in.
-#[derive(Debug, Clone, Copy)]
-struct ReadLimits {
-    max_lines: usize,
-    max_bytes: usize,
-}
-
-impl ReadLimits {
-    fn of(options: &ReadToolOptions) -> Self {
-        Self {
-            max_lines: options.max_lines.unwrap_or(DEFAULT_MAX_LINES),
-            max_bytes: options.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
-        }
-    }
-}
-
 /// The open file as a `ByteSource` of `size` bytes, its reads failing as `getOrThrow` throws.
 struct ReaderSource<'a> {
     reader: &'a dyn BinaryReader,
@@ -267,7 +251,7 @@ pub fn create_read_tool(options: ReadToolOptions) -> ToolRegistration {
     } else {
         "jpg, png, gif, webp, bmp"
     };
-    let limits = ReadLimits::of(&options);
+    let limits = TextLimits::of(options.max_lines, options.max_bytes);
     define_tool(ToolRegistration {
         name: "read".to_owned(),
         description: format!(
@@ -352,7 +336,7 @@ async fn read_opened(
         .await?;
         let result = match mime_type {
             None => {
-                let limits = ReadLimits::of(options);
+                let limits = TextLimits::of(options.max_lines, options.max_bytes);
                 read_text(reader, path, offset, limit, limits, context).await?
             }
             Some(mime_type) => {
@@ -524,7 +508,7 @@ async fn read_text(
     path: &str,
     offset: Option<f64>,
     limit: Option<f64>,
-    limits: ReadLimits,
+    limits: TextLimits,
     context: &Context,
 ) -> Result<ToolExecutionResult, AbortReason> {
     let start_line = match offset {
