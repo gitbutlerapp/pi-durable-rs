@@ -30,7 +30,7 @@ use crate::types::{
 
 /// What the Harness reads and reports through, for the hooks and their `RunEndApi`. Its documents are committed
 /// document reads.
-pub struct HarnessRunEnds {
+pub(crate) struct HarnessRunEnds {
     session: Arc<SessionImpl>,
     registry: Arc<dyn RegistryReader>,
     models: Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync>,
@@ -166,7 +166,7 @@ fn transaction(tx: &dyn Tx) -> Result<&Transaction, AbortReason> {
 /// call the `onRunEnd` hooks of the extensions each conversation selected, resolved against the registry and settings
 /// then, in extension order, each started at once and never awaited. They get `context`, the Harness's own, aborted
 /// when close begins.
-pub fn follow_run_ends(
+pub(crate) fn follow_run_ends(
     session: &SessionImpl,
     host: Weak<HarnessRunEnds>,
     context: &Context,

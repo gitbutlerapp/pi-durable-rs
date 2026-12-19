@@ -358,11 +358,8 @@ pub struct HarnessImpl {
     task_graph: TaskGraphView,
     views: Arc<ConversationViews>,
     now: Arc<dyn Fn() -> f64 + Send + Sync>,
-    /// What the `onRunEnd` hooks read and report through, kept for the Harness's life.
-    #[expect(
-        dead_code,
-        reason = "only owned here: the Session's note listener holds it weakly"
-    )]
+    /// Owns what the `onRunEnd` hooks read through; the Session's note listener holds it weakly.
+    #[expect(dead_code, reason = "kept alive here")]
     run_ends: Arc<HarnessRunEnds>,
     /// Internal, for tests: resolutions of the host settings so far ([`HarnessImpl::settings_resolutions`]).
     #[cfg(feature = "test-hooks")]

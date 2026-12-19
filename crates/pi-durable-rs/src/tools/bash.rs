@@ -131,6 +131,7 @@ pub type BashPrepare = Arc<
 >;
 
 /// The most output a shell call returns, as its retained tail; past either, the whole output is spilled to a file.
+/// [`BashToolOptions`] and [`PowerShellToolOptions`] carry the same fields.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ShellOutputOptions {
     /// Default `DEFAULT_MAX_LINES`.
