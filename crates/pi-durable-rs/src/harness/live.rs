@@ -464,7 +464,7 @@ fn from_json<T: serde::de::DeserializeOwned>(value: &Json) -> Result<T, AbortRea
 }
 
 /// Whether a JSON member holds task ID `task_id`.
-fn is_task(value: Option<&Json>, task_id: TaskId) -> bool {
+pub(crate) fn is_task(value: Option<&Json>, task_id: TaskId) -> bool {
     value.and_then(Json::as_f64) == Some(task_id.get() as f64)
 }
 

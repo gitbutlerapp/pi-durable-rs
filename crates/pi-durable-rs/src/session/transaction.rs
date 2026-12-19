@@ -624,8 +624,8 @@ struct State {
     documents: Vec<DocumentEntry>,
     /// Latest transaction-local incarnation or retirement marker at each logical address, by index in `documents`.
     latest_document_by_address: HashMap<String, usize>,
-    /// Values for the Session's note listeners (`note()`), in staging order; absent until the first.
-    notes: Option<Vec<Note>>,
+    /// Values for the Session's note listeners (`note()`), in staging order.
+    notes: Vec<Note>,
 }
 
 /// A value a commit hands to the Session's note listeners once it is published (`Transaction::note()`).
@@ -696,7 +696,7 @@ impl Transaction {
                     plans: Vec::new(),
                     documents: Vec::new(),
                     latest_document_by_address: HashMap::new(),
-                    notes: None,
+                    notes: Vec::new(),
                 }),
             }),
         }
@@ -873,13 +873,14 @@ impl Transaction {
     pub fn note(&self, value: Note) -> Result<(), AbortReason> {
         let mut state = self.inner.state.lock();
         state.assert_open()?;
-        state.notes.get_or_insert_with(Vec::new).push(value);
+        state.notes.push(value);
         Ok(())
     }
 
     /// Internal: what this transaction noted (`note()`), in order.
     pub fn notes(&self) -> Option<Vec<Note>> {
-        self.inner.state.lock().notes.clone()
+        let state = self.inner.state.lock();
+        (!state.notes.is_empty()).then(|| state.notes.clone())
     }
 
     pub fn scan_tasks(

@@ -42,7 +42,7 @@ use crate::harness::inbox::{
 };
 use crate::harness::live::{
     LIVE_DOC, PROGRESS_COMMIT, RunFailureReason, RunSettlement, ToolSlot, answer_of, cut_off_count,
-    cut_off_too_often, end_run, salvageable,
+    cut_off_too_often, end_run, is_task, salvageable,
 };
 use crate::harness::partial_changes::PartialChanges;
 use crate::harness::prompt::{ReportSection, plan_system_entry, render_sections, replay_sections};
@@ -361,7 +361,7 @@ fn owned_run(live: &Draft, task_id: TaskId) -> Result<Option<Draft>, AbortReason
 /// `live.run` as JSON, when the run belongs to `task_id`.
 fn owned_run_json(live: &Draft, task_id: TaskId) -> Result<Option<Json>, AbortReason> {
     let run = live.get("run").map_err(type_error)?;
-    Ok(run.filter(|run| run.get("taskId").and_then(Json::as_f64) == Some(task_id.0 as f64)))
+    Ok(run.filter(|run| is_task(run.get("taskId"), task_id)))
 }
 
 /// One commit callback of a phase.

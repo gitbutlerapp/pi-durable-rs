@@ -561,12 +561,12 @@ async fn script_only_hint(
     if call.parent.is_some() || call.call.name.starts_with(CODEMODE_INTERNAL_PREFIX) {
         return Ok(None);
     }
-    let diagnostics = result.diagnostics.clone().unwrap_or_default();
     // A result rebuilt from the call's slot ends with the Harness's own diagnostic.
-    let Some(index) = diagnostics
-        .iter()
-        .rposition(|diagnostic| diagnostic.code.as_deref() == Some("tool_unavailable"))
-    else {
+    let Some(index) = result.diagnostics.as_ref().and_then(|diagnostics| {
+        diagnostics
+            .iter()
+            .rposition(|diagnostic| diagnostic.code.as_deref() == Some("tool_unavailable"))
+    }) else {
         return Ok(None);
     };
     // In an abort handler the agent may not resolve, as `tool_for_limits` knows; the result then stays as it is.
@@ -587,11 +587,8 @@ async fn script_only_hint(
         "Tool {name} is not available as a direct tool call: call it from a {CODEMODE_TOOL_NAME} script, as `await tools.{}(args)`",
         to_codemode_identifier(name)
     );
-    let mut diagnostics = diagnostics;
-    diagnostics[index] = ToolDiagnostic {
-        message,
-        ..diagnostics[index].clone()
-    };
+    let mut diagnostics = result.diagnostics.unwrap_or_default();
+    diagnostics[index].message = message;
     Ok(Some(ToolExecutionResult {
         diagnostics: Some(diagnostics),
         ..result

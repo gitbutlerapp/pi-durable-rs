@@ -1003,7 +1003,7 @@ fn chat_model_from_json(
         input: definition
             .input
             .clone()
-            .unwrap_or_else(|| Vec::from([ModelInputModality::Text])),
+            .unwrap_or_else(|| vec![ModelInputModality::Text]),
         input_limits: definition.input_limits.clone(),
         cost: definition.cost.clone().unwrap_or_default(),
         prompt_cache: definition.prompt_cache.clone(),
@@ -1077,7 +1077,7 @@ fn image_model_from_json(
         input: definition
             .input
             .clone()
-            .unwrap_or_else(|| Vec::from([ModelInputModality::Text])),
+            .unwrap_or_else(|| vec![ModelInputModality::Text]),
         input_limits: definition.input_limits.clone(),
         cost: definition.cost.clone().unwrap_or_default(),
         headers: None,
@@ -1087,7 +1087,7 @@ fn image_model_from_json(
         output: definition
             .output
             .clone()
-            .unwrap_or_else(|| Vec::from([ImageModelOutput::Image])),
+            .unwrap_or_else(|| vec![ImageModelOutput::Image]),
     }
 }
 
@@ -1115,7 +1115,7 @@ fn classifier_model_from_json(
         input: definition
             .input
             .clone()
-            .unwrap_or_else(|| Vec::from([ModelInputModality::Text])),
+            .unwrap_or_else(|| vec![ModelInputModality::Text]),
         input_limits: definition.input_limits.clone(),
         cost: definition.cost.clone().unwrap_or_default(),
         headers: None,
@@ -1199,9 +1199,9 @@ fn check_api_type(
         return Ok(());
     };
     let (article, fix) = match other_type {
-        ModelType::Chat => ("a chat", "Remove \"type\" or set it to \"chat\"".to_owned()),
-        ModelType::Image => ("an image", "Set \"type\": \"image\"".to_owned()),
-        ModelType::Classifier => ("a classifier", "Set \"type\": \"classifier\"".to_owned()),
+        ModelType::Chat => ("a chat", "Remove \"type\" or set it to \"chat\""),
+        ModelType::Image => ("an image", "Set \"type\": \"image\""),
+        ModelType::Classifier => ("a classifier", "Set \"type\": \"classifier\""),
     };
     Err(compose_error(format!(
         "Provider {provider_id}, model {model_id}: \"{api}\" is {article} API. {fix}."

@@ -720,10 +720,10 @@ fn model_entry_errors(entry: &Value, path: &str) -> Vec<String> {
             classifier_model_definition_schema()
         }
         Some(_) => {
-            return Vec::from([format!(
+            return vec![format!(
                 "  - {}.type: must be \"chat\", \"image\" or \"classifier\"",
                 path.strip_prefix('/').unwrap_or(path).replace('/', ".")
-            )]);
+            )];
         }
     };
     typebox_errors::errors(&schema, entry)
