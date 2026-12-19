@@ -713,6 +713,27 @@ mod modelruntime_image_generation {
     }
 
     #[tokio::test]
+    async fn rejects_an_entry_without_type_on_an_image_api() {
+        let runtime = create_runtime(Some(json!({
+            "providers": {
+                "home": {
+                    "baseUrl": "http://h/v1",
+                    "apiKey": "k",
+                    "models": [{ "id": "x", "api": "openrouter-images" }],
+                },
+            },
+        })))
+        .await;
+        let error = runtime.get_error().unwrap_or_default();
+        assert!(
+            error.contains(
+                "Provider home, model x: \"openrouter-images\" is an image API. Set \"type\": \"image\"."
+            ),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
     async fn falls_back_to_registered_image_apis_for_extension_image_models_without_an_implementation()
      {
         let base_urls = register_recording_images_api("test-extension-fallback-images");

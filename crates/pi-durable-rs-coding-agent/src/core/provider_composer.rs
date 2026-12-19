@@ -31,11 +31,12 @@ use pi_durable_rs_ai::models::{ModelsPublication, Provider, RefreshModelsContext
 use pi_durable_rs_ai::types::{
     AnyModel, Api, AssistantImages, AssistantMessageEventStream, BaseModel, ChatModelType,
     ClassifierModel, ClassifierModelType, ImageModel, ImageModelOutput, ImageModelType,
-    ImagesContext, ImagesOptions, JsonObject, Model, ModelCost, ModelInputLimits,
-    ModelInputModality, ModelPromptCache, ModelType, ProviderClassifier, ProviderEnv,
-    ProviderError, ProviderHeaders, ProviderImages, ProviderImagesOptions, ProviderStreamOptions,
-    ProviderStreams, SamplingParams, SamplingParamsByThinkingLevel, SimpleStreamOptions,
-    StreamFunction, ThinkingLevelMap, TranscriptContext,
+    ImagesContext, ImagesOptions, JsonObject, KNOWN_CLASSIFIER_APIS, KNOWN_IMAGE_APIS, Model,
+    ModelCost, ModelInputLimits, ModelInputModality, ModelPromptCache, ModelType,
+    ProviderClassifier, ProviderEnv, ProviderError, ProviderHeaders, ProviderImages,
+    ProviderImagesOptions, ProviderStreamOptions, ProviderStreams, SamplingParams,
+    SamplingParamsByThinkingLevel, SimpleStreamOptions, StreamFunction, ThinkingLevelMap,
+    TranscriptContext,
 };
 use pi_durable_rs_ai::utils::event_stream::{LazySource, lazy_stream};
 use pi_durable_rs_ai::utils::model_operations::{
@@ -1147,7 +1148,9 @@ fn model_type_name(model_type: ModelType) -> &'static str {
     }
 }
 
-/// Whether pi-ai's registry or the extension implements `api` for models of `model_type`.
+/// Whether pi-ai's registry or the extension implements `api` for models of `model_type`. A known image or
+/// classifier API counts for its type even without a registered implementation, since the name alone says
+/// which type of model it serves.
 fn implements_api_for(
     model_type: ModelType,
     api: &str,
@@ -1161,13 +1164,15 @@ fn implements_api_for(
                 })
         }
         ModelType::Image => {
-            get_images_api_provider(api).is_some()
+            KNOWN_IMAGE_APIS.contains(&api)
+                || get_images_api_provider(api).is_some()
                 || extension
                     .and_then(|extension| extension.images.as_ref())
                     .is_some_and(|images| images.contains_key(api))
         }
         ModelType::Classifier => {
-            get_classifier_api_provider(api).is_some()
+            KNOWN_CLASSIFIER_APIS.contains(&api)
+                || get_classifier_api_provider(api).is_some()
                 || extension
                     .and_then(|extension| extension.classifiers.as_ref())
                     .is_some_and(|classifiers| classifiers.contains_key(api))

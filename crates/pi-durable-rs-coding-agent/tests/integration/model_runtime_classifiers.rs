@@ -402,6 +402,26 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
+    async fn rejects_an_entry_without_type_on_a_classifier_api_without_an_implementation() {
+        let error = models_json_error(json!({
+            "providers": {
+                "home": {
+                    "baseUrl": "http://h/v1",
+                    "apiKey": "k",
+                    "models": [{ "id": "x", "api": "llama-cpp-classify" }],
+                },
+            },
+        }))
+        .await;
+        assert!(
+            error.contains(
+                "Provider home, model x: \"llama-cpp-classify\" is a classifier API. Set \"type\": \"classifier\"."
+            ),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
     async fn replaces_a_built_in_classifier_with_an_entry_of_the_same_type_and_id() {
         let built_in = classifier(
             &create_runtime(None).await.runtime,
