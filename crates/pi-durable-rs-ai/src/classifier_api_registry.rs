@@ -152,9 +152,8 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn registered_functions_check_the_model_api() {
-        let api = "test-registry-classifier";
+    /// The provider registered for `api`, its classify answering.
+    fn registered(api: &str) -> ClassifierApiProvider {
         register_classifier_api_provider(
             ClassifierApiProvider {
                 api: api.to_owned(),
@@ -162,18 +161,28 @@ mod tests {
             },
             None,
         );
-        let provider = get_classifier_api_provider(api).unwrap();
+        get_classifier_api_provider(api).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_registered_function_classifies_a_model_on_its_api() {
+        let api = "test-registry-classifier";
+        let provider = registered(api);
         let result = (provider.classify)(&model_on(api), &ClassifierContext::default(), None)
             .await
             .unwrap();
         assert_eq!(result.model, "m");
+    }
 
+    #[tokio::test]
+    async fn a_registered_function_rejects_a_model_on_another_api() {
+        let provider = registered("test-registry-classifier-mismatched");
         let error = (provider.classify)(&model_on("other"), &ClassifierContext::default(), None)
             .await
             .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "Mismatched api: other expected test-registry-classifier"
+            "Mismatched api: other expected test-registry-classifier-mismatched"
         );
     }
 

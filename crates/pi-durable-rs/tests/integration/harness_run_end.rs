@@ -974,9 +974,14 @@ mod onrunend_runs_that_answer {
     }
 
     #[tokio::test]
-    async fn is_called_once_a_run_with_after_run_tasks_ends_not_at_its_answer_with_the_summary_it_answered_with()
+    async fn is_called_once_an_answered_run_s_after_run_tasks_end_not_at_its_answer_with_the_summary_it_answered_with()
      {
         ends_after_its_after_run_task(false).await;
+    }
+
+    #[tokio::test]
+    async fn is_called_once_a_terminate_round_s_after_run_tasks_end_not_at_its_answer_with_the_summary_it_ended_with()
+     {
         ends_after_its_after_run_task(true).await;
     }
 
@@ -1285,11 +1290,26 @@ mod onrunend_runs_that_answer {
     }
 
     #[tokio::test]
-    async fn reports_an_answered_run_whose_generation_faults_while_work_it_owns_is_still_live_as_answered_and_cut()
+    async fn reports_an_answered_run_whose_generation_faults_in_finish_with_no_work_of_its_own_as_answered_and_cut()
      {
         faulted_while_its_work_is_live(FaultStage::None).await;
+    }
+
+    #[tokio::test]
+    async fn reports_an_answered_run_whose_generation_faults_in_finish_with_a_child_running_as_answered_and_cut()
+     {
         faulted_while_its_work_is_live(FaultStage::Finish).await;
+    }
+
+    #[tokio::test]
+    async fn reports_an_answered_run_whose_generation_faults_in_drain_with_a_child_of_an_after_run_task_running_as_answered_and_cut()
+     {
         faulted_while_its_work_is_live(FaultStage::Drain).await;
+    }
+
+    #[tokio::test]
+    async fn reports_an_answered_run_held_by_an_earlier_version_whose_generation_faults_in_finish_with_a_child_running_as_answered_and_cut()
+     {
         faulted_while_its_work_is_live(FaultStage::FinishHeldByAnEarlierVersion).await;
     }
 
@@ -1384,10 +1404,18 @@ mod onrunend_runs_that_answer {
     }
 
     #[tokio::test]
-    async fn reports_an_answered_run_aborted_while_its_after_answer_tasks_run_as_answered_and_cut()
-    {
+    async fn reports_an_answered_run_aborted_while_its_after_run_hook_runs_as_answered_and_cut() {
         aborted_while_its_after_answer_tasks_run(AbortStage::Finish).await;
+    }
+
+    #[tokio::test]
+    async fn reports_an_answered_run_aborted_while_the_tasks_its_after_run_hook_asked_for_run_as_answered_and_cut()
+     {
         aborted_while_its_after_answer_tasks_run(AbortStage::Drain).await;
+    }
+
+    #[tokio::test]
+    async fn reports_an_answered_run_aborted_while_its_onyield_tasks_run_as_answered_and_cut() {
         aborted_while_its_after_answer_tasks_run(AbortStage::Yield).await;
     }
 }
@@ -1660,8 +1688,12 @@ mod onrunend_runs_that_end_without_an_answer {
     }
 
     #[tokio::test]
-    async fn reports_an_abort_while_the_model_answers_and_while_tools_run() {
+    async fn reports_an_abort_while_the_model_answers() {
         aborted_at(true).await;
+    }
+
+    #[tokio::test]
+    async fn reports_an_abort_while_tools_run() {
         aborted_at(false).await;
     }
 
@@ -2407,8 +2439,12 @@ mod onrunend_crashes_and_restarts {
     }
 
     #[tokio::test]
-    async fn reports_a_generation_cut_off_restartlimit_times_answered_or_not() {
+    async fn reports_a_generation_cut_off_restartlimit_times_before_it_answered() {
         cut_off_restart_limit_times(false).await;
+    }
+
+    #[tokio::test]
+    async fn reports_a_generation_cut_off_restartlimit_times_after_it_answered() {
         cut_off_restart_limit_times(true).await;
     }
 
@@ -2597,10 +2633,20 @@ mod onrunend_crashes_and_restarts {
     }
 
     #[tokio::test]
-    async fn opens_runs_held_for_their_after_run_tasks_by_an_earlier_version_the_summary_their_checkpoint_keeps()
+    async fn opens_a_run_an_earlier_version_held_waiting_for_its_after_run_tasks_with_the_summary_its_checkpoint_keeps()
      {
         held_by_an_earlier_version(HeldStage::Drain).await;
+    }
+
+    #[tokio::test]
+    async fn opens_a_run_an_earlier_version_held_in_its_after_run_hook_that_asks_for_no_task_with_the_summary_its_checkpoint_keeps()
+     {
         held_by_an_earlier_version(HeldStage::FinishNoTasks).await;
+    }
+
+    #[tokio::test]
+    async fn opens_a_run_an_earlier_version_held_in_its_after_run_hook_that_asks_for_a_task_with_the_summary_its_checkpoint_keeps()
+     {
         held_by_an_earlier_version(HeldStage::FinishTasks).await;
     }
 }
@@ -2706,9 +2752,12 @@ mod onrunend_at_the_ending_commit_s_publication {
     }
 
     #[tokio::test]
-    async fn calls_the_hooks_of_an_end_storage_made_durable_before_its_call_rejected_and_none_for_one_it_never_stored()
-     {
+    async fn calls_the_hooks_of_an_end_storage_made_durable_before_its_call_rejected() {
         failing_storage_call(Fail::After).await;
+    }
+
+    #[tokio::test]
+    async fn calls_no_hook_for_an_end_storage_never_stored_before_its_call_rejected() {
         failing_storage_call(Fail::Before).await;
     }
 

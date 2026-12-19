@@ -2412,8 +2412,7 @@ mod durable_code_mode_output_and_tool_search {
     }
 
     #[tokio::test]
-    async fn takes_the_tool_s_own_default_token_budget_for_a_script_that_sets_none_a_script_s_own_winning()
-     {
+    async fn takes_the_tool_s_own_default_token_budget_for_a_script_that_sets_none() {
         let cut = run_script(
             r#"text("BEGIN" + "x".repeat(1000) + "END");"#,
             Some(codemode_chat_with(Vec::new(), Some(20))),
@@ -2421,6 +2420,10 @@ mod durable_code_mode_output_and_tool_search {
         .await;
         assert!(cut.text.contains("Warning: truncated output"));
         assert!(cut.message["details"]["fullOutputPath"].is_string());
+    }
+
+    #[tokio::test]
+    async fn takes_a_script_s_own_token_budget_over_the_tool_s_default() {
         let own = run_script(
             r#"// @options: {"max_output_tokens": 2000}
 			text("BEGIN" + "x".repeat(1000) + "END");"#,
