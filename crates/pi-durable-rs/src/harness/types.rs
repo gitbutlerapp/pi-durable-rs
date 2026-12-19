@@ -487,7 +487,8 @@ pub struct ToolExecutionResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<Arc<Vec<TextOrImageContent>>>,
     /// For programs. Required unless `isError` when the tool declares `structuredOutputSchema`, and validated against
-    /// it; not allowed without one, where programs get the output itself (`NestedToolExecutionResult.structuredOutput`).
+    /// it; not allowed without one, where programs get the output itself
+    /// (`NestedToolExecutionResult.structuredOutput`).
     #[serde(
         default,
         deserialize_with = "crate::types::present",
@@ -923,12 +924,12 @@ pub struct ToolRegistration {
     /// `prepareArguments`, validation and `beforeTool`, as stored, whatever `execute` later does with the value it
     /// gets), such as the path a file tool acts on, and, for a call that completed without error, its outcome: what
     /// came of it (a terminal the call opened, a thing it made), which no argument names. Pure and fast: called when a
-    /// nested call that reached intent settles, whatever its ending, never for a model-issued call; once per settling attempt, so again when an abort
-    /// wins before the result's commit or a crash cuts the attempt off. Only the committed result keeps a value, and a
-    /// stored result is never computed again. Its compact JSON may have at most 1,024 characters (every listed call of
-    /// a script keeps it, and a script's calls are not bounded in number): a longer subject, a value that is not strict
-    /// JSON, or an error is dropped, never cut, with a `subject_dropped` warning in the nested result and a report
-    /// (`HarnessOptions.onReport`).
+    /// nested call that reached intent settles, whatever its ending, never for a model-issued call; once per settling
+    /// attempt, so again when an abort wins before the result's commit or a crash cuts the attempt off. Only the
+    /// committed result keeps a value, and a stored result is never computed again. Its compact JSON may have at most
+    /// 1,024 characters (every listed call of a script keeps it, and a script's calls are not bounded in number): a
+    /// longer subject, a value that is not strict JSON, or an error is dropped, never cut, with a `subject_dropped`
+    /// warning in the nested result and a report (`HarnessOptions.onReport`).
     pub subject: Option<ToolSubject>,
     /// Who may call the tool: the model, other tools through `executeTool()`, or both (default). A code mode tool is
     /// `["model"]`, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can be `["tools"]`, so
@@ -2494,9 +2495,10 @@ pub struct GenerationHooks {
     /// busy, until they are terminal; then queued items are placed and the run ends. A crash before they
     /// are created asks again; once created, never again for this run.
     pub after_run: Option<AfterRunHook>,
-    /// Observe-only: every run's end, however it ended, once, after the commit that ended it. Called by no task, one
-    /// microtask after that commit's publication, before any later commit is published; never awaited, its result
-    /// ignored, an `Err` reported. A process that stops before the call makes no call, and no later process makes it.
+    /// Observe-only: every run's end, however it ended, once, after the commit that ended it. Called by no task, in a
+    /// task of the core spawned at that commit's publication, before any later commit is published; never awaited,
+    /// its result ignored, an `Err` reported. A process that stops before the call makes no call, and no later process
+    /// makes it.
     pub on_run_end: Option<OnRunEndHook>,
 }
 

@@ -27,8 +27,7 @@ use crate::types::{
 use crate::utils::version::PI_AI_VERSION;
 
 /// The `User-Agent` sent to providers:
-/// - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>) <client>`, or
-///   `pi/<version> (browser) <client>` outside Node.js and Bun.
+/// - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>) <client>`.
 /// - `"short"`: `pi <client>`.
 /// - `{ custom }`: the given value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

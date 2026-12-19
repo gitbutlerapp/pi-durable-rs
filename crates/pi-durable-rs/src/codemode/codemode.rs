@@ -152,7 +152,8 @@ struct Start {
     #[serde(default)]
     pending_namespaces: Vec<String>,
     globals: Vec<StartGlobal>,
-    /// `max_output_tokens` of the script's options line, or the default.
+    /// `max_output_tokens` of the script's options line, else `CodemodeToolOptions::max_output_tokens`, else the
+    /// default.
     max_output_tokens: f64,
     store: Map<String, Value>,
     /// The VM's fingerprint, recorded by the first run before any call is admitted. Written after the rest, as its

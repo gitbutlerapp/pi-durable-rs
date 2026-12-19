@@ -795,12 +795,10 @@ fn override_cost(cost: &ModelCost, override_: Option<&PartialModelCost>) -> Mode
     }
 }
 
-/// `{ ...base, ...override }` of two JSON objects.
+/// `override_`'s keys over `base`'s.
 fn spread_objects(base: Option<&JsonObject>, override_: &JsonObject) -> JsonObject {
     let mut merged = base.cloned().unwrap_or_default();
-    for (key, value) in override_ {
-        merged.insert(key.clone(), value.clone());
-    }
+    merged.extend(override_.clone());
     merged
 }
 

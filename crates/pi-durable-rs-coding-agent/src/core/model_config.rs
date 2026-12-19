@@ -500,7 +500,7 @@ pub enum ModelsJsonModel {
 }
 
 impl ModelsJsonModel {
-    /// `definition.type ?? "chat"`.
+    /// The entry's type; an entry without `type` is a chat model.
     pub fn model_type(&self) -> ModelType {
         match self {
             ModelsJsonModel::Chat(_) => ModelType::Chat,

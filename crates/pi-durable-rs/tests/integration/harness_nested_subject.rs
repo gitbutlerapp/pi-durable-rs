@@ -933,13 +933,11 @@ mod with_what_the_call_came_to {
         tool.subject = Some(Arc::new(move |args, outcome| {
             kept.lock().push(outcome.cloned());
             let mut subject = path_subject(args);
-            if let Some(outcome) = outcome {
-                let window = outcome
-                    .details
-                    .as_ref()
-                    .and_then(|details| details.get("window"))
-                    .and_then(JsonValue::as_str)
-                    .unwrap_or("undefined");
+            if let Some(window) = outcome
+                .and_then(|outcome| outcome.details.as_ref())
+                .and_then(|details| details.get("window"))
+                .and_then(JsonValue::as_str)
+            {
                 subject.insert("window".to_owned(), json!(window));
             }
             Ok(subject)

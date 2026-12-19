@@ -221,8 +221,8 @@ async fn prepare_execution(
 }
 
 /// Run each command form in turn until one starts, streaming output to `api.output()` within the retained window, and
-/// turn the result into the tool's result: a spill diagnostic, an error result for a nonzero exit, and a thrown error for
-/// a failure such as a timeout. The structured output repeats the retained output with the exit code.
+/// turn the result into the tool's result: a spill diagnostic, an error result for a nonzero exit, and a thrown error
+/// for a failure such as a timeout. The structured output repeats the retained output with the exit code.
 async fn run_command(
     commands: Vec<ExecCommand>,
     execution: &BashExecution,
