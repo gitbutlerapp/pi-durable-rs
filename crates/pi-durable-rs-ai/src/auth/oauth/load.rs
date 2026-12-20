@@ -27,7 +27,7 @@ pub struct RadiusOAuthOptions {
     pub product: Option<String>,
 }
 
-/// `(options: RadiusOAuthOptions) => OAuthAuth | Promise<OAuthAuth>`.
+/// A loader of the Radius flow, given its options.
 pub type RadiusOAuthFlowLoader = Arc<
     dyn Fn(RadiusOAuthOptions) -> BoxFuture<'static, Result<OAuthAuth, AuthError>> + Send + Sync,
 >;

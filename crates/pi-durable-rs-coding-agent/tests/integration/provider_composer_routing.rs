@@ -8,7 +8,7 @@ mod provider_composer_chat_routing {
 
     use pi_durable_rs_ai::auth::types::{ApiKeyAuth, AuthResult, ProviderAuth};
     use pi_durable_rs_ai::models::{
-        CreateProviderOptions, Models, Provider, ProviderApi, create_provider,
+        CreateProviderOptions, GetDefaultModelIdFn, Models, Provider, ProviderApi, create_provider,
     };
     use pi_durable_rs_ai::models_store::InMemoryModelsStore;
     use pi_durable_rs_ai::types::{
@@ -133,8 +133,8 @@ mod provider_composer_chat_routing {
         .expect("the request ends")
     }
 
-    #[tokio::test]
-    async fn keeps_the_base_recommendation_when_the_extension_getter_fails() {
+    /// The recommendation of a base provider that recommends "account", composed with `extension`.
+    async fn composed_default(extension: GetDefaultModelIdFn) -> Option<String> {
         let calls: Arc<Mutex<Vec<String>>> = Arc::default();
         let base = create_provider(CreateProviderOptions {
             id: "native".to_owned(),
@@ -148,50 +148,29 @@ mod provider_composer_chat_routing {
         })
         .unwrap();
         let provider = compose_model_provider(
-            &base.id.clone(),
+            "native",
             Some(Arc::new(base)),
             &ModelConfig::load(None).await,
             Some(Arc::new(ProviderConfigInput {
-                get_default_model_id: Some(Arc::new(|| Err("extension failed".into()))),
+                get_default_model_id: Some(extension),
                 ..ProviderConfigInput::default()
             })),
         )
         .unwrap();
-
         let get_default_model_id = provider.get_default_model_id.expect("a getter");
-        assert_eq!(get_default_model_id().unwrap().as_deref(), Some("account"));
+        get_default_model_id().unwrap()
+    }
+
+    #[tokio::test]
+    async fn keeps_the_base_recommendation_when_the_extension_getter_fails() {
+        let recommended = composed_default(Arc::new(|| Err("extension failed".into()))).await;
+        assert_eq!(recommended.as_deref(), Some("account"));
     }
 
     #[tokio::test]
     async fn prefers_the_extension_recommendation_over_the_base_one() {
-        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
-        let base = create_provider(CreateProviderOptions {
-            id: "native".to_owned(),
-            auth: auth(),
-            api: Some(ProviderApi::ByApi(IndexMap::from([(
-                "openai-completions".to_owned(),
-                recording_streams(&calls),
-            )]))),
-            get_default_model_id: Some(Arc::new(|| Ok(Some("account".to_owned())))),
-            ..CreateProviderOptions::default()
-        })
-        .unwrap();
-        let provider = compose_model_provider(
-            &base.id.clone(),
-            Some(Arc::new(base)),
-            &ModelConfig::load(None).await,
-            Some(Arc::new(ProviderConfigInput {
-                get_default_model_id: Some(Arc::new(|| Ok(Some("extension".to_owned())))),
-                ..ProviderConfigInput::default()
-            })),
-        )
-        .unwrap();
-
-        let get_default_model_id = provider.get_default_model_id.expect("a getter");
-        assert_eq!(
-            get_default_model_id().unwrap().as_deref(),
-            Some("extension")
-        );
+        let recommended = composed_default(Arc::new(|| Ok(Some("extension".to_owned())))).await;
+        assert_eq!(recommended.as_deref(), Some("extension"));
     }
 
     #[tokio::test]

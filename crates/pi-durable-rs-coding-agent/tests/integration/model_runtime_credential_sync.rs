@@ -4,6 +4,7 @@
 mod modelruntime_credential_synchronization {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Duration;
 
     use futures::FutureExt;
     use futures::future::{BoxFuture, Shared};
@@ -25,6 +26,9 @@ mod modelruntime_credential_synchronization {
         CredentialSynchronizationOperation, ModelRuntime,
     };
     use pi_durable_rs_js::abort::{AbortController, AbortSignal};
+
+    /// The hang guard of each wait.
+    const TEST_TIMEOUT: Duration = Duration::from_secs(120);
 
     type LoginFn =
         Arc<dyn Fn() -> BoxFuture<'static, Result<ApiKeyCredential, AuthError>> + Send + Sync>;
@@ -631,11 +635,16 @@ mod modelruntime_credential_synchronization {
                     .await
             }
         });
-        started.await;
+        tokio::time::timeout(TEST_TIMEOUT, started)
+            .await
+            .expect("the availability check starts");
         assert_eq!(visible(), [("dynamic".to_owned(), 2000.0)]);
         controller.abort(None);
 
-        assert!(refresh.await.unwrap().aborted);
+        let refresh = tokio::time::timeout(TEST_TIMEOUT, refresh)
+            .await
+            .expect("the refresh ends");
+        assert!(refresh.unwrap().aborted);
         assert_eq!(visible(), [("dynamic".to_owned(), 2000.0)]);
     }
 

@@ -281,7 +281,7 @@ pub struct Provider {
     pub get_all_models: Option<GetAllModelsFn>,
 
     /// Recommended chat model for the current account, if known. Read synchronously
-    /// from memory, without I/O. Dynamic providers update it in refreshModels().
+    /// from memory, without I/O. Dynamic providers update it in [`Provider::refresh_models`].
     pub get_default_model_id: Option<GetDefaultModelIdFn>,
 
     /// Dynamic providers only: restore `context.stored` and optionally fetch a newer list using
@@ -2033,7 +2033,7 @@ pub struct CreateProviderOptions {
     /// publishes it transactionally. A fetcher that parses a remote catalog reads it with [`known_models`], which
     /// drops models of unknown types.
     pub fetch_models: Option<FetchModelsFn>,
-    /// Optional provider-recommended default chat model id. See `Provider.getDefaultModelId`.
+    /// Optional provider-recommended default chat model id. See [`Provider::get_default_model_id`].
     pub get_default_model_id: Option<GetDefaultModelIdFn>,
     /// Credential-specific chat model availability. See `Provider.filterModels`.
     pub filter_models: Option<FilterModelsFn>,
