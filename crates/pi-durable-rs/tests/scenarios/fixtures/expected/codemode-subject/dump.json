@@ -224,9 +224,9 @@
         "faux/faux-1": {
          "input": 0,
          "output": 69,
-         "cacheRead": 506,
-         "cacheWrite": 589,
-         "totalTokens": 1164,
+         "cacheRead": 548,
+         "cacheWrite": 630,
+         "totalTokens": 1247,
          "cost": {
           "input": 0,
           "output": 0,
@@ -652,7 +652,7 @@
           },
           {
            "name": "codemode",
-           "description": "Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence). Tools are `await tools.<name>(args)`: the tools you are offered, and the tools and namespaces in the `codemode` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you `return` or `text()` comes back, so filter, join and count inside the script.\nBefore first use, `return await api(...)` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or `{ query: \"what you want to do\", namespace? }` to search. Ask for everything you need in one call; \"…\" marks text cut short.\nAlso: `console.log()`, `image(dataUrlOrImageBlock)`, `exit()`, `store(key, value)`/`load(key)` across calls, an optional first line `// @options: {\"max_output_tokens\": 10000, \"timeout_ms\": 60000}`.",
+           "description": "Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence). Tools are `await tools.<name>(args)`: the tools you are offered, and the tools and namespaces in the `codemode` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you `return` or `text()` comes back, so filter, join and count inside the script. The sandbox is plain JavaScript without Node or browser APIs (no `process`, `require`, `fs`, `fetch` or timers): reach files, commands and the network through tools.\nBefore first use, `return await api(...)` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or `{ query: \"what you want to do\", namespace? }` to search. Ask for everything you need in one call; \"…\" marks text cut short.\nAlso: `console.log()`, `image(dataUrlOrImageBlock)`, `exit()`, `store(key, value)`/`load(key)` across calls, an optional first line `// @options: {\"max_output_tokens\": 10000, \"timeout_ms\": 60000}`.",
            "parameters": {
             "type": "object",
             "properties": {
@@ -710,8 +710,8 @@
           "input": 0,
           "output": 62,
           "cacheRead": 0,
-          "cacheWrite": 506,
-          "totalTokens": 568,
+          "cacheWrite": 548,
+          "totalTokens": 610,
           "cost": {
            "input": 0,
            "output": 0,
@@ -831,9 +831,9 @@
          "usage": {
           "input": 0,
           "output": 7,
-          "cacheRead": 506,
-          "cacheWrite": 83,
-          "totalTokens": 596,
+          "cacheRead": 548,
+          "cacheWrite": 82,
+          "totalTokens": 637,
           "cost": {
            "input": 0,
            "output": 0,
