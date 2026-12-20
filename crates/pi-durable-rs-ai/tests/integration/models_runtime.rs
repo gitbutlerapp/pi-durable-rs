@@ -832,6 +832,25 @@ mod models_runtime {
         );
     }
 
+    #[test]
+    fn forwards_get_default_model_id_through_create_provider() {
+        let provider = create_provider(CreateProviderOptions {
+            id: "custom".to_owned(),
+            auth: api_key_auth(env_key_auth(Some("key"))),
+            models: vec![
+                AnyModel::Chat(test_model("custom", "model-a")),
+                AnyModel::Chat(test_model("custom", "model-b")),
+            ],
+            get_default_model_id: Some(Arc::new(|| Ok(Some("model-b".to_owned())))),
+            api: Some(empty_streams()),
+            ..CreateProviderOptions::default()
+        })
+        .unwrap();
+
+        let get_default_model_id = provider.get_default_model_id.expect("a getter");
+        assert_eq!(get_default_model_id().unwrap().as_deref(), Some("model-b"));
+    }
+
     #[tokio::test]
     async fn restricts_refresh_work_to_selected_providers() {
         let calls: Arc<Mutex<Vec<String>>> = Arc::default();

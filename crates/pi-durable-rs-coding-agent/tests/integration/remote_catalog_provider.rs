@@ -587,6 +587,21 @@ mod remote_catalog_provider {
         assert_eq!(get_model_ids(&provider), ["static", "dynamic"]);
     }
 
+    #[test]
+    fn keeps_the_providers_recommended_model() {
+        let provider = with_remote_catalog(
+            Provider {
+                get_default_model_id: Some(Arc::new(|| Ok(Some("static".to_owned())))),
+                ..builtin_provider()
+            },
+            Some("https://pi.dev"),
+            None,
+        );
+
+        let get_default_model_id = provider.get_default_model_id.expect("a getter");
+        assert_eq!(get_default_model_id().unwrap().as_deref(), Some("static"));
+    }
+
     #[tokio::test]
     async fn keeps_a_discovered_model_available_when_the_next_scoped_catalog_request_times_out() {
         let runtime = ModelRuntime::create(CreateModelRuntimeOptions {

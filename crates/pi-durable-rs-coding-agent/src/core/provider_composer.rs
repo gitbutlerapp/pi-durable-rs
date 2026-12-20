@@ -27,7 +27,9 @@ use pi_durable_rs_ai::classifier_api_registry::get_classifier_api_provider;
 use pi_durable_rs_ai::images_api_registry::{
     ImagesApiProvider, ImagesError, get_images_api_provider,
 };
-use pi_durable_rs_ai::models::{ModelsPublication, Provider, RefreshModelsContext};
+use pi_durable_rs_ai::models::{
+    GetDefaultModelIdFn, ModelsPublication, Provider, RefreshModelsContext,
+};
 use pi_durable_rs_ai::types::{
     AnyModel, Api, AssistantImages, AssistantMessageEventStream, BaseModel, ChatModelType,
     ClassifierModel, ClassifierModelType, ImageModel, ImageModelOutput, ImageModelType,
@@ -540,6 +542,9 @@ pub struct ProviderConfigInput {
     pub oauth: Option<ExtensionOAuthConfig>,
     pub models: Option<Vec<ProviderModelConfig>>,
     pub refresh_models: Option<ExtensionRefreshModelsFn>,
+    /// Optional synchronous getter returning this provider's recommended default chat model id.
+    /// Dynamic providers typically populate this in memory during `refresh_models`.
+    pub get_default_model_id: Option<GetDefaultModelIdFn>,
 }
 
 impl std::fmt::Debug for ProviderConfigInput {
@@ -2246,6 +2251,28 @@ pub fn compose_model_provider(
         })
     };
 
+    let extension_default = extension
+        .as_ref()
+        .and_then(|extension| extension.get_default_model_id.clone());
+    let base_default = base
+        .as_ref()
+        .and_then(|base| base.get_default_model_id.clone());
+    let get_default_model_id: Option<GetDefaultModelIdFn> =
+        if extension_default.is_some() || base_default.is_some() {
+            Some(Arc::new(move || {
+                // A failed extension must not hide the base provider's recommendation.
+                if let Some(Ok(Some(id))) = extension_default.as_ref().map(|get| get()) {
+                    return Ok(Some(id));
+                }
+                match &base_default {
+                    Some(get) => get(),
+                    None => Ok(None),
+                }
+            }))
+        } else {
+            None
+        };
+
     let mut provider = Provider {
         id: provider_id.to_owned(),
         name: extension
@@ -2264,6 +2291,7 @@ pub fn compose_model_provider(
         auth: ProviderAuth { api_key, oauth },
         get_models,
         get_all_models: Some(get_all_models),
+        get_default_model_id,
         // Extension hooks read context.credential, so they need the default credential refresh.
         refresh_models_auth: if extension
             .as_ref()

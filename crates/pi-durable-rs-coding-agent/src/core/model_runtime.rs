@@ -1623,6 +1623,9 @@ fn merge_provider_config(
         oauth: config.oauth.or(previous.oauth),
         models: config.models.or(previous.models),
         refresh_models: config.refresh_models.or(previous.refresh_models),
+        get_default_model_id: config
+            .get_default_model_id
+            .or(previous.get_default_model_id),
     }
 }
 

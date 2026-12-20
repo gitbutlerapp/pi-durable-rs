@@ -245,6 +245,7 @@ pub type GetAllModelsFn = Arc<dyn Fn() -> Result<Vec<AnyModel>, ProviderError> +
 pub type RefreshModelsFn = Arc<
     dyn Fn(RefreshModelsContext) -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync,
 >;
+pub type GetDefaultModelIdFn = Arc<dyn Fn() -> Result<Option<String>, ProviderError> + Send + Sync>;
 pub type FilterModelsFn = Arc<dyn Fn(&[Model], Option<&Credential>) -> Vec<Model> + Send + Sync>;
 pub type FilterAllModelsFn =
     Arc<dyn Fn(&[AnyModel], Option<&Credential>) -> Vec<AnyModel> + Send + Sync>;
@@ -278,6 +279,10 @@ pub struct Provider {
     /// uses `getModels()`. Model ids are unique within each type; one upstream
     /// model may have separate entries for different operations.
     pub get_all_models: Option<GetAllModelsFn>,
+
+    /// Recommended chat model for the current account, if known. Read synchronously
+    /// from memory, without I/O. Dynamic providers update it in refreshModels().
+    pub get_default_model_id: Option<GetDefaultModelIdFn>,
 
     /// Dynamic providers only: restore `context.stored` and optionally fetch a newer list using
     /// the effective credential. Implementations retain their previous list on failure, publish
@@ -349,6 +354,7 @@ impl Default for Provider {
             auth: ProviderAuth::default(),
             get_models: Arc::new(|| Ok(Vec::new())),
             get_all_models: None,
+            get_default_model_id: None,
             refresh_models: None,
             refresh_models_auth: None,
             filter_models: None,
@@ -2027,6 +2033,8 @@ pub struct CreateProviderOptions {
     /// publishes it transactionally. A fetcher that parses a remote catalog reads it with [`known_models`], which
     /// drops models of unknown types.
     pub fetch_models: Option<FetchModelsFn>,
+    /// Optional provider-recommended default chat model id. See `Provider.getDefaultModelId`.
+    pub get_default_model_id: Option<GetDefaultModelIdFn>,
     /// Credential-specific chat model availability. See `Provider.filterModels`.
     pub filter_models: Option<FilterModelsFn>,
     /// Credential-specific availability across every model type. See `Provider.filterAllModels`.
@@ -2231,6 +2239,7 @@ pub fn create_provider(input: CreateProviderOptions) -> Result<Provider, CreateP
             let catalog = catalog.clone();
             Some(Arc::new(move || Ok(catalog.read().all_models.clone())))
         },
+        get_default_model_id: input.get_default_model_id.clone(),
         refresh_models,
         refresh_models_auth: None,
         filter_models: input.filter_models.clone(),
