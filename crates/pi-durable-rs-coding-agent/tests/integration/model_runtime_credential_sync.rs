@@ -388,6 +388,141 @@ mod modelruntime_credential_synchronization {
         assert!(!result.aborted);
     }
 
+    /// How the target provider's credential state changes while another provider's credential filters its models.
+    #[derive(Clone, Copy, PartialEq)]
+    enum ScopedOperation {
+        Refresh,
+        Cancel,
+        Login,
+    }
+
+    /// The models of `restricted` in the available snapshot.
+    fn visible_restricted_ids(runtime: &ModelRuntime) -> Vec<String> {
+        runtime
+            .get_available_snapshot()
+            .into_iter()
+            .filter(|model| model.provider == "restricted")
+            .map(|model| model.id)
+            .collect()
+    }
+
+    /// A scoped refresh or login of `target` keeps `restricted`'s credential filter in the available snapshot,
+    /// during the refresh and after it.
+    async fn preserves_another_credentials_model_filter(operation: ScopedOperation) {
+        let credentials = Arc::new(AuthStorage::in_memory(Some(
+            serde_json::json!({
+                "target": { "type": "api_key", "key": "target-key" },
+                "restricted": { "type": "api_key", "key": "limited" },
+            })
+            .as_object()
+            .unwrap()
+            .clone()
+            .into(),
+        )));
+        let runtime = ModelRuntime::create(CreateModelRuntimeOptions {
+            credentials: Some(credentials),
+            models_path: Some(None),
+            ..CreateModelRuntimeOptions::default()
+        })
+        .await
+        .unwrap();
+        // The target's refresh reads the runtime that holds it; the slot is emptied at the end to drop that cycle.
+        let observed: Arc<Mutex<Option<ModelRuntime>>> =
+            Arc::new(Mutex::new(Some(runtime.clone())));
+        let during_refresh: Arc<Mutex<Option<Vec<String>>>> = Arc::default();
+        let controller = AbortController::new();
+
+        let restricted_model = model("restricted");
+        let excluded = Model {
+            id: "excluded".into(),
+            ..model("restricted")
+        };
+        runtime
+            .register_native_provider(Provider {
+                get_models: Arc::new(move || Ok(vec![restricted_model.clone(), excluded.clone()])),
+                filter_models: Some(Arc::new(|models, credential| match credential {
+                    Some(Credential::ApiKey(ApiKeyCredential { key: Some(key), .. }))
+                        if key == "limited" =>
+                    {
+                        models[..1].to_vec()
+                    }
+                    _ => models.to_vec(),
+                })),
+                ..provider("restricted", Default::default())
+            })
+            .unwrap();
+        runtime
+            .register_native_provider(provider(
+                "target",
+                ProviderOptions {
+                    refresh_models: Some({
+                        let observed = observed.clone();
+                        let during_refresh = during_refresh.clone();
+                        let controller = controller.clone();
+                        Arc::new(move |context| {
+                            if context.allow_network {
+                                if let Some(runtime) = observed.lock().as_ref() {
+                                    *during_refresh.lock() = Some(visible_restricted_ids(runtime));
+                                }
+                                if operation == ScopedOperation::Cancel {
+                                    controller.abort(None);
+                                }
+                            }
+                            async { Ok(()) }.boxed()
+                        })
+                    }),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+        runtime
+            .refresh(ModelsRefreshOptions {
+                allow_network: Some(false),
+                ..ModelsRefreshOptions::default()
+            })
+            .await;
+        assert_eq!(visible_restricted_ids(&runtime), ["dynamic"]);
+
+        match operation {
+            ScopedOperation::Login => {
+                runtime
+                    .login("target", AuthType::ApiKey, interaction(None), None)
+                    .await
+                    .unwrap();
+            }
+            ScopedOperation::Refresh | ScopedOperation::Cancel => {
+                let result = runtime
+                    .refresh(ModelsRefreshOptions {
+                        signal: Some(controller.signal().clone()),
+                        ..refresh_options(true, &["target"])
+                    })
+                    .await;
+                assert_eq!(result.aborted, operation == ScopedOperation::Cancel);
+                assert_eq!(
+                    during_refresh.lock().clone(),
+                    Some(vec!["dynamic".to_owned()])
+                );
+            }
+        }
+        assert_eq!(visible_restricted_ids(&runtime), ["dynamic"]);
+        observed.lock().take();
+    }
+
+    #[tokio::test]
+    async fn preserves_another_credentials_model_filter_during_refresh() {
+        preserves_another_credentials_model_filter(ScopedOperation::Refresh).await;
+    }
+
+    #[tokio::test]
+    async fn preserves_another_credentials_model_filter_during_cancel() {
+        preserves_another_credentials_model_filter(ScopedOperation::Cancel).await;
+    }
+
+    #[tokio::test]
+    async fn preserves_another_credentials_model_filter_during_login() {
+        preserves_another_credentials_model_filter(ScopedOperation::Login).await;
+    }
+
     #[tokio::test]
     async fn reports_cancellation_that_occurs_during_provider_scoped_availability() {
         let block_availability = Arc::new(AtomicBool::new(false));

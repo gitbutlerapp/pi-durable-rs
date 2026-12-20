@@ -686,6 +686,10 @@ impl ModelRuntime {
         result
     }
 
+    /// A configured credential may allow only part of a provider's catalog. Scoped refreshes and credential changes
+    /// must not call `update_model_snapshot`: it lists every model of a configured provider, but only this provider's
+    /// filter runs again. The last filtered snapshot stays until this check succeeds, which then merges just this
+    /// provider's result. A failed or cancelled check publishes nothing.
     async fn refresh_provider_availability(
         &self,
         provider_id: &str,
@@ -1049,7 +1053,6 @@ impl ModelRuntime {
             if let Some(refresh_error) = result.errors.shift_remove(provider_id) {
                 return Err(refresh_error);
             }
-            self.update_model_snapshot();
             self.refresh_provider_availability(provider_id, signal.clone())
                 .await
         }
@@ -1684,7 +1687,6 @@ impl Models for ModelRuntime {
                 for provider_id in providers {
                     self.recompose_provider(provider_id);
                 }
-                self.update_model_snapshot();
             }
             None => self.rebuild_providers(),
         }
@@ -1699,7 +1701,6 @@ impl Models for ModelRuntime {
         };
         let result = self.inner.models.refresh(refresh_options).await;
         let mut errors = result.errors;
-        self.update_model_snapshot();
         match &providers {
             Some(providers) => {
                 let signal = &signal;
@@ -1720,6 +1721,7 @@ impl Models for ModelRuntime {
                 }
             }
             None => {
+                self.update_model_snapshot();
                 // Availability errors are recorded by the latest pass; refreshed models remain usable.
                 let _ = self.queue_availability_refresh(Some(signal.clone())).await;
             }
