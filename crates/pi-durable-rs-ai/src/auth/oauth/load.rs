@@ -21,9 +21,13 @@ pub type OAuthFlowLoader =
 pub struct RadiusOAuthOptions {
     pub name: String,
     pub gateway: String,
+    /// The app signing in, as Radius names its products (`pi-roam`). Sign-in sends it on the authorization request
+    /// and the device flow, and Radius decides what it offers a new or unfunded account. It grants nothing, and a
+    /// Radius that doesn't know it ignores it.
+    pub product: Option<String>,
 }
 
-/// `(options: { name: string; gateway: string }) => OAuthAuth | Promise<OAuthAuth>`.
+/// `(options: RadiusOAuthOptions) => OAuthAuth | Promise<OAuthAuth>`.
 pub type RadiusOAuthFlowLoader = Arc<
     dyn Fn(RadiusOAuthOptions) -> BoxFuture<'static, Result<OAuthAuth, AuthError>> + Send + Sync,
 >;
