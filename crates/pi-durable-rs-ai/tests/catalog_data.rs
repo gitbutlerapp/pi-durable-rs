@@ -183,3 +183,86 @@ fn workers_ai_clef_omni_takes_4_images_per_request() {
         Some(4.0)
     );
 }
+
+/// The compat of the chat model `id` in a provider file, on whichever API the file lists it.
+fn chat_compat(file: &str, id: &str) -> Value {
+    let key = format!("chat:{id}");
+    models(file)
+        .into_iter()
+        .find(|(_, model_key, _)| *model_key == key)
+        .unwrap_or_else(|| panic!("{file} has no {key}"))
+        .2
+        .get("compat")
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+fn gemini_3_or_later_flags() -> Value {
+    serde_json::json!({ "thinkingConfig": "level", "requiresToolCallId": true, "supportsStrictMode": true })
+}
+
+#[test]
+fn every_gemini_and_vertex_api_model_carries_the_gemini_api_flags() {
+    for file in provider_files() {
+        for (api, key, model) in models(&file) {
+            if api != "google-generative-ai" && api != "google-vertex" {
+                continue;
+            }
+            let compat = model.get("compat").and_then(Value::as_object);
+            for flag in ["thinkingConfig", "requiresToolCallId", "supportsStrictMode"] {
+                assert!(
+                    compat.is_some_and(|compat| compat.contains_key(flag)),
+                    "{file} {key} has no compat.{flag}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn google_gemini_helium_takes_thinking_levels_tool_call_ids_and_strict_tools() {
+    assert_eq!(
+        chat_compat("google.json", "gemini-helium"),
+        gemini_3_or_later_flags()
+    );
+}
+
+#[test]
+fn google_gemini_pro_latest_takes_thinking_levels_tool_call_ids_and_strict_tools() {
+    assert_eq!(
+        chat_compat("google.json", "gemini-pro-latest"),
+        gemini_3_or_later_flags()
+    );
+}
+
+#[test]
+fn google_gemini_2_5_flash_takes_a_token_budget() {
+    assert_eq!(
+        chat_compat("google.json", "gemini-2.5-flash"),
+        serde_json::json!({ "thinkingConfig": "budget", "requiresToolCallId": false, "supportsStrictMode": false })
+    );
+}
+
+#[test]
+fn google_gemma_4_takes_thinking_levels_without_the_gemini_3_flags() {
+    assert_eq!(
+        chat_compat("google.json", "gemma-4-31b-it"),
+        serde_json::json!({ "thinkingConfig": "level", "requiresToolCallId": false, "supportsStrictMode": false })
+    );
+}
+
+#[test]
+fn google_vertex_gemini_4_argon_takes_thinking_levels_tool_call_ids_and_strict_tools() {
+    assert_eq!(
+        chat_compat("google-vertex.json", "gemini-4-argon"),
+        gemini_3_or_later_flags()
+    );
+}
+
+#[test]
+fn google_ai_ultra_lists_gemini_helium() {
+    let model =
+        pi_durable_rs_ai::providers::all::get_builtin_model("google-ai-ultra", "gemini-helium")
+            .expect("google-ai-ultra lists gemini-helium");
+    assert_eq!(model.name, "Gemini Helium");
+}

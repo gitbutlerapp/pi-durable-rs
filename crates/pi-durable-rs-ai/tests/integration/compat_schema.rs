@@ -94,3 +94,31 @@ mod compatibility_schemas {
         assert!(!provider_defaults.contains_key("supportsStrictMode"));
     }
 }
+
+mod google_compat {
+    use pi_durable_rs_ai::types::{GoogleCompat, GoogleThinkingConfig};
+    use serde_json::json;
+
+    #[test]
+    fn reads_the_gemini_api_flags() {
+        let compat: GoogleCompat = serde_json::from_value(
+            json!({ "thinkingConfig": "budget", "requiresToolCallId": false, "supportsStrictMode": true }),
+        )
+        .unwrap();
+        assert_eq!(
+            compat,
+            GoogleCompat {
+                supports_strict_mode: Some(true),
+                thinking_config: Some(GoogleThinkingConfig::Budget),
+                requires_tool_call_id: Some(false),
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_an_unknown_thinking_config() {
+        assert!(
+            serde_json::from_value::<GoogleCompat>(json!({ "thinkingConfig": "tokens" })).is_err()
+        );
+    }
+}

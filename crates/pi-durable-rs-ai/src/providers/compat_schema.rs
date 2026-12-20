@@ -760,13 +760,31 @@ pub static MISTRAL_CONVERSATIONS_COMPAT_SCHEMA: LazyLock<Schema<MistralConversat
     });
 
 fn google_compat_properties() -> Properties {
-    vec![(
-        "supportsStrictMode",
-        optional_compat_boolean(
-            "Whether the model enforces strict tools through Gemini's VALIDATED function-calling mode. Default: true for model IDs containing gemini-3 or a later version, such as gemini-3-pro or vendor-gemini-4-argon, false otherwise. Set true for Gemini 3+ models served under IDs without the version.",
-            None,
+    vec![
+        (
+            "supportsStrictMode",
+            optional_compat_boolean(
+                "Whether the model enforces strict tools through Gemini's VALIDATED function-calling mode. The built-in catalog sets it for Gemini 3 and later. When omitted: true for model IDs containing gemini-3 or a later version, such as gemini-3-pro or vendor-gemini-4-argon, false otherwise. Set true for Gemini 3+ models served under IDs without the version, such as gemini-helium.",
+                None,
+            ),
         ),
-    )]
+        (
+            "thinkingConfig",
+            opt(union([
+                string_literal("level").into(),
+                string_literal("budget").into(),
+            ])
+            .description(r#"How the model takes its thinking setting. "level" sends thinkingConfig.thinkingLevel (Gemini 3 and later, Gemma 4), "budget" sends thinkingConfig.thinkingBudget in tokens (Gemini 2.5). The built-in catalog sets it. When omitted: "level" for model IDs of Gemini 3 Pro or Flash, Gemini 4 or later, gemini-flash-latest, gemini-flash-lite-latest and Gemma 4, "budget" otherwise. Set "level" for Gemini 3+ models served under IDs without the version, such as gemini-helium."#))
+            .into(),
+        ),
+        (
+            "requiresToolCallId",
+            optional_compat_boolean(
+                "Whether function calls and responses must carry the tool call ID. The built-in catalog sets it for Gemini 3 and later. When omitted: true for model IDs containing gemini-3 or a later version and for claude-* and gpt-oss-* models, false otherwise. Set true for Gemini 3+ models served under IDs without the version, such as gemini-helium.",
+                None,
+            ),
+        ),
+    ]
 }
 
 pub static GOOGLE_COMPAT_SCHEMA: LazyLock<Schema<GoogleCompat>> = LazyLock::new(|| {
@@ -1189,6 +1207,16 @@ pub enum AnthropicSessionAffinityFormat {
     Openrouter,
 }
 
+/// `thinkingConfig`: how a Gemini model takes its thinking setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GoogleThinkingConfig {
+    /// `thinkingConfig.thinkingLevel`, as Gemini 3 and later and Gemma 4 take it.
+    Level,
+    /// `thinkingConfig.thinkingBudget` in tokens, as Gemini 2.5 takes it.
+    Budget,
+}
+
 /// `imageInput`: how a System One service takes classifier images.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -1360,6 +1388,10 @@ pub struct MistralConversationsCompat {
 pub struct GoogleCompat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_strict_mode: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_config: Option<GoogleThinkingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_tool_call_id: Option<bool>,
 }
 
 /// Compatibility settings for System One classifier APIs.
@@ -1471,6 +1503,10 @@ pub struct ProviderCompat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supports_reasoning_replay: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_config: Option<GoogleThinkingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_tool_call_id: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image_input: Option<SystemOneImageInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub send_image_opt_in_header: Option<bool>,
@@ -1492,7 +1528,7 @@ mod tests {
     #[test]
     fn provider_compat_has_every_property_once_in_first_seen_order() {
         let names = names(&PROVIDER_COMPAT_SCHEMA);
-        assert_eq!(names.len(), 47);
+        assert_eq!(names.len(), 49);
         assert_eq!(
             &names[..3],
             [
@@ -1549,6 +1585,7 @@ mod tests {
                 "allowedFallbackModels" => json!([{ "provider": "p", "model": "m", "cost": {
                     "input": 1.0, "output": 2.0, "cacheRead": 0.0, "cacheWrite": 0.0 } }]),
                 "imageInput" => json!("state-image-urls"),
+                "thinkingConfig" => json!("level"),
                 _ => json!(true),
             };
             let object = json!({ name.clone(): sample });

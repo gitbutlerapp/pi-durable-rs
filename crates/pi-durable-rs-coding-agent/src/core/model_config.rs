@@ -1020,4 +1020,44 @@ mod tests {
         assert!(!error.contains("anyOf"), "{error}");
         assert!(!error.contains("constant"), "{error}");
     }
+
+    /// Loads a models.json with the given content from a temporary directory.
+    async fn load_models_json(content: serde_json::Value) -> ModelConfig {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        std::fs::write(&path, pi_durable_rs_js::stringify(&content)).unwrap();
+        ModelConfig::load(Some(path.to_str().unwrap())).await
+    }
+
+    fn gemini_provider(compat: serde_json::Value) -> serde_json::Value {
+        json!({
+            "providers": {
+                "gemini": {
+                    "baseUrl": "https://example.invalid/v1beta",
+                    "api": "google-generative-ai",
+                    "apiKey": "key",
+                    "models": [{ "id": "gemini-helium", "compat": compat }],
+                },
+            },
+        })
+    }
+
+    #[tokio::test]
+    async fn accepts_the_gemini_api_flags_on_a_google_model() {
+        let config = load_models_json(gemini_provider(
+            json!({ "thinkingConfig": "level", "requiresToolCallId": true, "supportsStrictMode": true }),
+        ))
+        .await;
+        assert_eq!(config.get_error(), None);
+    }
+
+    #[tokio::test]
+    async fn rejects_an_unknown_gemini_thinking_config() {
+        let config = load_models_json(gemini_provider(json!({ "thinkingConfig": "tokens" }))).await;
+        let error = config.get_error().unwrap_or_default();
+        assert!(
+            error.contains("providers.gemini.models.0.compat.thinkingConfig"),
+            "{error}"
+        );
+    }
 }
