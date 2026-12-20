@@ -15,7 +15,9 @@ mod modelruntime_credential_synchronization {
         AuthResult, AuthType, Credential, CredentialInfo, CredentialStore, CredentialType,
         ModelAuth, ModifyCredentialFn, ProviderAuth,
     };
-    use pi_durable_rs_ai::models::{Models, ModelsRefreshOptions, Provider, RefreshModelsFn};
+    use pi_durable_rs_ai::models::{
+        Models, ModelsPublication, ModelsRefreshOptions, Provider, RefreshModelsFn,
+    };
     use pi_durable_rs_ai::types::{Model, ModelInputModality};
     use pi_durable_rs_coding_agent::core::auth_storage::AuthStorage;
     use pi_durable_rs_coding_agent::core::model_runtime::{
@@ -527,7 +529,56 @@ mod modelruntime_credential_synchronization {
     async fn reports_cancellation_that_occurs_during_provider_scoped_availability() {
         let block_availability = Arc::new(AtomicBool::new(false));
         let (mark_started, started) = deferred();
-        let mut registered = provider("cancelled-availability", Default::default());
+        let id = "cancelled-availability";
+        let catalog = Arc::new(Mutex::new(vec![
+            model(id),
+            Model {
+                id: "removed".into(),
+                ..model(id)
+            },
+        ]));
+        let mut registered = provider(
+            id,
+            ProviderOptions {
+                refresh_models: Some({
+                    let block_availability = block_availability.clone();
+                    let catalog = catalog.clone();
+                    Arc::new(move |context| {
+                        let block = block_availability.load(Ordering::SeqCst);
+                        let catalog = catalog.clone();
+                        async move {
+                            if !block {
+                                return Ok(());
+                            }
+                            context
+                                .publish(ModelsPublication {
+                                    update: Some(Box::new(move || {
+                                        *catalog.lock() = vec![
+                                            Model {
+                                                context_window: 2000.0,
+                                                ..model(id)
+                                            },
+                                            Model {
+                                                id: "added".into(),
+                                                ..model(id)
+                                            },
+                                        ];
+                                    })),
+                                    ..ModelsPublication::default()
+                                })
+                                .await?;
+                            Ok(())
+                        }
+                        .boxed()
+                    })
+                }),
+                ..Default::default()
+            },
+        );
+        registered.get_models = {
+            let catalog = catalog.clone();
+            Arc::new(move || Ok(catalog.lock().clone()))
+        };
         if let Some(api_key) = &mut registered.auth.api_key {
             let block_availability = block_availability.clone();
             api_key.check = Some(Arc::new(move |input| {
@@ -546,12 +597,26 @@ mod modelruntime_credential_synchronization {
                 .boxed()
             }));
         }
-        let id = registered.id.clone();
         let runtime = runtime_with_provider(registered, None).await;
         runtime
-            .set_runtime_api_key(&id, "key", none())
+            .set_runtime_api_key(id, "key", none())
             .await
             .unwrap();
+        let visible = || -> Vec<(String, f64)> {
+            runtime
+                .get_available_snapshot()
+                .into_iter()
+                .filter(|entry| entry.provider == id)
+                .map(|entry| (entry.id, entry.context_window))
+                .collect()
+        };
+        assert_eq!(
+            visible(),
+            [
+                ("dynamic".to_owned(), 1000.0),
+                ("removed".to_owned(), 1000.0)
+            ]
+        );
         block_availability.store(true, Ordering::SeqCst);
         let controller = AbortController::new();
         let refresh = tokio::spawn({
@@ -561,15 +626,17 @@ mod modelruntime_credential_synchronization {
                 runtime
                     .refresh(ModelsRefreshOptions {
                         signal: Some(signal),
-                        ..refresh_options(false, &[&id])
+                        ..refresh_options(false, &[id])
                     })
                     .await
             }
         });
         started.await;
+        assert_eq!(visible(), [("dynamic".to_owned(), 2000.0)]);
         controller.abort(None);
 
         assert!(refresh.await.unwrap().aborted);
+        assert_eq!(visible(), [("dynamic".to_owned(), 2000.0)]);
     }
 
     #[tokio::test]

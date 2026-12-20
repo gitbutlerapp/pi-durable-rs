@@ -686,10 +686,33 @@ impl ModelRuntime {
         result
     }
 
-    /// A configured credential may allow only part of a provider's catalog. Scoped refreshes and credential changes
-    /// must not call `update_model_snapshot`: it lists every model of a configured provider, but only this provider's
-    /// filter runs again. The last filtered snapshot stays until this check succeeds, which then merges just this
-    /// provider's result. A failed or cancelled check publishes nothing.
+    /// The models of the current catalog `all` that `approved` lists by provider and ID.
+    ///
+    /// models.json and a provider refresh can both change the catalog before an availability check runs, and a
+    /// cancelled check doesn't roll those changes back. So eligibility follows the provider and ID, not the model: a
+    /// removed ID disappears, a kept ID takes its current definition, and a new ID waits for a check to approve it.
+    /// Unlike `update_model_snapshot`, this never takes a configured provider's auth as approval.
+    fn filtered_catalog(all: &[Model], approved: &[Model]) -> Vec<Model> {
+        let mut ids: HashMap<&str, HashSet<&str>> = HashMap::new();
+        for model in approved {
+            ids.entry(model.provider.as_str())
+                .or_default()
+                .insert(model.id.as_str());
+        }
+        all.iter()
+            .filter(|model| {
+                ids.get(model.provider.as_str())
+                    .is_some_and(|ids| ids.contains(model.id.as_str()))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// A scoped check changes eligibility only for its own provider. A configured credential may allow only part of
+    /// a provider's catalog, so scoped refreshes and credential changes must not call `update_model_snapshot`: it
+    /// lists every model of a configured provider, but only this provider's filter runs again. The last filtered
+    /// snapshot stays until this check succeeds, which then merges just this provider's result. A failed or
+    /// cancelled check publishes nothing.
     async fn refresh_provider_availability(
         &self,
         provider_id: &str,
@@ -743,24 +766,14 @@ impl ModelRuntime {
             } else {
                 snapshot.stored_providers.remove(provider_id);
             }
-            let mut available_by_id: HashMap<(String, String), Model> = HashMap::new();
-            for model in snapshot
+            let approved: Vec<Model> = snapshot
                 .available
                 .iter()
                 .filter(|model| model.provider != provider_id)
                 .cloned()
                 .chain(available)
-            {
-                available_by_id.insert((model.provider.clone(), model.id.clone()), model);
-            }
-            snapshot.available = all
-                .iter()
-                .filter_map(|model| {
-                    available_by_id
-                        .get(&(model.provider.clone(), model.id.clone()))
-                        .cloned()
-                })
                 .collect();
+            snapshot.available = Self::filtered_catalog(&all, &approved);
             snapshot.all = all;
             state.snapshot = snapshot;
             if error_seq == state.availability_error_seq {
@@ -1703,6 +1716,13 @@ impl Models for ModelRuntime {
         let mut errors = result.errors;
         match &providers {
             Some(providers) => {
+                let all = self.inner.models.get_models(None);
+                {
+                    let mut state = self.inner.state.lock();
+                    state.snapshot.available =
+                        Self::filtered_catalog(&all, &state.snapshot.available);
+                    state.snapshot.all = all;
+                }
                 let signal = &signal;
                 let refreshed =
                     futures::future::join_all(providers.iter().map(|provider_id| async move {

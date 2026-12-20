@@ -260,10 +260,13 @@ mod remote_catalog_provider {
         AuthOperationOptions, ModelAuth, OAuthAuth, OAuthCredential,
     };
     use pi_durable_rs_ai::models::{
-        CreateModelsOptions, ModelsRefreshOptions, MutableModels, create_models,
+        CreateModelsOptions, Models, ModelsRefreshOptions, MutableModels, create_models,
     };
     use pi_durable_rs_ai::types::ModelType;
     use pi_durable_rs_coding_agent::config::VERSION;
+    use pi_durable_rs_coding_agent::core::model_runtime::{
+        CreateModelRuntimeOptions, ModelRuntime,
+    };
     use pi_durable_rs_coding_agent::core::remote_catalog_provider::{
         REMOTE_CATALOG_MODEL_TYPES, with_remote_catalog,
     };
@@ -582,6 +585,71 @@ mod remote_catalog_provider {
             Some("\"catalog-1\"".to_owned())
         );
         assert_eq!(get_model_ids(&provider), ["static", "dynamic"]);
+    }
+
+    #[tokio::test]
+    async fn keeps_a_discovered_model_available_when_the_next_scoped_catalog_request_times_out() {
+        let runtime = ModelRuntime::create(CreateModelRuntimeOptions {
+            credentials: Some(Arc::new(InMemoryCredentialStore::new())),
+            models_store: Some(Arc::new(InMemoryModelsStore::new())),
+            models_path: Some(None),
+            ..CreateModelRuntimeOptions::default()
+        })
+        .await
+        .unwrap();
+        runtime
+            .set_runtime_api_key("anthropic", "test-key", AuthOperationOptions::default())
+            .await
+            .unwrap();
+        let mut discovered = model("remote-only");
+        discovered.provider = "anthropic".into();
+        let options = || ModelsRefreshOptions {
+            providers: Some(vec![discovered.provider.clone()]),
+            allow_network: Some(true),
+            force: Some(true),
+            ..ModelsRefreshOptions::default()
+        };
+        let controller = AbortController::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let _stub = stub_global_fetch({
+            let discovered = discovered.clone();
+            let controller = controller.clone();
+            let calls = calls.clone();
+            Arc::new(move |_| {
+                if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                    let response = json_response(
+                        json!([discovered]),
+                        &[(
+                            "last-modified",
+                            &to_utc_string(date_parse("2100-01-01T00:00:00Z")),
+                        )],
+                    );
+                    return async move { Ok(response) }.boxed();
+                }
+                controller.abort(None);
+                async { Err("Catalog timeout".into()) }.boxed()
+            })
+        });
+
+        assert_eq!(
+            runtime.get_model(&discovered.provider, &discovered.id),
+            None
+        );
+        assert!(runtime.refresh(options()).await.errors.is_empty());
+        assert!(runtime.get_available_snapshot().contains(&discovered));
+
+        let result = runtime
+            .refresh(ModelsRefreshOptions {
+                signal: Some(controller.signal().clone()),
+                ..options()
+            })
+            .await;
+        assert!(result.aborted);
+        assert_eq!(
+            runtime.get_model(&discovered.provider, &discovered.id),
+            Some(discovered.clone())
+        );
+        assert!(runtime.get_available_snapshot().contains(&discovered));
     }
 
     #[tokio::test]

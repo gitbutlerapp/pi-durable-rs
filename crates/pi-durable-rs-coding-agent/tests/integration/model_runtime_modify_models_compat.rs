@@ -34,6 +34,7 @@ mod extension_provider_model_lifecycle {
     use pi_durable_rs_coding_agent::core::provider_composer::{
         ExtensionOAuthConfig, ProviderConfigInput, ProviderModelConfig,
     };
+    use pi_durable_rs_js::abort::AbortController;
 
     fn model_json(id: &str) -> Value {
         json!({
@@ -484,6 +485,94 @@ mod extension_provider_model_lifecycle {
                 .and_then(|headers| headers.get("X-Transformed")),
             Some(&Some("cancel".to_owned()))
         );
+    }
+
+    /// models.json with a `gateway` provider at `base_url` that lists `ids`.
+    fn gateway_catalog(base_url: &str, ids: &[&str]) -> Value {
+        let models: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
+        json!({
+            "providers": {
+                "gateway": {
+                    "baseUrl": base_url,
+                    "api": "openai-completions",
+                    "apiKey": "test-key",
+                    "models": models,
+                },
+            },
+        })
+    }
+
+    /// The `gateway` models of the available snapshot, with their base URLs.
+    fn available_gateway_models(runtime: &ModelRuntime) -> Vec<(String, String)> {
+        runtime
+            .get_available_snapshot()
+            .into_iter()
+            .filter(|model| model.provider == "gateway")
+            .map(|model| (model.id, model.base_url))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn keeps_only_previously_available_ids_with_current_definitions_after_a_cancelled_scoped_refresh()
+     {
+        let (_temp_dir, models_path) = write_models_json(
+            "pi-scoped-catalog-",
+            gateway_catalog("https://old.example/v1", &["removed", "kept"]),
+        );
+        let runtime = create_runtime(
+            AuthStorage::in_memory(None),
+            Arc::new(InMemoryModelsStore::new()),
+            Some(models_path.clone()),
+        )
+        .await;
+        assert_eq!(
+            available_gateway_models(&runtime),
+            [
+                ("removed".to_owned(), "https://old.example/v1".to_owned()),
+                ("kept".to_owned(), "https://old.example/v1".to_owned()),
+            ]
+        );
+
+        std::fs::write(
+            &models_path,
+            pi_durable_rs_js::stringify(&gateway_catalog(
+                "https://new.example/v1",
+                &["kept", "added"],
+            )),
+        )
+        .unwrap();
+        let controller = AbortController::new();
+        controller.abort(None);
+        let result = runtime
+            .refresh(ModelsRefreshOptions {
+                providers: Some(vec!["gateway".into()]),
+                signal: Some(controller.signal().clone()),
+                ..offline()
+            })
+            .await;
+        assert!(result.aborted);
+        let ids: Vec<String> = runtime
+            .get_models(Some("gateway"))
+            .into_iter()
+            .map(|model| model.id)
+            .collect();
+        assert_eq!(ids, ["kept", "added"]);
+        assert_eq!(
+            available_gateway_models(&runtime),
+            [("kept".to_owned(), "https://new.example/v1".to_owned())]
+        );
+
+        runtime
+            .refresh(ModelsRefreshOptions {
+                providers: Some(vec!["gateway".into()]),
+                ..offline()
+            })
+            .await;
+        let ids: Vec<String> = available_gateway_models(&runtime)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(ids, ["kept", "added"]);
     }
 
     #[tokio::test]
