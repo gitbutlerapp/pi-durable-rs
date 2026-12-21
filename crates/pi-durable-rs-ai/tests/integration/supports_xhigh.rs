@@ -126,6 +126,43 @@ mod getsupportedthinkinglevels {
         assert_eq!(levels(&model), ["low", "medium", "high", "xhigh", "max"]);
     }
 
+    #[track_caller]
+    fn assert_always_on_managed_effort_levels_and_official_pricing(id: &str, cost: Value) {
+        let model = model("anthropic", id);
+        assert_match_object(
+            &model,
+            json!({
+                "cost": cost,
+                "contextWindow": 1_000_000,
+                "maxTokens": 128_000,
+                "compat": {
+                    "forceAdaptiveThinking": true,
+                    "supportsMidConvoEffort": true,
+                    "supportsMidConvoSystemMessages": true,
+                    "supportsMidConvoToolChanges": true,
+                    "supportsTemperature": false,
+                },
+            }),
+        );
+        assert_eq!(levels(&model), ["low", "medium", "high", "xhigh", "max"]);
+    }
+
+    #[test]
+    fn includes_claude_opus_5_6_with_always_on_managed_effort_levels_and_official_pricing() {
+        assert_always_on_managed_effort_levels_and_official_pricing(
+            "claude-opus-5-6",
+            json!({ "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 }),
+        );
+    }
+
+    #[test]
+    fn includes_claude_sonnet_5_6_with_always_on_managed_effort_levels_and_official_pricing() {
+        assert_always_on_managed_effort_levels_and_official_pricing(
+            "claude-sonnet-5-6",
+            json!({ "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 }),
+        );
+    }
+
     #[test]
     fn includes_max_but_not_xhigh_for_anthropic_sonnet_4_6_on_anthropic_messages_api() {
         let model = model("anthropic", "claude-sonnet-4-6");
