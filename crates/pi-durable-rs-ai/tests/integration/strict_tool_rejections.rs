@@ -58,7 +58,7 @@ mod strict_tool_rejection_sessions {
 
     use crate::env_lock::lock_env;
 
-    /// `afterEach(() => cleanupSessionResources())`.
+    /// Cleans up every session when it drops.
     struct AfterEach;
 
     impl Drop for AfterEach {

@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use futures::FutureExt;
 use parking_lot::Mutex;
@@ -23,6 +24,8 @@ use pi_durable_rs_js::abort::AbortController;
 use serde_json::{Value, json};
 
 use crate::env_lock::lock_env_async;
+
+const TEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 const GRAMMAR_ERROR: &str = "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools.";
 
@@ -184,9 +187,12 @@ async fn stream_result(
     context: &TranscriptContext,
     options: AnthropicOptions,
 ) -> AssistantMessage {
-    stream_anthropic(model, context, Some(options))
-        .result()
-        .await
+    tokio::time::timeout(
+        TEST_TIMEOUT,
+        stream_anthropic(model, context, Some(options)).result(),
+    )
+    .await
+    .expect("the stream ended in time")
 }
 
 fn tools_of(payload: &Value) -> &Vec<Value> {

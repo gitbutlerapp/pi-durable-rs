@@ -51,7 +51,6 @@ pub fn strict_tool_rejection_reason(message: &str) -> Option<StrictToolRejection
 /// Sessions whose strict tools Claude rejected or could not follow. Their later requests send `strict: "prefer"` tools
 /// non-strict right away: the tool set rarely changes between turns, so trying strict again would only repeat the
 /// failure, and switching back to strict later would rewrite the tool definitions and miss the prompt cache.
-/// Shared by the Anthropic and Bedrock providers, which run the same Claude checks.
 static SESSIONS_WITH_REJECTED_STRICT_TOOLS: LazyLock<Mutex<IndexSet<String>>> =
     LazyLock::new(|| {
         let unregister = register_session_resource_cleanup(Arc::new(|session_id: Option<&str>| {

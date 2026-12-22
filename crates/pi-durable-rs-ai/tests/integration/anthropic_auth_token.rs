@@ -20,12 +20,13 @@ use pi_durable_rs_ai::models::{
 };
 use pi_durable_rs_ai::providers::anthropic::anthropic_provider;
 use pi_durable_rs_ai::types::{Context, FetchFunction, Model, ProviderHeaders, TranscriptContext};
-use pi_durable_rs_ai::utils::identity::{ClientIdentity, format_user_agent};
+use pi_durable_rs_ai::utils::identity::{ClientIdentity, UserAgentMode};
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use pi_durable_rs_js::abort::AbortController;
 use serde_json::{Value, json};
 
 use crate::env_lock::lock_env_async;
+use crate::identity::user_agent_without_client;
 
 fn create_sse_response() -> String {
     [
@@ -388,14 +389,33 @@ mod anthropic_compatible_user_agents {
         let request = mock.take();
         assert_eq!(
             request.header("user-agent"),
-            Some(
-                format_user_agent(Some(&ClientIdentity {
-                    client: Some(String::new()),
-                    ..ClientIdentity::default()
-                }))
-                .as_str()
-            )
+            Some(user_agent_without_client().as_str())
         );
+    }
+
+    #[tokio::test]
+    async fn sends_the_client_token_with_requests_to_a_pi_dev_host() {
+        let _env = lock_env_async().await;
+        let mock = MockState::default();
+        let mut model = anthropic_model();
+        model.base_url = "https://radius.pi.dev".to_owned();
+        stream_anthropic(
+            &model,
+            &context(),
+            Some(anthropic_options(&mock, |options| {
+                options.base.api_key = Some("anthropic-key".to_owned());
+                options.base.identity = Some(ClientIdentity {
+                    user_agent: Some(UserAgentMode::Short),
+                    client: Some("pi-coding-agent".to_owned()),
+                    ..ClientIdentity::default()
+                });
+            })),
+        )
+        .result()
+        .await;
+
+        let request = mock.take();
+        assert_eq!(request.header("user-agent"), Some("pi pi-coding-agent"));
     }
 
     #[tokio::test]

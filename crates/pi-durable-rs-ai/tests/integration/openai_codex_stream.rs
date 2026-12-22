@@ -33,11 +33,12 @@ use pi_durable_rs_ai::types::{
     StopReason, StreamOptions, ThinkingLevel, Transport, WebSocketConnector, stub_global_fetch,
     stub_global_web_socket,
 };
-use pi_durable_rs_ai::utils::identity::{ClientIdentity, format_user_agent};
 use pi_durable_rs_ai::utils::retry::{RetryPolicy, retry_assistant_call};
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use pi_durable_rs_js::AbortController;
 use serde_json::{Value, json};
+
+use crate::identity::user_agent_without_client;
 
 const CODEX_RESPONSES_URL: &str = "https://chatgpt.com/backend-api/codex/responses";
 
@@ -804,10 +805,7 @@ mod openai_codex_streaming {
         assert_eq!(headers.get("originator").unwrap(), "pi");
         assert_eq!(
             headers.get("User-Agent").unwrap(),
-            &format_user_agent(Some(&ClientIdentity {
-                client: Some(String::new()),
-                ..ClientIdentity::default()
-            }))
+            &user_agent_without_client()
         );
         assert_eq!(headers.get("accept").unwrap(), "text/event-stream");
         assert!(!headers.contains_key("x-api-key"));

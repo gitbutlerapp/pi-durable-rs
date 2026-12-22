@@ -1,8 +1,7 @@
-//! - The TypeScript pi reads `name`, `version` and `piConfig` from its package.json. Here they are constants with the
-//!   same values (`@earendil-works/pi-coding-agent`, `1.11.0`, `piConfig.configDir` `.pi`, no `piConfig.name`).
-//! - `normalizePath` throws for an invalid file URL, so [`expand_tilde_path`], [`get_agent_dir`] and the paths under
-//!   it return its [`FileUrlToPathError`].
-//! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.
+//! The coding agent's name and version, and the paths of its configuration files.
+//!
+//! [`expand_tilde_path`], [`get_agent_dir`] and the paths under it return [`FileUrlToPathError`] for an invalid file
+//! URL.
 
 use crate::utils::paths::{
     FileUrlToPathError, PathInputOptions, homedir, native, normalize_path, paths_equal,

@@ -54,15 +54,16 @@ fn attribution(attribution: ClientAttribution) -> ClientIdentity {
     }
 }
 
+/// The detailed `User-Agent` that providers other than pi.dev get.
+pub(crate) fn user_agent_without_client() -> String {
+    format_user_agent(Some(&ClientIdentity {
+        client: Some(String::new()),
+        ..ClientIdentity::default()
+    }))
+}
+
 mod client_identity {
     use super::*;
-
-    fn user_agent_without_client() -> String {
-        format_user_agent(Some(&ClientIdentity {
-            client: Some(String::new()),
-            ..ClientIdentity::default()
-        }))
-    }
 
     #[test]
     fn formats_user_agents() {
