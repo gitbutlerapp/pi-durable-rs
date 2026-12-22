@@ -47,6 +47,7 @@ mod openai_codex_stream;
 mod openrouter_cost;
 mod overflow;
 mod pre_generation_error;
+mod preferred_providers;
 mod provider_error_response;
 mod provider_retry;
 mod qwen_token_plan_models;
