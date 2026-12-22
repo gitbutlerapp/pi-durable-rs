@@ -56,7 +56,7 @@ mod sampling_options;
 mod sse;
 mod streaming_json;
 mod streaming_tool_arguments;
-mod strict_tool_limits;
+mod strict_tool_rejections;
 mod supports_xhigh;
 mod system_message_replay;
 mod telemetry;

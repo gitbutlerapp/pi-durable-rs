@@ -6,8 +6,8 @@
 //! variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, ...) when they are built and resolve host names with
 //! `getaddrinfo`, which may read the C environment that `std::env::set_var` changes.
 //!
-//! It also guards pi-ai's process-wide session state (strict tool limits, Anthropic message threads): the cases that
-//! clean every session (strict_tool_limits.rs) hold it, as do the Anthropic stream cases that rely on that state.
+//! It also guards pi-ai's process-wide session state (strict tool rejections, Anthropic message threads): the cases that
+//! clean every session (strict_tool_rejections.rs) hold it, as do the Anthropic stream cases that rely on that state.
 //!
 //! The lock is a `tokio::sync::Mutex`, so async tests hold it across awaits and a failing test does not poison it.
 

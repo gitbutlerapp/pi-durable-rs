@@ -17,6 +17,7 @@ use pi_durable_rs_ai::types::{
     AssistantMessage, Context, FetchFunction, Model, OnPayload, OnResponse, ProviderError,
     StopReason, Tool, TranscriptContext,
 };
+use pi_durable_rs_ai::utils::retry::is_retryable_assistant_error;
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use pi_durable_rs_js::abort::AbortController;
 use serde_json::{Value, json};
@@ -100,12 +101,16 @@ fn event_stream_response(body: String) -> reqwest::Response {
 }
 
 fn success_response() -> reqwest::Response {
+    stopped_response("end_turn")
+}
+
+fn stopped_response(stop_reason: &str) -> reqwest::Response {
     let events = [
         json!({
             "type": "message_start",
             "message": { "id": "msg_test", "model": "claude-haiku-4-5", "usage": { "input_tokens": 10, "output_tokens": 0 } },
         }),
-        json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": { "output_tokens": 1 } }),
+        json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason }, "usage": { "output_tokens": 1 } }),
         json!({ "type": "message_stop" }),
     ];
     event_stream_response(
@@ -243,6 +248,7 @@ mod anthropic_preferred_strict_tool_fallback {
 
     async fn retries_with_original_non_strict_schemas_and_preserves_required_tools(
         message: &'static str,
+        reason: &'static str,
     ) {
         let _env = lock_env_async().await;
         let _after_each = AfterEach(&[]);
@@ -344,7 +350,7 @@ mod anthropic_preferred_strict_tool_fallback {
             &first_diagnostic,
             json!({
                 "type": "anthropic_strict_tools_fallback",
-                "details": { "reason": "strict_tool_limits_exceeded" },
+                "details": { "reason": reason },
             }),
         );
     }
@@ -352,7 +358,11 @@ mod anthropic_preferred_strict_tool_fallback {
     #[tokio::test]
     async fn retries_the_compiled_grammar_error_with_original_non_strict_schemas_and_preserves_required_tools()
      {
-        retries_with_original_non_strict_schemas_and_preserves_required_tools(GRAMMAR_ERROR).await;
+        retries_with_original_non_strict_schemas_and_preserves_required_tools(
+            GRAMMAR_ERROR,
+            "strict_tool_limits_exceeded",
+        )
+        .await;
     }
 
     // Observed from the live API: 32 strict tools, then 20 tools with 24 optional fields each.
@@ -361,6 +371,7 @@ mod anthropic_preferred_strict_tool_fallback {
      {
         retries_with_original_non_strict_schemas_and_preserves_required_tools(
             "Too many strict tools (32). The maximum number of strict tools supported is 20. Try reducing the number of tools marked as strict.",
+            "strict_tool_limits_exceeded",
         )
         .await;
     }
@@ -370,6 +381,18 @@ mod anthropic_preferred_strict_tool_fallback {
      {
         retries_with_original_non_strict_schemas_and_preserves_required_tools(
             "Schemas contains too many parameters with union types (480 parameters with type arrays or anyOf). This causes exponential compilation cost. Reduce the number of nullable or union-typed parameters (limit: 16 parameters with unions).",
+            "strict_tool_limits_exceeded",
+        )
+        .await;
+    }
+
+    // Observed from the live API on Claude Opus 5.6 and Sonnet 5.6, which reject keywords outside JSON Schema.
+    #[tokio::test]
+    async fn retries_the_unsupported_keyword_error_with_original_non_strict_schemas_and_preserves_required_tools()
+     {
+        retries_with_original_non_strict_schemas_and_preserves_required_tools(
+            "tools.create_ticket.input_schema: property 'x-order' at '#/properties/title' is not supported, because it is not a JSON Schema keyword. Remove it. Text for the model can go in 'description'.",
+            "strict_tool_schema_unsupported",
         )
         .await;
     }
@@ -725,5 +748,77 @@ mod anthropic_preferred_strict_tool_fallback {
         assert_eq!(result.stop_reason, StopReason::Error);
         assert_error_contains(&result, GRAMMAR_ERROR);
         assert_eq!(h.payloads().len(), 3);
+    }
+}
+
+// Claude 5.6 and later stop with `schema_enforcement_failed` when their output cannot match a strict schema.
+mod anthropic_schema_enforcement_failed {
+    use super::*;
+
+    #[tokio::test]
+    async fn fails_retryably_and_sends_the_session_s_preferred_strict_tools_non_strict_on_the_next_request()
+     {
+        let _env = lock_env_async().await;
+        let _after_each = AfterEach(&["failed"]);
+        let h = harness(|_payload, attempt| {
+            if attempt == 1 {
+                stopped_response("schema_enforcement_failed")
+            } else {
+                success_response()
+            }
+        });
+        let transcript = context(vec![
+            tool("lookup", Some("prefer")),
+            tool("required", Some("require")),
+        ]);
+        let options = h.options_with(|options| options.base.session_id = Some("failed".to_owned()));
+        let failed = stream_result(&model(), &transcript, options.clone()).await;
+        let retried = stream_result(&model(), &transcript, options).await;
+
+        assert_eq!(failed.stop_reason, StopReason::Error);
+        assert_eq!(
+            failed.raw_stop_reason.as_deref(),
+            Some("schema_enforcement_failed")
+        );
+        assert_error_contains(&failed, "schema_enforcement_failed");
+        assert!(is_retryable_assistant_error(&failed));
+        assert_match_object(
+            &serde_json::to_value(&failed.diagnostics).unwrap(),
+            json!([{
+                "type": "anthropic_strict_tools_fallback",
+                "details": { "reason": "schema_enforcement_failed" },
+            }]),
+        );
+        assert_eq!(retried.stop_reason, StopReason::Stop);
+        assert_eq!(
+            h.payloads().iter().map(stricts).collect::<Vec<_>>(),
+            vec![vec![Some(true), Some(true)], vec![None, Some(true)]]
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_required_strict_tools_strict_when_no_preferred_tool_can_be_downgraded() {
+        let _env = lock_env_async().await;
+        let _after_each = AfterEach(&["required"]);
+        let h = harness(|_payload, attempt| {
+            if attempt == 1 {
+                stopped_response("schema_enforcement_failed")
+            } else {
+                success_response()
+            }
+        });
+        let transcript = context(vec![tool("required", Some("require"))]);
+        let options =
+            h.options_with(|options| options.base.session_id = Some("required".to_owned()));
+        let failed = stream_result(&model(), &transcript, options.clone()).await;
+        stream_result(&model(), &transcript, options).await;
+
+        assert_eq!(failed.stop_reason, StopReason::Error);
+        assert!(is_retryable_assistant_error(&failed));
+        assert!(failed.diagnostics.is_none());
+        assert_eq!(
+            h.payloads().iter().map(stricts).collect::<Vec<_>>(),
+            vec![vec![Some(true)], vec![Some(true)]]
+        );
     }
 }

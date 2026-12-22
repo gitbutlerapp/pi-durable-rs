@@ -45,9 +45,9 @@ use crate::api::constrained_sampling::{
 use crate::api::simple_options::{
     adjust_max_tokens_for_thinking, build_base_options, clamp_max_tokens_to_context,
 };
-use crate::api::strict_tool_limits::{
-    has_exceeded_strict_tool_limits, is_strict_tool_limit_error_message,
-    mark_strict_tool_limits_exceeded,
+use crate::api::strict_tool_rejections::{
+    StrictToolRejectionReason, have_strict_tools_been_rejected, mark_strict_tools_rejected,
+    strict_tool_rejection_reason,
 };
 use crate::api::transform_messages::{split_error_tool_result_images, transform_messages};
 use crate::env_api_keys::{
@@ -1377,7 +1377,8 @@ async fn run_stream(
         model,
     };
     let session_id = options.and_then(|options| options.session_id.as_deref());
-    let mut disable_preferred_strict_tools = has_exceeded_strict_tool_limits(session_id);
+    let mut disable_preferred_strict_tools = have_strict_tools_been_rejected(session_id);
+    let has_preferred_strict_tools;
     let response;
     let mut params;
     // The thread request that produced the response; undefined when no `thread` was sent.
@@ -1429,39 +1430,39 @@ async fn run_stream(
             Ok(sent) => {
                 response = sent.response;
                 thread = sent.thread;
+                has_preferred_strict_tools = built.has_preferred_strict_tools;
                 break;
             }
             Err(error) => {
                 // Only downgrade a rejected request, never an already-started stream.
-                let downgrade = match error.downcast_ref::<AnthropicApiError>() {
+                let rejection = match error.downcast_ref::<AnthropicApiError>() {
                     Some(api_error)
                         if !signal.is_some_and(AbortSignal::aborted)
                             && !disable_preferred_strict_tools
                             && built.has_preferred_strict_tools
                             && api_error.status == Some(400.0)
-                            && api_error.r#type.as_deref() == Some("invalid_request_error")
-                            && is_strict_tool_limit_error_message(&api_error.message) =>
+                            && api_error.r#type.as_deref() == Some("invalid_request_error") =>
                     {
-                        api_error.message.clone()
+                        strict_tool_rejection_reason(&api_error.message)
+                            .map(|reason| (reason, api_error.message.clone()))
                     }
-                    _ => return Err(error),
+                    _ => None,
+                };
+                let Some((reason, message)) = rejection else {
+                    return Err(error);
                 };
                 disable_preferred_strict_tools = true;
-                mark_strict_tool_limits_exceeded(session_id);
+                mark_strict_tools_rejected(session_id);
                 append_diagnostic(
                     output,
                     keys,
-                    AssistantMessageDiagnostic {
-                        r#type: "anthropic_strict_tools_fallback".to_owned(),
-                        timestamp: now_ms(),
-                        error: Some(DiagnosticErrorInfo {
-                            message: downgrade,
+                    strict_tools_fallback_diagnostic(
+                        reason,
+                        Some(DiagnosticErrorInfo {
+                            message,
                             ..DiagnosticErrorInfo::default()
                         }),
-                        details: Some(pi_durable_rs_js::DropDeep(object(
-                            json!({ "reason": "strict_tool_limits_exceeded" }),
-                        ))),
-                    },
+                    ),
                 );
             }
         }
@@ -1848,6 +1849,21 @@ async fn run_stream(
 
     if output.stop_reason == StopReason::Pending {
         return Err(error("Anthropic stream ended without a stop reason"));
+    }
+    if has_preferred_strict_tools
+        && output.raw_stop_reason.as_deref() == Some(SCHEMA_ENFORCEMENT_FAILED)
+    {
+        // The reply is unusable and must be sent again (the error is retryable). Its preferred strict tools go
+        // non-strict from now on, so the next attempt cannot fail the same way.
+        mark_strict_tools_rejected(session_id);
+        append_diagnostic(
+            output,
+            keys,
+            strict_tools_fallback_diagnostic(
+                StrictToolRejectionReason::SchemaEnforcementFailed,
+                None,
+            ),
+        );
     }
     if matches!(output.stop_reason, StopReason::Aborted | StopReason::Error) {
         return Err(error(
@@ -3017,6 +3033,26 @@ fn convert_tools(
     Ok(definitions)
 }
 
+/// Stop reason of Claude 5.6 and later when its output cannot match a strict tool schema or output format. The reply
+/// holds only thinking, text before the failure, or nothing; Anthropic advises discarding it and sending the request
+/// again.
+/// <https://platform.claude.com/docs/en/build-with-claude/structured-outputs/output-that-never-matches>
+const SCHEMA_ENFORCEMENT_FAILED: &str = "schema_enforcement_failed";
+
+fn strict_tools_fallback_diagnostic(
+    reason: StrictToolRejectionReason,
+    error: Option<DiagnosticErrorInfo>,
+) -> AssistantMessageDiagnostic {
+    AssistantMessageDiagnostic {
+        r#type: "anthropic_strict_tools_fallback".to_owned(),
+        timestamp: now_ms(),
+        error,
+        details: Some(pi_durable_rs_js::DropDeep(object(
+            json!({ "reason": reason }),
+        ))),
+    }
+}
+
 struct StopReasonResult {
     stop_reason: StopReason,
     error_message: Option<String>,
@@ -3052,6 +3088,12 @@ fn map_stop_reason(
         "sensitive" => Ok(StopReasonResult {
             stop_reason: StopReason::Error,
             error_message: Some("Provider stopped with: sensitive".to_owned()),
+        }),
+        SCHEMA_ENFORCEMENT_FAILED => Ok(StopReasonResult {
+            stop_reason: StopReason::Error,
+            error_message: Some(format!(
+                "Claude's output did not match a strict schema ({SCHEMA_ENFORCEMENT_FAILED}); the request can be sent again"
+            )),
         }),
         // Handle unknown stop reasons gracefully (API may add new values)
         _ => Err(error(format!("Unhandled stop reason: {reason}"))),
