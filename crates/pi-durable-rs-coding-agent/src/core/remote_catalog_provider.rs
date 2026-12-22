@@ -1,4 +1,3 @@
-//! - [`get_pi_user_agent`] is `getPiUserAgent`.
 //! - An entry that is no valid model of its type cannot be held in memory and is left out of the models the provider
 //!   lists. `withRemoteCatalog` still saves it.
 //! - `Date.parse(lastModified)` reads the HTTP date (RFC 2822) and ISO 8601 forms; anything else is NaN, so 0.
@@ -34,7 +33,7 @@ pub const REMOTE_CATALOG_REFRESH_INTERVAL_MS: f64 = 4.0 * 60.0 * 60.0 * 1000.0;
 pub const REMOTE_CATALOG_MODEL_TYPES: [ModelType; 3] =
     [ModelType::Chat, ModelType::Image, ModelType::Classifier];
 
-/// `getPiUserAgent`: pi's `User-Agent` for its own network requests; the same detailed form pi-ai sends to providers.
+/// pi's `User-Agent` for its own requests to pi.dev, ending in its client token `pi-coding-agent`.
 pub fn get_pi_user_agent(version: &str) -> String {
     format_user_agent(Some(&ClientIdentity {
         user_agent: Some(UserAgentMode::Detailed),

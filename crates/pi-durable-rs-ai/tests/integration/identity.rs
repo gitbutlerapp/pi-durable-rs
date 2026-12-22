@@ -3,8 +3,8 @@
 use indexmap::IndexMap;
 use pi_durable_rs_ai::{
     ClientAttribution, ClientIdentity, ClientIdentityTarget, PI_AI_VERSION, PI_ATTRIBUTION,
-    UserAgentMode, format_user_agent, get_attribution_headers, get_client_name,
-    get_identity_headers, merge_client_identity,
+    UserAgentMode, format_user_agent, get_attribution_headers, get_identity_headers,
+    merge_client_identity,
 };
 
 fn acme() -> ClientAttribution {
@@ -56,6 +56,13 @@ fn attribution(attribution: ClientAttribution) -> ClientIdentity {
 
 mod client_identity {
     use super::*;
+
+    fn user_agent_without_client() -> String {
+        format_user_agent(Some(&ClientIdentity {
+            client: Some(String::new()),
+            ..ClientIdentity::default()
+        }))
+    }
 
     #[test]
     fn formats_user_agents() {
@@ -145,22 +152,6 @@ mod client_identity {
     }
 
     #[test]
-    fn names_pi_ai_as_the_default_client() {
-        assert_eq!(get_client_name(None), "pi-ai");
-    }
-
-    #[test]
-    fn names_the_identity_s_client() {
-        assert_eq!(
-            get_client_name(Some(&ClientIdentity {
-                client: Some("pi-coding-agent".to_owned()),
-                ..ClientIdentity::default()
-            })),
-            "pi-coding-agent"
-        );
-    }
-
-    #[test]
     fn merges_the_client_with_later_sources_winning() {
         assert_eq!(
             merge_client_identity(&[
@@ -238,8 +229,68 @@ mod client_identity {
         );
         assert_eq!(
             get_identity_headers(&open_router, None),
-            headers(&[("User-Agent", &format_user_agent(None))])
+            headers(&[("User-Agent", &user_agent_without_client())])
         );
+    }
+
+    #[track_caller]
+    fn sends_short_user_agent(base_url: &str, client: Option<&str>, expected: &str) {
+        let identity = ClientIdentity {
+            user_agent: Some(UserAgentMode::Short),
+            client: client.map(str::to_owned),
+            ..ClientIdentity::default()
+        };
+        assert_eq!(
+            get_identity_headers(&target("custom", base_url), Some(&identity)),
+            headers(&[("User-Agent", expected)])
+        );
+    }
+
+    #[test]
+    fn adds_the_default_client_token_to_pi_dev_requests() {
+        sends_short_user_agent("https://pi.dev/api", None, "pi pi-ai");
+    }
+
+    #[test]
+    fn adds_the_identity_s_client_token_to_requests_to_a_pi_dev_subdomain() {
+        sends_short_user_agent(
+            "https://radius.pi.dev/v1",
+            Some("pi-coding-agent"),
+            "pi pi-coding-agent",
+        );
+    }
+
+    #[test]
+    fn adds_no_token_to_first_party_requests_for_an_empty_client() {
+        sends_short_user_agent("https://radius.pi.dev/v1", Some(""), "pi");
+    }
+
+    #[test]
+    fn adds_no_client_token_to_another_provider_s_requests() {
+        sends_short_user_agent(
+            "https://openrouter.ai/api/v1",
+            Some("pi-coding-agent"),
+            "pi",
+        );
+    }
+
+    #[test]
+    fn adds_no_client_token_to_a_host_that_only_ends_in_pi_dev() {
+        sends_short_user_agent("https://notpi.dev/v1", Some("pi-coding-agent"), "pi");
+    }
+
+    #[test]
+    fn adds_no_client_token_to_a_host_that_only_starts_with_pi_dev() {
+        sends_short_user_agent(
+            "https://pi.dev.example.com/v1",
+            Some("pi-coding-agent"),
+            "pi",
+        );
+    }
+
+    #[test]
+    fn adds_no_client_token_when_the_base_url_is_not_a_url() {
+        sends_short_user_agent("not a url", Some("pi-coding-agent"), "pi");
     }
 
     #[test]

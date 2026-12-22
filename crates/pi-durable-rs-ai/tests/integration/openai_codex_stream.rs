@@ -33,7 +33,7 @@ use pi_durable_rs_ai::types::{
     StopReason, StreamOptions, ThinkingLevel, Transport, WebSocketConnector, stub_global_fetch,
     stub_global_web_socket,
 };
-use pi_durable_rs_ai::utils::identity::format_user_agent;
+use pi_durable_rs_ai::utils::identity::{ClientIdentity, format_user_agent};
 use pi_durable_rs_ai::utils::retry::{RetryPolicy, retry_assistant_call};
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use pi_durable_rs_js::AbortController;
@@ -802,7 +802,13 @@ mod openai_codex_streaming {
             "responses=experimental"
         );
         assert_eq!(headers.get("originator").unwrap(), "pi");
-        assert_eq!(headers.get("User-Agent").unwrap(), &format_user_agent(None));
+        assert_eq!(
+            headers.get("User-Agent").unwrap(),
+            &format_user_agent(Some(&ClientIdentity {
+                client: Some(String::new()),
+                ..ClientIdentity::default()
+            }))
+        );
         assert_eq!(headers.get("accept").unwrap(), "text/event-stream");
         assert!(!headers.contains_key("x-api-key"));
 

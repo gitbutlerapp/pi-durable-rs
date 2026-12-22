@@ -27,9 +27,12 @@ use crate::types::{
 use crate::utils::version::PI_AI_VERSION;
 
 /// The `User-Agent` sent to providers:
-/// - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>) <client>`.
-/// - `"short"`: `pi <client>`.
-/// - `{ custom }`: the given value.
+/// - `Detailed`: `pi/<version> (<platform>; rust; <arch>)`.
+/// - `Short`: `pi`.
+/// - `Custom`: the given value.
+///
+/// First-party requests (pi.dev and its subdomains, such as Radius) add `ClientIdentity::client` to the detailed and
+/// short forms.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UserAgentMode {
@@ -69,8 +72,10 @@ pub struct ClientIdentity {
     /// Version in the detailed `User-Agent`. Default: the pi-ai version.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// Trailing product token appended to `"detailed"` and `"short"` `User-Agent` values: one token without spaces,
-    /// optionally with a version (`my-app`, `my-app/1.2`). An empty string appends none. Default: `"pi-ai"`.
+    /// Trailing product token of `Detailed` and `Short` `User-Agent` values in first-party requests (pi.dev and its
+    /// subdomains, such as Radius) and of [`format_user_agent`]: one token without spaces, optionally with a version
+    /// (`my-app`, `my-app/1.2`). Second- and third-party requests never carry it. An empty string appends none.
+    /// Default: `"pi-ai"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
 }
@@ -123,11 +128,10 @@ pub fn get_client_version(identity: Option<&ClientIdentity>) -> String {
         .unwrap_or_else(|| PI_AI_VERSION.to_owned())
 }
 
-/// The trailing client token in the `User-Agent`.
-pub fn get_client_name(identity: Option<&ClientIdentity>) -> String {
+fn client_token(identity: Option<&ClientIdentity>) -> &str {
     identity
-        .and_then(|identity| identity.client.clone())
-        .unwrap_or_else(|| DEFAULT_CLIENT.to_owned())
+        .and_then(|identity| identity.client.as_deref())
+        .unwrap_or(DEFAULT_CLIENT)
 }
 
 fn runtime_description() -> Option<String> {
@@ -153,12 +157,15 @@ fn arch() -> &'static str {
     }
 }
 
-/// The `User-Agent` value of an identity.
+/// The `User-Agent` value of an identity, with its client token, for an app's own requests to pi.dev.
 pub fn format_user_agent(identity: Option<&ClientIdentity>) -> String {
+    format_user_agent_with_client(identity, client_token(identity))
+}
+
+fn format_user_agent_with_client(identity: Option<&ClientIdentity>, client: &str) -> String {
     let mode = identity
         .and_then(|identity| identity.user_agent.clone())
         .unwrap_or(UserAgentMode::Detailed);
-    let client = get_client_name(identity);
     let suffix = if client.is_empty() {
         String::new()
     } else {
@@ -183,6 +190,14 @@ fn matches_host(base_url: &str, expected_host: &str) -> bool {
         .ok()
         .and_then(|url| url.host_str().map(|host| host == expected_host))
         .unwrap_or(false)
+}
+
+/// Whether a request goes to pi's own services: pi.dev and its subdomains, such as Radius.
+fn is_first_party(target: &ClientIdentityTarget<'_>) -> bool {
+    url::Url::parse(target.base_url).is_ok_and(|url| {
+        url.host_str()
+            .is_some_and(|host| host == "pi.dev" || host.ends_with(".pi.dev"))
+    })
 }
 
 fn is_open_router(target: &ClientIdentityTarget<'_>) -> bool {
@@ -266,7 +281,17 @@ pub fn get_identity_headers(
     target: &ClientIdentityTarget<'_>,
     identity: Option<&ClientIdentity>,
 ) -> IndexMap<String, String> {
-    let mut headers = IndexMap::from([("User-Agent".to_owned(), format_user_agent(identity))]);
+    // Only pi's own services learn which app built on pi-ai sent a request; second and third parties get pi's version
+    // and platform alone.
+    let client = if is_first_party(target) {
+        client_token(identity)
+    } else {
+        ""
+    };
+    let mut headers = IndexMap::from([(
+        "User-Agent".to_owned(),
+        format_user_agent_with_client(identity, client),
+    )]);
     headers.extend(get_attribution_headers(target, identity));
     headers
 }

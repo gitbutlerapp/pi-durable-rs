@@ -20,7 +20,7 @@ use pi_durable_rs_ai::models::{
 };
 use pi_durable_rs_ai::providers::anthropic::anthropic_provider;
 use pi_durable_rs_ai::types::{Context, FetchFunction, Model, ProviderHeaders, TranscriptContext};
-use pi_durable_rs_ai::utils::identity::format_user_agent;
+use pi_durable_rs_ai::utils::identity::{ClientIdentity, format_user_agent};
 use pi_durable_rs_ai::utils::transcript::normalize_context;
 use pi_durable_rs_js::abort::AbortController;
 use serde_json::{Value, json};
@@ -388,7 +388,13 @@ mod anthropic_compatible_user_agents {
         let request = mock.take();
         assert_eq!(
             request.header("user-agent"),
-            Some(format_user_agent(None).as_str())
+            Some(
+                format_user_agent(Some(&ClientIdentity {
+                    client: Some(String::new()),
+                    ..ClientIdentity::default()
+                }))
+                .as_str()
+            )
         );
     }
 
