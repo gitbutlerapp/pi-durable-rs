@@ -1927,7 +1927,6 @@ mod compaction_outcomes {
         }
     }
 
-    // A share of `reserve_tokens` as the limit left too little room for thinking at high levels.
     #[tokio::test]
     async fn sets_no_max_tokens_and_sends_no_tools() {
         let chat = open(OpenOptions::default()).await;

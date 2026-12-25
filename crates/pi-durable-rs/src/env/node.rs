@@ -2144,6 +2144,11 @@ impl Shell for NodeExecutionEnv {
                 () = sleep_until_or_never(idle_deadline), if idle_deadline.is_some() => break,
                 () = sleep_until_or_never(timeout_deadline), if timeout_deadline.is_some() => {
                     timeout_deadline = None;
+                    // After a stall, such as a slow output callback, the loop can notice the exit only once the
+                    // deadline has passed. When the process exited is then unknown.
+                    let exited = exited.filter(|exited| {
+                        timeout_ms.is_some_and(|timeout_ms| exited.after_ms < timeout_ms)
+                    });
                     execution.timed_out = Some(TimedOut { exited });
                     execution.on_abort();
                 }

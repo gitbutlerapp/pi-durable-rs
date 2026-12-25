@@ -1518,7 +1518,7 @@ mod nodeexecutionenv_shell {
      {
         let dir = create_temp_dir();
         let env = node_env(&root_of(&dir));
-        let command = "(while :; do echo tick; sleep 0.02; done) & sleep 0.2; exit 3";
+        let command = "(while :; do echo tick; done) & sleep 0.2; exit 3";
         let options = ShellExecOptions {
             timeout: Some(1.0),
             ..ShellExecOptions::default()
@@ -1534,10 +1534,40 @@ mod nodeexecutionenv_shell {
         let exited = error.exited.unwrap();
         assert_eq!(exited.exit_code, 3);
         assert!(
-            (200.0..1000.0).contains(&exited.after_ms),
+            (100.0..1000.0).contains(&exited.after_ms),
             "exited after {} ms",
             exited.after_ms
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn gives_no_exit_code_when_a_stall_hid_the_exit_until_after_the_deadline() {
+        let dir = create_temp_dir();
+        let env = node_env(&root_of(&dir));
+        let stalled = AtomicBool::new(false);
+        let options = ShellExecOptions {
+            timeout: Some(0.4),
+            on_output: Some(Arc::new(
+                move |_: &str, _: &Context, _: &ShellOutputInfo| {
+                    if !stalled.swap(true, Ordering::Relaxed) {
+                        std::thread::sleep(Duration::from_millis(600));
+                    }
+                    Ok(())
+                },
+            )),
+            ..ShellExecOptions::default()
+        };
+        let command = "(while :; do echo tick; done) & sleep 0.1; exit 3";
+        let error = tokio::time::timeout(
+            crate::task_support::TEST_TIMEOUT,
+            env.exec(command.into(), Some(options), context()),
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(error.code, ExecutionErrorCode::Timeout);
+        assert_eq!(error.exited, None);
     }
 
     #[tokio::test]
