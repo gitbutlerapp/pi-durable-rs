@@ -10,7 +10,7 @@ use pi_durable_rs_schema::builders::{bool, num, obj, opt, str};
 use serde::{Deserialize, Serialize};
 
 use crate::env::{
-    ErrorCause, ExecCommand, ExecutionErrorCode, ShellExecOptions, ShellExecResult,
+    ErrorCause, ExecCommand, ExecutionErrorCode, ExitedProcess, ShellExecOptions, ShellExecResult,
     ShellSpillOptions,
 };
 use crate::errors::error_message;
@@ -289,13 +289,7 @@ async fn run_command(
                 return Err(AbortReason::error(error));
             }
             if error.code == ExecutionErrorCode::Timeout {
-                let timeout = timeout.map_or_else(
-                    || "undefined".to_owned(),
-                    pi_durable_rs_js::number_to_string,
-                );
-                return Err(
-                    ToolError::new(format!("Command timed out after {timeout} seconds")).into(),
-                );
+                return Err(ToolError::new(timeout_message(timeout, error.exited)).into());
             }
             if error.code == ExecutionErrorCode::Aborted {
                 return Err(ToolError::new("Command aborted").into());
@@ -330,6 +324,27 @@ async fn run_command(
         diagnostics: Some(vec![exited]),
         ..ToolExecutionResult::default()
     }))
+}
+
+/// A timeout's message. When the shell had exited before the deadline, it gives the shell's exit code, so a command that
+/// finished and failed is not taken for a slow one: only background processes kept writing to its output.
+fn timeout_message(timeout: Option<f64>, exited: Option<ExitedProcess>) -> String {
+    let timeout = timeout.map_or_else(
+        || "undefined".to_owned(),
+        pi_durable_rs_js::number_to_string,
+    );
+    let timed_out = format!("Command timed out after {timeout} seconds");
+    let Some(ExitedProcess {
+        exit_code,
+        after_ms,
+    }) = exited
+    else {
+        return timed_out;
+    };
+    let after_seconds = pi_durable_rs_js::number_to_string((after_ms / 100.0).round() / 10.0);
+    format!(
+        "{timed_out}. The shell exited with code {exit_code} after {after_seconds} seconds, but background processes it started kept writing output until the timeout."
+    )
 }
 
 fn read_input(args: JsonValue) -> Result<BashToolInput, AbortReason> {

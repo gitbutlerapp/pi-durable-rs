@@ -128,12 +128,23 @@ impl fmt::Display for ExecutionErrorCode {
     }
 }
 
+/// How the process of a command ended while its call still waited for output.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExitedProcess {
+    pub exit_code: i32,
+    /// Counts from the process's start.
+    pub after_ms: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct ExecutionError {
     pub code: ExecutionErrorCode,
     pub message: String,
     /// Spill file of a command that timed out or was aborted after its output crossed the spill thresholds.
     pub spill_path: Option<String>,
+    /// On a timeout, set when the command's own process had exited before the deadline: the call was only still
+    /// waiting for output from processes it left running, which kept writing to its stdout or stderr.
+    pub exited: Option<ExitedProcess>,
     pub cause: Option<ErrorCause>,
 }
 
@@ -147,6 +158,7 @@ impl ExecutionError {
             code,
             message: message.into(),
             spill_path: None,
+            exited: None,
             cause,
         }
     }

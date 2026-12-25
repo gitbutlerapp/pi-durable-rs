@@ -1507,6 +1507,37 @@ mod nodeexecutionenv_shell {
             )
             .await;
         assert_eq!(exec_code(&result), Some(ExecutionErrorCode::Timeout));
+        assert_eq!(result.unwrap_err().exited, None);
+    }
+
+    // Unix only: on Windows the timeout cannot kill what the shell left running once the shell is gone, so the call
+    // would wait until its output pauses.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn gives_the_exit_code_and_run_time_of_a_process_that_exited_before_a_timeout_its_background_output_reached()
+     {
+        let dir = create_temp_dir();
+        let env = node_env(&root_of(&dir));
+        let command = "(while :; do echo tick; sleep 0.02; done) & sleep 0.2; exit 3";
+        let options = ShellExecOptions {
+            timeout: Some(1.0),
+            ..ShellExecOptions::default()
+        };
+        let error = tokio::time::timeout(
+            crate::task_support::TEST_TIMEOUT,
+            env.exec(command.into(), Some(options), context()),
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(error.code, ExecutionErrorCode::Timeout);
+        let exited = error.exited.unwrap();
+        assert_eq!(exited.exit_code, 3);
+        assert!(
+            (200.0..1000.0).contains(&exited.after_ms),
+            "exited after {} ms",
+            exited.after_ms
+        );
     }
 
     #[tokio::test]

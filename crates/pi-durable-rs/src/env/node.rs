@@ -38,8 +38,8 @@ use super::line_scan::LineScanner;
 use super::node_watch::NodeFileWatcher;
 use super::{
     BinaryReader, CreateDirOptions, CreateTempFileOptions, DirPage, DirReader, ErrorCause,
-    ExecCommand, ExecutionEnv, ExecutionError, ExecutionErrorCode, FileContent, FileError,
-    FileErrorCode, FileInfo, FileKind, FileSystem, FileWatcher, LineScan, OnFileChange,
+    ExecCommand, ExecutionEnv, ExecutionError, ExecutionErrorCode, ExitedProcess, FileContent,
+    FileError, FileErrorCode, FileInfo, FileKind, FileSystem, FileWatcher, LineScan, OnFileChange,
     OpenBinaryReaderOptions, ReadTextLinesOptions, RemoveOptions, ScanLinesOptions, Shell,
     ShellExecOptions, ShellExecResult, ShellOutputInfo, ShellOutputStream, TextLine,
     TextLineReader, WatchTarget,
@@ -1142,13 +1142,19 @@ impl Drop for ChildGuard<'_> {
     }
 }
 
+/// What the timeout found once its deadline passed.
+struct TimedOut {
+    /// Set when the process had already exited.
+    exited: Option<ExitedProcess>,
+}
+
 /// The state of one `exec` call.
 struct Execution<'a> {
     env: &'a NodeExecutionEnv,
     context: &'a Context,
     options: &'a ShellExecOptions,
     pid: Option<u32>,
-    timed_out: bool,
+    timed_out: Option<TimedOut>,
     callback_error: Option<ExecutionError>,
     spill_error: Option<ExecutionError>,
     spill_prefix: Vec<Vec<u8>>,
@@ -2037,6 +2043,9 @@ impl Shell for NodeExecutionEnv {
                 ));
             }
         };
+        // The process runs once the spawn returns: its run time and the deadline count the setup below, but not the
+        // work of the spawn itself.
+        let started_at = Instant::now();
         let pid = child.id();
         let mut guard = ChildGuard {
             active_child_pids: &self.active_child_pids,
@@ -2058,7 +2067,7 @@ impl Shell for NodeExecutionEnv {
             context,
             options: &options,
             pid,
-            timed_out: false,
+            timed_out: None,
             callback_error: None,
             spill_error: None,
             spill_prefix: Vec::new(),
@@ -2071,8 +2080,8 @@ impl Shell for NodeExecutionEnv {
             seen_newlines: 0.0,
         };
 
-        let mut timeout_deadline = timeout_ms
-            .map(|timeout_ms| Instant::now() + Duration::from_secs_f64(timeout_ms / 1000.0));
+        let mut timeout_deadline =
+            timeout_ms.map(|timeout_ms| started_at + Duration::from_secs_f64(timeout_ms / 1000.0));
         let mut abort_pending = signal.is_some();
         let abort = wait_aborted(signal);
         tokio::pin!(abort);
@@ -2083,11 +2092,11 @@ impl Shell for NodeExecutionEnv {
         let mut stderr = child.stderr.take();
         let mut stdout_buffer = vec![0u8; PIPE_READ_CHUNK];
         let mut stderr_buffer = vec![0u8; PIPE_READ_CHUNK];
-        let mut exit_status: Option<ExitStatus> = None;
+        let mut exited: Option<ExitedProcess> = None;
         let mut idle_deadline: Option<Instant> = None;
         let grace = Duration::from_millis(EXIT_STDIO_GRACE_MS);
         loop {
-            if exit_status.is_some() && stdout.is_none() && stderr.is_none() {
+            if exited.is_some() && stdout.is_none() && stderr.is_none() {
                 break;
             }
             tokio::select! {
@@ -2096,7 +2105,7 @@ impl Shell for NodeExecutionEnv {
                         stdout = None;
                     } else {
                         execution.feed(ShellOutputStream::Stdout, &stdout_buffer[..bytes_read]).await;
-                        if exit_status.is_some() {
+                        if exited.is_some() {
                             idle_deadline = Some(Instant::now() + grace);
                         }
                     }
@@ -2106,16 +2115,19 @@ impl Shell for NodeExecutionEnv {
                         stderr = None;
                     } else {
                         execution.feed(ShellOutputStream::Stderr, &stderr_buffer[..bytes_read]).await;
-                        if exit_status.is_some() {
+                        if exited.is_some() {
                             idle_deadline = Some(Instant::now() + grace);
                         }
                     }
                 }
-                status = child.wait(), if exit_status.is_none() => {
+                status = child.wait(), if exited.is_none() => {
                     match status {
                         Ok(status) => {
                             guard.exited = true;
-                            exit_status = Some(status);
+                            exited = Some(ExitedProcess {
+                                exit_code: exit_code_of(status),
+                                after_ms: started_at.elapsed().as_secs_f64() * 1000.0,
+                            });
                             idle_deadline = Some(Instant::now() + grace);
                         }
                         Err(error) => {
@@ -2132,7 +2144,7 @@ impl Shell for NodeExecutionEnv {
                 () = sleep_until_or_never(idle_deadline), if idle_deadline.is_some() => break,
                 () = sleep_until_or_never(timeout_deadline), if timeout_deadline.is_some() => {
                     timeout_deadline = None;
-                    execution.timed_out = true;
+                    execution.timed_out = Some(TimedOut { exited });
                     execution.on_abort();
                 }
                 () = &mut abort, if abort_pending => {
@@ -2143,7 +2155,7 @@ impl Shell for NodeExecutionEnv {
         }
         drop(stdout);
         drop(stderr);
-        let Some(exit_status) = exit_status else {
+        let Some(ExitedProcess { exit_code, .. }) = exited else {
             unreachable!("the output loop ends only after the child exited");
         };
 
@@ -2155,8 +2167,8 @@ impl Shell for NodeExecutionEnv {
         if let Some(callback_error) = execution.callback_error {
             return Err(callback_error);
         }
-        let interrupted = if execution.timed_out {
-            Some(ExecutionError::new(
+        let interrupted = if let Some(TimedOut { exited }) = execution.timed_out {
+            let mut timeout = ExecutionError::new(
                 ExecutionErrorCode::Timeout,
                 format!(
                     "timeout:{}",
@@ -2166,7 +2178,9 @@ impl Shell for NodeExecutionEnv {
                     )
                 ),
                 None,
-            ))
+            );
+            timeout.exited = exited;
+            Some(timeout)
         } else if signal.is_some_and(AbortSignal::aborted) {
             Some(ExecutionError::new(
                 ExecutionErrorCode::Aborted,
@@ -2186,7 +2200,7 @@ impl Shell for NodeExecutionEnv {
             return Err(spill_error);
         }
         Ok(ShellExecResult {
-            exit_code: exit_code_of(exit_status),
+            exit_code,
             spill_path: execution.spill_path,
         })
     }

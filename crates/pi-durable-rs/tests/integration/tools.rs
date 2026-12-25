@@ -10,10 +10,10 @@ use pi_durable_rs::documents::AnyDocToken;
 use pi_durable_rs::env::node::{NodeExecutionEnv, NodeExecutionEnvOptions};
 use pi_durable_rs::env::{
     BinaryReader, CreateDirOptions, CreateTempFileOptions, DirReader, ExecCommand, ExecutionEnv,
-    ExecutionError, ExecutionErrorCode, FileContent, FileError, FileInfo, FileSystem, FileWatcher,
-    OnFileChange, OpenBinaryReaderOptions, ReadTextLinesOptions, RemoveOptions, Shell,
-    ShellExecOptions, ShellExecResult, ShellOutputInfo, ShellOutputSkip, ShellOutputStream,
-    ShellOutputWindow, TextLineReader, WatchTarget,
+    ExecutionError, ExecutionErrorCode, ExitedProcess, FileContent, FileError, FileInfo,
+    FileSystem, FileWatcher, OnFileChange, OpenBinaryReaderOptions, ReadTextLinesOptions,
+    RemoveOptions, Shell, ShellExecOptions, ShellExecResult, ShellOutputInfo, ShellOutputSkip,
+    ShellOutputStream, ShellOutputWindow, TextLineReader, WatchTarget,
 };
 use pi_durable_rs::harness::types::{
     Agent, CommitValue, ConversationHandle, Extension, ModelRef, NestedCallOptions, NestedToolCall,
@@ -801,6 +801,27 @@ impl Hooks for TimeoutOutput {
             None,
         );
         error.spill_path = Some(spill_path);
+        Err(error)
+    }
+}
+
+/// Times out every command as an environment does whose shell exited with code 3 after 0.24 s.
+struct ExitedBeforeTimeout;
+
+#[async_trait]
+impl Hooks for ExitedBeforeTimeout {
+    async fn exec(
+        &self,
+        _env: &NodeExecutionEnv,
+        _command: ExecCommand,
+        _options: Option<ShellExecOptions>,
+        _context: &Context,
+    ) -> Result<ShellExecResult, ExecutionError> {
+        let mut error = ExecutionError::new(ExecutionErrorCode::Timeout, "timeout:1", None);
+        error.exited = Some(ExitedProcess {
+            exit_code: 3,
+            after_ms: 240.0,
+        });
         Err(error)
     }
 }
@@ -2088,6 +2109,30 @@ mod durable_tools {
                 slow.error.to_string(),
                 "Command timed out after 0.01 seconds"
             );
+        }
+
+        async fn gives_the_exit_code_on_a_timeout_after_the_shell_exited(tool: ToolRegistration) {
+            let failed = run_failing(
+                &tool,
+                json!({ "command": "anything", "timeout": 1 }),
+                HookEnv::temp(ExitedBeforeTimeout),
+            )
+            .await;
+            assert_eq!(
+                failed.error.to_string(),
+                "Command timed out after 1 seconds. The shell exited with code 3 after 0.2 seconds, but background processes it started kept writing output until the timeout."
+            );
+        }
+
+        #[tokio::test]
+        async fn gives_the_shell_s_exit_code_on_a_timeout_that_hit_after_the_shell_exited() {
+            gives_the_exit_code_on_a_timeout_after_the_shell_exited(create_bash_tool(None)).await;
+        }
+
+        #[tokio::test]
+        async fn gives_powershell_s_exit_code_on_a_timeout_that_hit_after_it_exited() {
+            gives_the_exit_code_on_a_timeout_after_the_shell_exited(create_power_shell_tool(None))
+                .await;
         }
 
         #[tokio::test]
