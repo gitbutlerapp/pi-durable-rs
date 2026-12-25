@@ -320,6 +320,7 @@ async fn login_meta(interaction: ProviderAuthInteraction) -> Result<OAuthCredent
         interaction.notify(AuthEvent::DeviceCode {
             user_code: device.user_code.clone(),
             verification_uri: device.verification_uri.clone(),
+            verification_uri_complete: None,
             open_browser_on_confirm: None,
             copy_code_on_confirm: None,
             interval_seconds: device.interval_seconds,

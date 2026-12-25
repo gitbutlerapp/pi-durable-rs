@@ -1437,6 +1437,7 @@ fn adapt_oauth(config: &ExtensionOAuthConfig) -> OAuthAuth {
                     notify_device.notify(AuthEvent::DeviceCode {
                         user_code: info.user_code,
                         verification_uri: info.verification_uri,
+                        verification_uri_complete: None,
                         open_browser_on_confirm: info.open_browser_on_confirm,
                         copy_code_on_confirm: info.copy_code_on_confirm,
                         interval_seconds: info.interval_seconds,

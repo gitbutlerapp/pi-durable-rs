@@ -618,6 +618,9 @@ pub enum AuthEvent {
     DeviceCode {
         user_code: String,
         verification_uri: String,
+        /// `verification_uri` with the code filled in, for a link or a QR code, when the provider names one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        verification_uri_complete: Option<String>,
         /// Offer best-effort browser opening on user confirmation. Defaults to true; clients may ignore it.
         #[serde(skip_serializing_if = "Option::is_none")]
         open_browser_on_confirm: Option<bool>,
@@ -991,10 +994,33 @@ mod tests {
     }
 
     #[test]
+    fn a_device_code_event_can_give_the_address_with_the_code_filled_in() {
+        let event = AuthEvent::DeviceCode {
+            user_code: "ABCD".into(),
+            verification_uri: "https://example.com/pair".into(),
+            verification_uri_complete: Some("https://example.com/pair?code=ABCD".into()),
+            open_browser_on_confirm: None,
+            copy_code_on_confirm: None,
+            interval_seconds: None,
+            expires_in_seconds: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&event).unwrap(),
+            serde_json::json!({
+                "type": "device_code",
+                "userCode": "ABCD",
+                "verificationUri": "https://example.com/pair",
+                "verificationUriComplete": "https://example.com/pair?code=ABCD",
+            })
+        );
+    }
+
+    #[test]
     fn events_use_typescript_tags_and_field_names() {
         let event = AuthEvent::DeviceCode {
             user_code: "ABCD".into(),
             verification_uri: "https://example.com".into(),
+            verification_uri_complete: None,
             open_browser_on_confirm: None,
             copy_code_on_confirm: None,
             interval_seconds: Some(5.0),

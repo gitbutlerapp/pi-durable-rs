@@ -568,6 +568,7 @@ async fn login_openai_codex_device_code(
     interaction.notify(AuthEvent::DeviceCode {
         user_code: device.user_code.clone(),
         verification_uri: DEVICE_VERIFICATION_URI.into(),
+        verification_uri_complete: None,
         open_browser_on_confirm: None,
         copy_code_on_confirm: None,
         interval_seconds: Some(device.interval_seconds),
