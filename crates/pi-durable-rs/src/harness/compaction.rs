@@ -57,7 +57,6 @@ pub struct SummaryRequest {
     pub model: ModelRef,
     pub thinking_level: ModelThinkingLevel,
     pub stream_options: ConversationStreamOptions,
-    pub max_tokens: f64,
     /// Newest entry of the context the range was selected from.
     pub tail: EntryId,
     /// First entry kept verbatim; the summary's `head`.
@@ -182,7 +181,7 @@ async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(),
             .models()
             .get_model(&model_ref.provider, &model_ref.model_id)
     });
-    let (Some(model_ref), Some(model)) = (model_ref, model) else {
+    let (Some(model_ref), Some(_)) = (model_ref, model) else {
         return fail_no_model(&runtime, agent.model.as_ref(), &context).await;
     };
     let policy = compaction_policy(&settings, &model_ref, agent.compaction.as_ref());
@@ -246,17 +245,11 @@ async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(),
         }
         None => {}
     }
-    let model_max = if model.max_tokens > 0.0 {
-        model.max_tokens
-    } else {
-        f64::INFINITY
-    };
     let request = SummaryRequest {
         attempt: 1.0,
         model: model_ref,
         thinking_level: agent.thinking_level,
         stream_options: conversation_stream_options(&settings, &agent),
-        max_tokens: (0.8 * policy.reserve_tokens).floor().min(model_max),
         tail: view
             .entries
             .iter()
@@ -294,7 +287,6 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
         model: model_ref,
         thinking_level,
         stream_options,
-        max_tokens,
         tail,
         first_kept,
         started_at,
@@ -328,8 +320,8 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
         &context,
     )
     .await?;
-    let mut options = summarizer.options;
-    options.base.max_tokens = Some(max_tokens);
+    // No `max_tokens`: the provider sizes the output from the model's limit and this request's context, as for a turn.
+    // A share of `reserve_tokens` as the limit would leave too little room for thinking at high levels.
     let message = runtime
         .models()
         .complete_simple(
@@ -339,7 +331,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
                 messages: summarizer.messages,
                 tools: None,
             },
-            Some(options.into()),
+            Some(summarizer.options.into()),
         )
         .await;
     // An abort mark or close: the abort invocation or the reopened task handles the committed state.
@@ -1480,14 +1472,13 @@ mod tests {
             model: ModelRef::new("faux", "faux-1"),
             thinking_level: ModelThinkingLevel::Off,
             stream_options: ConversationStreamOptions::default(),
-            max_tokens: 80.0,
             tail: EntryId(11),
             first_kept: EntryId(10),
             started_at: Some(1767225600000.0),
         });
         assert_eq!(
             pi_durable_rs_js::to_string(&checkpoint).unwrap(),
-            r#"{"phase":"summarize","attempt":1,"model":{"provider":"faux","modelId":"faux-1"},"thinkingLevel":"off","streamOptions":{},"maxTokens":80,"tail":11,"firstKept":10,"startedAt":1767225600000}"#
+            r#"{"phase":"summarize","attempt":1,"model":{"provider":"faux","modelId":"faux-1"},"thinkingLevel":"off","streamOptions":{},"tail":11,"firstKept":10,"startedAt":1767225600000}"#
         );
         assert_eq!(
             pi_durable_rs_js::to_string(&CompactionCheckpoint::Select).unwrap(),
@@ -1497,12 +1488,35 @@ mod tests {
 
     #[test]
     fn retry_checkpoints_keep_typescripts_key_order() {
-        let stored = r#"{"phase":"retry","attempt":2,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"maxTokens":1000,"tail":7,"firstKept":3,"until":1700000000000}"#;
+        let stored = r#"{"phase":"retry","attempt":2,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"tail":7,"firstKept":3,"until":1700000000000}"#;
         let checkpoint: CompactionCheckpoint = serde_json::from_str(stored).unwrap();
         assert!(matches!(checkpoint, CompactionCheckpoint::Retry { until, .. } if until == 1.7e12));
         assert_eq!(
             pi_durable_rs_js::stringify(&serde_json::to_value(&checkpoint).unwrap()),
             stored
+        );
+    }
+
+    /// Reads a checkpoint of an older version, whose request has a `maxTokens`, as `written`, the one without it.
+    #[track_caller]
+    fn reads_without_max_tokens(written: &str) {
+        let stored = written.replace(r#""tail""#, r#""maxTokens":13107,"tail""#);
+        assert_ne!(stored, written);
+        let checkpoint: CompactionCheckpoint = serde_json::from_str(&stored).unwrap();
+        assert_eq!(pi_durable_rs_js::to_string(&checkpoint).unwrap(), written);
+    }
+
+    #[test]
+    fn a_summarize_checkpoint_stored_with_max_tokens_loads() {
+        reads_without_max_tokens(
+            r#"{"phase":"summarize","attempt":1,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"tail":7,"firstKept":3,"startedAt":1700000000000}"#,
+        );
+    }
+
+    #[test]
+    fn a_retry_checkpoint_stored_with_max_tokens_loads() {
+        reads_without_max_tokens(
+            r#"{"phase":"retry","attempt":2,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"tail":7,"firstKept":3,"until":1700000000000}"#,
         );
     }
 }

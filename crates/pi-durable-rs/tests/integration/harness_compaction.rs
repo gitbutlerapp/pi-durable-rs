@@ -1145,7 +1145,6 @@ mod manual_compaction {
         assert!(prompt.ends_with("\n\nAdditional focus: focus on files"));
         let options = request.options.as_ref().unwrap();
         assert_eq!(options.base.cache_retention, Some(CacheRetention::None));
-        assert_eq!(options.base.max_tokens, Some(800.0));
         assert_eq!(options.tool_choice, Some(ToolChoice::None));
         assert_eq!(
             options.base.session_id.as_deref(),
@@ -1928,8 +1927,9 @@ mod compaction_outcomes {
         }
     }
 
+    // A share of `reserve_tokens` as the limit left too little room for thinking at high levels.
     #[tokio::test]
-    async fn caps_maxtokens_at_the_model_s_output_limit_and_sends_no_tools() {
+    async fn sets_no_max_tokens_and_sends_no_tools() {
         let chat = open(OpenOptions::default()).await;
         add_tool(&chat.setup.registry, tool("read", Some("read")), None);
         configure_tools(&chat, &["read"]).await;
@@ -1941,11 +1941,7 @@ mod compaction_outcomes {
         chat.faux.summary(summary("SUMMARY"));
         result(&chat, chat.root.compact(None, &context()).await.unwrap()).await;
         let request = chat.faux.summary_requests()[0].clone();
-        // 0.8 * 2000 = 1600, above the model's 900.
-        assert_eq!(
-            request.options.as_ref().unwrap().base.max_tokens,
-            Some(900.0)
-        );
+        assert_eq!(request.options.as_ref().unwrap().base.max_tokens, None);
         // Patch 02: the request continues the conversation's, whose system entry declares its tools; no tool call can
         // answer it.
         assert_eq!(request.messages.len(), 8);
@@ -4944,14 +4940,6 @@ async fn configure_compaction(
         .await
 }
 
-/// `summaryRequests[index].options?.maxTokens`.
-fn summary_max_tokens(chat: &Chat, index: usize) -> Option<f64> {
-    chat.faux.summary_requests()[index]
-        .options
-        .as_ref()
-        .and_then(|options| options.base.max_tokens)
-}
-
 mod compaction_pinning_silent_overflow_and_late_policy_changes {
     use super::*;
     use pi_durable_rs::harness::types::ModelRef;
@@ -5449,7 +5437,7 @@ mod per_model_compaction_overrides {
     }
 
     #[tokio::test]
-    async fn applies_the_model_s_override_when_a_compaction_selects_and_sizes_its_summary() {
+    async fn applies_the_model_s_override_when_a_compaction_selects_its_range() {
         let chat = open(OpenOptions::default()).await;
         history(&chat).await;
         set_compaction(
@@ -5458,15 +5446,13 @@ mod per_model_compaction_overrides {
                 &settings_of(MANUAL),
                 json!({
                     "keepRecentTokens": 100_000,
-                    "modelOverrides": { "faux/faux-1": { "keepRecentTokens": 150, "reserveTokens": 500 } },
+                    "modelOverrides": { "faux/faux-1": { "keepRecentTokens": 150 } },
                 }),
             ),
         );
         chat.faux.summary(summary("SUMMARY"));
         let id = chat.root.compact(None, &context()).await.unwrap();
         assert_eq!(result(&chat, id).await["status"], "completed");
-        // 0.8 * 500 from the override, below the model's 900.
-        assert_eq!(summary_max_tokens(&chat, 0), Some(400.0));
         let messages = chat.root.context(&context(), None).await.unwrap().messages;
         assert_eq!(
             messages[1..]
@@ -5484,41 +5470,55 @@ mod per_conversation_compaction_settings {
     use super::*;
     use pi_durable_rs::harness::agent::{AGENT_DOC, RangeError};
 
+    /// The resolved `keepRecentTokens` decides how many of the six 100-token messages stay verbatim.
+    async fn keeps_messages(harness: Value, conversation: Value, kept: usize) {
+        let chat = open(OpenOptions::default()).await;
+        history(&chat).await;
+        set_compaction(&chat, spread_settings(&settings_of(MANUAL), harness));
+        configure_compaction(&chat, Some(compaction_settings(conversation)))
+            .await
+            .unwrap();
+        chat.faux.summary(summary("SUMMARY"));
+        let id = chat.root.compact(None, &context()).await.unwrap();
+        assert_eq!(result(&chat, id).await["status"], "completed");
+        let messages = chat.root.context(&context(), None).await.unwrap().messages;
+        assert_eq!(messages[1..].len(), kept);
+        chat.close().await;
+    }
+
     #[tokio::test]
-    async fn resolves_model_specific_over_general_and_the_conversation_over_the_harness_at_the_same_level()
-     {
-        // The summary's maxTokens is 0.8 * the resolved reserveTokens, below the model's 900.
-        let cases = [
-            (json!({}), json!({ "reserveTokens": 500 }), 400.0),
-            (
-                json!({ "modelOverrides": { "faux/faux-1": { "reserveTokens": 250 } } }),
-                json!({ "reserveTokens": 500 }),
-                200.0,
-            ),
-            (
-                json!({ "modelOverrides": { "faux/faux-1": { "reserveTokens": 250 } } }),
-                json!({ "reserveTokens": 500, "modelOverrides": { "faux/faux-1": { "reserveTokens": 125 } } }),
-                100.0,
-            ),
-            (
-                json!({}),
-                json!({ "reserveTokens": 500, "modelOverrides": { "faux/other": { "reserveTokens": 125 } } }),
-                400.0,
-            ),
-        ];
-        for (harness, conversation, max_tokens) in cases {
-            let chat = open(OpenOptions::default()).await;
-            history(&chat).await;
-            set_compaction(&chat, spread_settings(&settings_of(MANUAL), harness));
-            configure_compaction(&chat, Some(compaction_settings(conversation)))
-                .await
-                .unwrap();
-            chat.faux.summary(summary("SUMMARY"));
-            let id = chat.root.compact(None, &context()).await.unwrap();
-            assert_eq!(result(&chat, id).await["status"], "completed");
-            assert_eq!(summary_max_tokens(&chat, 0), Some(max_tokens));
-            chat.close().await;
-        }
+    async fn resolves_the_conversation_s_general_setting_over_the_harness_s() {
+        keeps_messages(json!({}), json!({ "keepRecentTokens": 350 }), 4).await;
+    }
+
+    #[tokio::test]
+    async fn resolves_the_harness_s_model_override_over_the_conversation_s_general_setting() {
+        keeps_messages(
+            json!({ "modelOverrides": { "faux/faux-1": { "keepRecentTokens": 250 } } }),
+            json!({ "keepRecentTokens": 350 }),
+            3,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn resolves_the_conversation_s_model_override_over_the_harness_s() {
+        keeps_messages(
+            json!({ "modelOverrides": { "faux/faux-1": { "keepRecentTokens": 250 } } }),
+            json!({ "keepRecentTokens": 350, "modelOverrides": { "faux/faux-1": { "keepRecentTokens": 150 } } }),
+            2,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn ignores_the_conversation_s_override_of_another_model() {
+        keeps_messages(
+            json!({}),
+            json!({ "keepRecentTokens": 350, "modelOverrides": { "faux/other": { "keepRecentTokens": 150 } } }),
+            4,
+        )
+        .await;
     }
 
     #[tokio::test]
