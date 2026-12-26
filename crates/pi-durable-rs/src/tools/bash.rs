@@ -5,19 +5,20 @@ use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use pi_durable_rs_chord::context::Context;
 use pi_durable_rs_chord::json::JsonValue;
-use pi_durable_rs_js::AbortReason;
+use pi_durable_rs_chord::output::sanitize_output;
+use pi_durable_rs_js::{AbortReason, Utf8Decoder};
 use pi_durable_rs_schema::builders::{bool, num, obj, opt, str};
 use serde::{Deserialize, Serialize};
 
 use crate::env::{
-    ErrorCause, ExecCommand, ExecutionErrorCode, ExitedProcess, ShellExecOptions, ShellExecResult,
-    ShellSpillOptions,
+    BinaryReader, ErrorCause, ExecCommand, ExecutionEnv, ExecutionErrorCode, ExitedProcess,
+    ShellExecOptions, ShellExecResult, ShellSpillOptions,
 };
 use crate::errors::error_message;
 use crate::harness::define::define_tool;
 use crate::harness::types::{
-    OutputChunk, OutputRetain, ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi,
-    ToolExecutionResult, ToolOutputLimits, ToolRegistration, ToolReturn,
+    OutputChunk, OutputRetain, ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity,
+    ToolExecutionApi, ToolExecutionResult, ToolOutputLimits, ToolRegistration, ToolReturn,
 };
 use crate::tools::env::{ToolError, require_env};
 use crate::truncate::{TextLimits, format_limit};
@@ -73,13 +74,13 @@ static SHELL_STRUCTURED_OUTPUT_SCHEMA: LazyLock<JsonValue> = LazyLock::new(|| {
         (
             "output",
             str()
-                .description("Combined stdout and stderr: the retained tail, as the model sees it")
+                .description("Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte limit, when higher). Longer output keeps its start and end around an omission marker; when the full output's file cannot be read, only its end.")
                 .into(),
         ),
         (
             "truncated",
             bool()
-                .description("Whether earlier output was dropped")
+                .description("Whether `output` omits part of the command's output")
                 .into(),
         ),
         (
@@ -130,7 +131,8 @@ pub type BashPrepare = Arc<
         + Sync,
 >;
 
-/// The most output a shell call returns, as its retained tail; past either, the whole output is spilled to a file.
+/// The most output a shell call returns to the model, as its retained tail; past either, the whole output is spilled to
+/// a file, from which a call another tool makes gets more, up to 1 MiB or `max_bytes`, whichever is higher.
 /// [`BashToolOptions`] and [`PowerShellToolOptions`] carry the same fields.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ShellOutputOptions {
@@ -166,7 +168,7 @@ pub struct PowerShellToolOptions {
 /// What a shell tool's description says of its output.
 fn output_line(limits: TextLimits) -> String {
     format!(
-        "Output is truncated to last {} lines or {} (whichever is hit first). If truncated, full output is saved to a temp file.",
+        "The output you see is truncated to last {} lines or {} (whichever is hit first). If truncated, full output is saved to a temp file.",
         limits.max_lines,
         format_limit(limits.max_bytes)
     )
@@ -223,7 +225,8 @@ async fn prepare_execution(
 
 /// Run each command form in turn until one starts, streaming output to `api.output()` within the retained window, and
 /// turn the result into the tool's result: a spill diagnostic, an error result for a nonzero exit, and a thrown error
-/// for a failure such as a timeout. The structured output repeats the retained output with the exit code.
+/// for a failure such as a timeout. The structured output has the output for programs ([`program_output`]) and the exit
+/// code.
 async fn run_command(
     commands: Vec<ExecCommand>,
     execution: &BashExecution,
@@ -297,10 +300,10 @@ async fn run_command(
             return Err(AbortReason::error(error));
         }
     };
-    let retained = api.retained_output()?;
+    let output = program_output(&*env, spill_path.as_deref(), &**api, context).await?;
     let structured_output = ShellStructuredOutput {
-        output: retained.text,
-        truncated: retained.truncated,
+        output: output.text,
+        truncated: output.truncated,
         full_output_path: spill_path,
         exit_code,
     };
@@ -324,6 +327,114 @@ async fn run_command(
         diagnostics: Some(vec![exited]),
         ..ToolExecutionResult::default()
     }))
+}
+
+struct ProgramOutput {
+    text: String,
+    truncated: bool,
+}
+
+/// The most bytes of the spill file a program gets; more when the model's limit is higher, so it never gets less.
+const PROGRAM_OUTPUT_BYTES: f64 = 1024.0 * 1024.0;
+
+/// The output for `structured_output`: the retained tail, or, when that dropped something and another tool made the
+/// call, what the spill file holds. No program reads the value of a model's call, so those calls don't pay for the
+/// read. A wrapper that transforms the output unsets `output_window`; the file holds the text before its transform, so
+/// the tail stands then, as it does when the file cannot be read: the command ran, and its result must not be lost to
+/// that.
+async fn program_output(
+    env: &dyn ExecutionEnv,
+    spill_path: Option<&str>,
+    api: &dyn ToolExecutionApi,
+    context: &Context,
+) -> Result<ProgramOutput, AbortReason> {
+    let retained = api.retained_output()?;
+    let tail = ProgramOutput {
+        text: retained.text,
+        truncated: retained.truncated,
+    };
+    let (true, Some(spill_path), ToolCaller::Tools, Some(window)) = (
+        tail.truncated,
+        spill_path,
+        api.caller(),
+        api.output_window(),
+    ) else {
+        return Ok(tail);
+    };
+    let max_bytes = PROGRAM_OUTPUT_BYTES.max(window.max_bytes) as u64;
+    let spilled = read_spill(env, spill_path, max_bytes, context).await;
+    // An abort fails the read too; it ends the call, which must not reach `after_tool` as a success.
+    if let Some(signal) = context.abort_signal() {
+        signal.throw_if_aborted()?;
+    }
+    Ok(spilled.unwrap_or(tail))
+}
+
+/// The spilled output, sanitized like the retained one: whole within `max_bytes`, else its first and last halves of
+/// that around a marker. `None` when the file cannot be read, or not all that is asked of it.
+async fn read_spill(
+    env: &dyn ExecutionEnv,
+    path: &str,
+    max_bytes: u64,
+    context: &Context,
+) -> Option<ProgramOutput> {
+    let reader = env.open_binary_reader(path, None, context).await.ok()?;
+    let output = read_opened_spill(&*reader, max_bytes, context).await;
+    reader.close(context).await;
+    output
+}
+
+async fn read_opened_spill(
+    reader: &dyn BinaryReader,
+    max_bytes: u64,
+    context: &Context,
+) -> Option<ProgramOutput> {
+    let size = reader.info(context).await.ok()?.size;
+    if size <= max_bytes {
+        let whole = read_all(reader, 0, size, context).await?;
+        return Some(ProgramOutput {
+            text: sanitize_output(&decode_all(Utf8Decoder::new(), &whole)),
+            truncated: false,
+        });
+    }
+    let half = max_bytes / 2;
+    let head = read_all(reader, 0, half, context).await?;
+    let tail = read_all(reader, size - half, half, context).await?;
+    // A character cut by the tail's start: at most three continuation bytes, though output that is not UTF-8 may have
+    // any number in a row. The head's decoder holds back the one its end cuts, which `omitted` leaves uncounted.
+    let cut = tail
+        .iter()
+        .take(3)
+        .take_while(|&&byte| byte & 0xc0 == 0x80)
+        .count();
+    let first = sanitize_output(&Utf8Decoder::new().decode(&head));
+    let last = sanitize_output(&decode_all(Utf8Decoder::keeping_bom(), &tail[cut..]));
+    let omitted = size - 2 * half + cut as u64;
+    Some(ProgramOutput {
+        text: format!("{first}\n\n[... {omitted} bytes omitted ...]\n\n{last}"),
+        truncated: true,
+    })
+}
+
+/// Exactly `length` bytes at `offset`; `None` on a failure, or when the file ends before, cut since its size was read.
+async fn read_all(
+    reader: &dyn BinaryReader,
+    offset: u64,
+    length: u64,
+    context: &Context,
+) -> Option<Vec<u8>> {
+    let bytes = reader
+        .read(offset as f64, length as f64, context)
+        .await
+        .ok()?;
+    (bytes.len() as u64 == length).then_some(bytes)
+}
+
+/// The text of `bytes` as one whole stream.
+fn decode_all(mut decoder: Utf8Decoder, bytes: &[u8]) -> String {
+    let mut text = decoder.decode(bytes);
+    text.push_str(&decoder.finish());
+    text
 }
 
 /// A timeout's message. When the shell had exited before the deadline, it gives the shell's exit code, so a command that
@@ -491,11 +602,9 @@ mod tests {
 
     #[test]
     fn description_names_the_default_limits() {
-        assert!(
-            create_bash_tool(None).description.contains(
-                "Output is truncated to last 2000 lines or 50KB (whichever is hit first)."
-            )
-        );
+        assert!(create_bash_tool(None).description.contains(
+            "The output you see is truncated to last 2000 lines or 50KB (whichever is hit first)."
+        ));
     }
 
     #[tokio::test]

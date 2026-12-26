@@ -7,7 +7,7 @@ use pi_durable_rs::harness::agent::AGENT_DOC;
 use pi_durable_rs::harness::define::define_tool;
 use pi_durable_rs::harness::types::{
     AgentChange, Conversation, ModelToolsChange, NestedToolExecutionResult, SubmissionDraft,
-    ToolControl, ToolExecutionResult, ToolRegistration, ToolReturn, ToolsChange,
+    ToolCaller, ToolControl, ToolExecutionResult, ToolRegistration, ToolReturn, ToolsChange,
 };
 use pi_durable_rs::storage::memory::MemoryStorage;
 use pi_durable_rs::types::{DocArgs, EntryQuery};
@@ -207,6 +207,36 @@ mod who_may_call_a_tool {
             assert!(!result.is_error);
             assert_eq!(result.structured_output, Some(json!(format!("{name} ran"))));
         }
+        opened.harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn tells_a_tool_who_called_it() {
+        let seen: Arc<Mutex<Vec<ToolCaller>>> = Arc::default();
+        let mut asked = tool("asked");
+        asked.execute = Arc::new({
+            let seen = seen.clone();
+            move |_args, api, _context| {
+                seen.lock().push(api.caller());
+                async { Ok(ToolReturn::Result(ToolExecutionResult::default())) }.boxed()
+            }
+        });
+        let probe = prober(&["asked"]);
+        let setup = setup_with(&[asked, probe.registration]);
+        setup.faux.set_responses(vec![
+            call("asked", None).into(),
+            call("probe", Some("c2")).into(),
+            done(),
+        ]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
+        submit_and_wait(opened.root.as_ref(), "go").await;
+        assert_eq!(*seen.lock(), [ToolCaller::Model, ToolCaller::Tools]);
         opened.harness.close(&context()).await.unwrap();
     }
 

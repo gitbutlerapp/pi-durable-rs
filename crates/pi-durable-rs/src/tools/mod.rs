@@ -27,7 +27,7 @@ pub use write::{WriteToolInput, create_write_tool};
 
 /// The `coding-tools` extension: `read`, `write`, `edit`, and `bash`; nothing installs it automatically.
 /// `create_power_shell_tool()` adds `powershell`. `images` prepares the images `read` returns (see `ReadToolOptions`);
-/// `max_lines` and `max_bytes` bound what `read` and `bash` return (the defaults without them).
+/// `max_lines` and `max_bytes` bound what `read` returns and what the model sees of `bash` (the defaults without them).
 pub fn create_coding_tools(options: ReadToolOptions) -> Extension {
     let bash = BashToolOptions {
         max_lines: options.max_lines,

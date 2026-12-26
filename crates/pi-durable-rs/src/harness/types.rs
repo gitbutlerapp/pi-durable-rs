@@ -670,6 +670,10 @@ pub trait ToolExecutionApi:
     fn task_id(&self) -> TaskId;
     fn conversation_id(&self) -> ConversationId;
     fn call_id(&self) -> &str;
+    /// Who made this call: the model, or another tool through `execute_tool()`. No program reads the
+    /// `structured_output` of a model's call, so a tool can skip costly work for its value there, never the value
+    /// itself.
+    fn caller(&self) -> ToolCaller;
     /// Why this run started after a park; `None` on a fresh call, and in `cancel`.
     fn wake(&self) -> Option<WakeReason>;
     /// What the call last parked with; `None` on a fresh call or after a park without one.
@@ -695,7 +699,8 @@ pub trait ToolExecutionApi:
     ) -> Result<(), AbortReason>;
     /// The tail this call's output keeps and the pace of its progress commits, for `ShellExecOptions.window`; `None`
     /// when the tool keeps the head of its output, which cannot accept skips. A wrapper that replaces `output` and
-    /// transforms text must also replace this with `None`, so skipped text cannot bypass its transform.
+    /// transforms text must also replace this with `None`, so neither skipped text nor the complete output a tool reads
+    /// back from a file (`bash` does for programs) bypasses its transform.
     fn output_window(&self) -> Option<ShellOutputWindow>;
     /// The output retained so far, as the model will see it when the result omits `output`, and whether earlier
     /// output was dropped; for a tool that also returns that text in its `structuredOutput`. Fails after the run ended.
@@ -829,7 +834,8 @@ pub enum ToolReplay {
     Unsafe,
 }
 
-/// One member of `ToolRegistration.callers`.
+/// Who makes a call: the model, or another tool. `ToolRegistration.callers` lists who may, and
+/// `ToolExecutionApi::caller` says who did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ToolCaller {

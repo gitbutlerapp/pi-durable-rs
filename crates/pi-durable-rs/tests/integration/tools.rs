@@ -18,8 +18,8 @@ use pi_durable_rs::env::{
 use pi_durable_rs::harness::types::{
     Agent, CommitValue, ConversationHandle, Extension, ModelRef, NestedCallOptions, NestedToolCall,
     NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot, RetainedOutput,
-    SettledTask, ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolOutputLimits,
-    ToolRegistration, ToolReturn, ToolTaskOptions,
+    SettledTask, ToolCaller, ToolDiagnostic, ToolExecutionApi, ToolExecutionResult,
+    ToolOutputLimits, ToolRegistration, ToolReturn, ToolTaskOptions,
 };
 use pi_durable_rs::signals::{SignalState, SignalToken};
 use pi_durable_rs::tools::file_mutation_queue::with_file_mutation_queue;
@@ -137,6 +137,9 @@ impl ToolExecutionApi for FakeApi {
     }
     fn call_id(&self) -> &str {
         "call"
+    }
+    fn caller(&self) -> ToolCaller {
+        ToolCaller::Model
     }
     fn wake(&self) -> Option<WakeReason> {
         None
@@ -462,8 +465,12 @@ pub(crate) struct HookEnv<H> {
 
 impl<H: Hooks> HookEnv<H> {
     pub(crate) fn new(cwd: &str, hooks: H) -> Arc<Self> {
+        Self::over(node_env(cwd), hooks)
+    }
+
+    pub(crate) fn over(inner: NodeExecutionEnv, hooks: H) -> Arc<Self> {
         Arc::new(Self {
-            inner: node_env(cwd),
+            inner,
             hooks,
             _dir: None,
         })

@@ -76,7 +76,7 @@ pub(crate) mod testing {
     use crate::harness::types::{
         Agent, CommitValue, ConversationHandle, NestedCallOptions, NestedToolCall,
         NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
-        ToolDiagnostic, ToolExecutionApi, ToolTaskOptions,
+        ToolCaller, ToolDiagnostic, ToolExecutionApi, ToolTaskOptions,
     };
     use crate::signals::{SignalState, SignalToken};
     use crate::types::{
@@ -473,6 +473,9 @@ pub(crate) mod testing {
         }
         fn call_id(&self) -> &str {
             "call"
+        }
+        fn caller(&self) -> ToolCaller {
+            ToolCaller::Model
         }
         fn wake(&self) -> Option<WakeReason> {
             None

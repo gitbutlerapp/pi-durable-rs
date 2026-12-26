@@ -46,7 +46,7 @@ use crate::harness::scheduler::{close_signal, too_deep_to_copy};
 use crate::harness::types::{
     Agent, CommitValue, ConversationHandle, GateSleep, HookApi, JsonMap, NestedCallOptions,
     NestedToolCall, NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot,
-    RetainedOutput, SettledTask, ToolCallParent, ToolControl, ToolDiagnostic,
+    RetainedOutput, SettledTask, ToolCallParent, ToolCaller, ToolControl, ToolDiagnostic,
     ToolDiagnosticSeverity, ToolExecutionApi, ToolExecutionResult, ToolHookCall, ToolHooks,
     ToolOutcome, ToolPark, ToolRegistration, ToolReplay, ToolReturn, ToolSubject, ToolTaskOptions,
 };
@@ -1579,6 +1579,7 @@ type MadeNestedMemo = Shared<BoxFuture<'static, Result<(), AbortReason>>>;
 pub struct Api {
     runtime: Runtime,
     call: ToolHookCall,
+    caller: ToolCaller,
     resumed: Resumed,
     limits: OutputLimits,
     reported: Arc<Mutex<Reported>>,
@@ -1855,6 +1856,10 @@ impl ToolExecutionApi for Api {
 
     fn call_id(&self) -> &str {
         &self.call.call.id
+    }
+
+    fn caller(&self) -> ToolCaller {
+        self.caller
     }
 
     fn wake(&self) -> Option<WakeReason> {
@@ -2220,6 +2225,10 @@ async fn start_attempt(
     Ok(Arc::new(Api {
         runtime: runtime.clone(),
         call: call.clone(),
+        caller: match input {
+            ToolTaskInput::Nested { .. } => ToolCaller::Tools,
+            ToolTaskInput::Model { .. } => ToolCaller::Model,
+        },
         resumed,
         limits,
         reported,

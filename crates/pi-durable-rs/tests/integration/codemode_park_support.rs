@@ -23,9 +23,9 @@ use pi_durable_rs::harness::tool::TOOL_TASK;
 use pi_durable_rs::harness::types::{
     Agent, BeforeToolDecision, CommitValue, Conversation, ConversationHandle, Extension, GateSleep,
     Harness, NestedCallOptions, NestedToolCall, NestedToolExecutionResult, OutputChunk,
-    RegistrySnapshot, RetainedOutput, SettledTask, Submission, ToolDiagnostic, ToolExecutionApi,
-    ToolExecutionResult, ToolHooks, ToolPark, ToolRegistration, ToolReplay, ToolReturn,
-    ToolTaskOptions,
+    RegistrySnapshot, RetainedOutput, SettledTask, Submission, ToolCaller, ToolDiagnostic,
+    ToolExecutionApi, ToolExecutionResult, ToolHooks, ToolPark, ToolRegistration, ToolReplay,
+    ToolReturn, ToolTaskOptions,
 };
 use pi_durable_rs::signals::{
     SignalDefinition, SignalResult, SignalState, SignalToken, define_signal,
@@ -870,6 +870,9 @@ impl ToolExecutionApi for Instrumented {
     }
     fn call_id(&self) -> &str {
         self.api.call_id()
+    }
+    fn caller(&self) -> ToolCaller {
+        self.api.caller()
     }
     fn wake(&self) -> Option<WakeReason> {
         self.api.wake()
