@@ -17,7 +17,7 @@ pub const APP_NAME: &str = "pi";
 /// `APP_NAME` when `piConfig.name` is set, else `"π"`.
 pub const APP_TITLE: &str = "π";
 pub const CONFIG_DIR_NAME: &str = ".pi";
-pub const VERSION: &str = "1.11.0";
+pub const VERSION: &str = "1.12.0";
 
 // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 /// `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`.
