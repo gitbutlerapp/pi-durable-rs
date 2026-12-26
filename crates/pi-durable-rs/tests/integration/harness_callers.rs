@@ -22,6 +22,7 @@ use serde_json::json;
 use crate::chat_support::{ChatSetup, OpenChatOptions, chat_setup, open_chat};
 use crate::harness_support::add_tool;
 use crate::session_support::context;
+use crate::task_support::TEST_TIMEOUT;
 
 fn tool(name: &str) -> ToolRegistration {
     let text = format!("{name} ran");
@@ -153,11 +154,10 @@ fn setup_with(tools: &[ToolRegistration]) -> ChatSetup {
 }
 
 async fn submit_and_wait(root: &dyn Conversation, content: &str) {
-    root.submit(input(content), &context())
+    let submission = root.submit(input(content), &context()).await.unwrap();
+    tokio::time::timeout(TEST_TIMEOUT, submission.wait(&context()))
         .await
-        .unwrap()
-        .wait(&context())
-        .await
+        .expect("the submission settles")
         .unwrap();
 }
 

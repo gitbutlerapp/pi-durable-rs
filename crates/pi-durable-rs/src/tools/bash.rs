@@ -17,7 +17,7 @@ use crate::env::{
 use crate::errors::error_message;
 use crate::harness::define::define_tool;
 use crate::harness::types::{
-    OutputChunk, OutputRetain, ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity,
+    OutputChunk, OutputRetain, RetainedOutput, ToolCaller, ToolDiagnostic, ToolDiagnosticSeverity,
     ToolExecutionApi, ToolExecutionResult, ToolOutputLimits, ToolRegistration, ToolReturn,
 };
 use crate::tools::env::{ToolError, require_env};
@@ -329,11 +329,6 @@ async fn run_command(
     }))
 }
 
-struct ProgramOutput {
-    text: String,
-    truncated: bool,
-}
-
 /// The most bytes of the spill file a program gets; more when the model's limit is higher, so it never gets less.
 const PROGRAM_OUTPUT_BYTES: f64 = 1024.0 * 1024.0;
 
@@ -347,12 +342,8 @@ async fn program_output(
     spill_path: Option<&str>,
     api: &dyn ToolExecutionApi,
     context: &Context,
-) -> Result<ProgramOutput, AbortReason> {
-    let retained = api.retained_output()?;
-    let tail = ProgramOutput {
-        text: retained.text,
-        truncated: retained.truncated,
-    };
+) -> Result<RetainedOutput, AbortReason> {
+    let tail = api.retained_output()?;
     let (true, Some(spill_path), ToolCaller::Tools, Some(window)) = (
         tail.truncated,
         spill_path,
@@ -377,7 +368,7 @@ async fn read_spill(
     path: &str,
     max_bytes: u64,
     context: &Context,
-) -> Option<ProgramOutput> {
+) -> Option<RetainedOutput> {
     let reader = env.open_binary_reader(path, None, context).await.ok()?;
     let output = read_opened_spill(&*reader, max_bytes, context).await;
     reader.close(context).await;
@@ -388,11 +379,11 @@ async fn read_opened_spill(
     reader: &dyn BinaryReader,
     max_bytes: u64,
     context: &Context,
-) -> Option<ProgramOutput> {
+) -> Option<RetainedOutput> {
     let size = reader.info(context).await.ok()?.size;
     if size <= max_bytes {
         let whole = read_all(reader, 0, size, context).await?;
-        return Some(ProgramOutput {
+        return Some(RetainedOutput {
             text: sanitize_output(&decode_all(Utf8Decoder::new(), &whole)),
             truncated: false,
         });
@@ -410,7 +401,7 @@ async fn read_opened_spill(
     let first = sanitize_output(&Utf8Decoder::new().decode(&head));
     let last = sanitize_output(&decode_all(Utf8Decoder::keeping_bom(), &tail[cut..]));
     let omitted = size - 2 * half + cut as u64;
-    Some(ProgramOutput {
+    Some(RetainedOutput {
         text: format!("{first}\n\n[... {omitted} bytes omitted ...]\n\n{last}"),
         truncated: true,
     })

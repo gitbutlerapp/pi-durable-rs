@@ -1199,7 +1199,10 @@ mod shell_output_for_programs {
             tokio::time::timeout(TEST_TIMEOUT, reading.notified())
                 .await
                 .expect("the file is opened");
-            opened.root.abort(&context(), None).await.unwrap();
+            tokio::time::timeout(TEST_TIMEOUT, opened.root.abort(&context(), None))
+                .await
+                .expect("the abort ends")
+                .unwrap();
         };
         tokio::join!(submit_and_wait(&opened), aborted);
         opened.harness.close(&context()).await.unwrap();

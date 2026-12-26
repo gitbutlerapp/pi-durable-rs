@@ -20,7 +20,7 @@ use crate::authorization_server::{
 };
 use crate::helpers::close_servers;
 
-/// Callback routes of the application on two origins, like p2 through a relay and on its public URL.
+/// Callback routes of the application on two origins, through a relay and on its public URL.
 const ROUTE: &str = "https://app.example/mcp/callback";
 const OTHER_ROUTE: &str = "https://relay.example/mcp/callback";
 /// A loopback redirect URI; tests read the redirect from the authorization server instead of following it.

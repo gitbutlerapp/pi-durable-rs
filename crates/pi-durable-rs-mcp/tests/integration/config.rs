@@ -293,7 +293,7 @@ mod extending_validatemcpserverconfig {
     };
     use serde_json::{Value, json};
 
-    /// An application's own fields, like p2's `shared` and `runOn`, checked on the result.
+    /// An application's own fields, `shared` and `runOn`, checked on the result.
     fn validate_app_config(name: &str, raw: &Value) -> String {
         let result = validate_mcp_server_config(name, raw, &McpServerConfigOptions::default());
         let extra = match &result {
