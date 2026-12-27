@@ -57,6 +57,14 @@ cargo-zigbuild check --workspace --all-targets --target aarch64-unknown-linux-gn
 cargo-zigbuild check --workspace --all-targets --target x86_64-pc-windows-gnu
 ```
 
+The flake has the iOS targets too. Their C code needs the iOS SDK of an installed Xcode, so these commands use Apple's
+tools in place of the flake's:
+
+```sh
+env -u SDKROOT -u DEVELOPER_DIR -u CC -u CXX PATH="/usr/bin:$PATH" cargo check --workspace --all-targets --target aarch64-apple-ios
+env -u SDKROOT -u DEVELOPER_DIR -u CC -u CXX PATH="/usr/bin:$PATH" cargo check --workspace --all-targets --target aarch64-apple-ios-sim
+```
+
 ## License
 
 MIT, in [LICENSE](LICENSE). This is a derivative of pi, Copyright (c) 2026 Earendil Inc., under the MIT license.

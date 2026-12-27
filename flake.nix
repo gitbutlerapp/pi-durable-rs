@@ -17,7 +17,7 @@
         overlays = [ (import rust-overlay) ];
       };
       # flake.lock fixes which stable release this is; clippy and rustfmt are in the default profile. The extra targets
-      # are for `cargo-zigbuild check --target <target>`, which checks that the crates compile on Linux and Windows.
+      # are for checking that the crates compile on Linux, Windows and iOS, with the commands in README.md.
       toolchain = pkgs.rust-bin.stable.latest.default.override {
         extensions = [
           "rust-src"
@@ -27,6 +27,8 @@
           "x86_64-unknown-linux-gnu"
           "aarch64-unknown-linux-gnu"
           "x86_64-pc-windows-gnu"
+          "aarch64-apple-ios"
+          "aarch64-apple-ios-sim"
         ];
       };
     in
@@ -35,7 +37,7 @@
         packages = [
           toolchain
           pkgs.git
-          # A C compiler for each extra target, for the crates with C code (SQLite, zstd, aws-lc, psm).
+          # A C compiler for the Linux and Windows targets, for the crates with C code (SQLite, zstd, aws-lc, psm).
           pkgs.cargo-zigbuild
           pkgs.zig
         ];

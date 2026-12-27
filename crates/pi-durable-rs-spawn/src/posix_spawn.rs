@@ -141,6 +141,7 @@ fn start(command: &Command, unset: Unset) -> io::Result<Started> {
 
 /// Has the child change to `directory` before it runs its program, as libuv does on macOS. nix has no wrapper for
 /// `posix_spawn_file_actions_addchdir_np`, so this is the crate's one `unsafe` call.
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 fn add_chdir(actions: &mut PosixSpawnFileActions, directory: &CStr) -> io::Result<()> {
     const _: () = assert!(
@@ -154,6 +155,12 @@ fn add_chdir(actions: &mut PosixSpawnFileActions, directory: &CStr) -> io::Resul
         0 => Ok(()),
         error => Err(io::Error::from_raw_os_error(error)),
     }
+}
+
+/// Fails with ENOTSUP: of Apple's systems, only macOS has `posix_spawn_file_actions_addchdir_np`.
+#[cfg(not(target_os = "macos"))]
+fn add_chdir(_: &mut PosixSpawnFileActions, _: &CStr) -> io::Result<()> {
+    Err(io::Error::from(Errno::ENOTSUP))
 }
 
 /// Starts the program with `spawn` as libuv's `uv__spawn_resolve_and_spawn` does on macOS: a program with a slash
