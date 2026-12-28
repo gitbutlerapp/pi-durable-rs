@@ -724,6 +724,37 @@ mod nodeexecutionenv_filesystem {
         assert_eq!(names, ["file.txt"]);
     }
 
+    // https://github.com/earendil-works/pi/issues/13228
+    #[tokio::test]
+    async fn finishes_a_write_aborted_after_it_emptied_the_file() {
+        let dir = create_temp_dir();
+        let env = node_env(&root_of(&dir));
+        let file = dir.path().join("file.txt");
+        std::fs::write(&file, "old").unwrap();
+        // Large enough that the abort comes while the write still runs.
+        let content = vec![b'n'; 32 * 1024 * 1024];
+        let controller = AbortController::new();
+        let context = with_abort_signal(controller.signal(), context());
+
+        let abort_once_emptied = async {
+            while std::fs::metadata(&file).unwrap().len() == 3 {
+                tokio::task::yield_now().await;
+            }
+            controller.abort(None);
+        };
+        let (written, ()) = tokio::time::timeout(crate::task_support::TEST_TIMEOUT, async {
+            tokio::join!(
+                env.write_file("file.txt", FileContent::Bytes(&content), &context),
+                abort_once_emptied,
+            )
+        })
+        .await
+        .unwrap();
+
+        written.unwrap();
+        assert!(std::fs::read(&file).unwrap() == content);
+    }
+
     #[tokio::test]
     async fn truncates_and_extends_files_to_exact_byte_sizes() {
         let dir = create_temp_dir();
