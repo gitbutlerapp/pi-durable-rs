@@ -527,16 +527,15 @@ mod getsupportedthinkinglevels {
     }
 
     #[test]
-    fn excludes_thinking_off_for_moonshot_kimi_k2_7_code_models() {
-        let cases = [
-            get_model("moonshotai", "kimi-k2.7-code"),
-            get_model("moonshotai-cn", "kimi-k2.7-code"),
-        ];
+    fn excludes_thinking_off_for_moonshot_china_kimi_k2_7_code() {
+        let model = model("moonshotai-cn", "kimi-k2.7-code");
+        assert_eq!(levels(&model), ["minimal", "low", "medium", "high"]);
+    }
 
-        for model in cases {
-            let model = model.expect("model is defined");
-            assert_eq!(levels(&model), ["minimal", "low", "medium", "high"]);
-        }
+    #[test]
+    fn excludes_thinking_off_for_moonshot_china_kimi_k2_7_code_highspeed() {
+        let model = model("moonshotai-cn", "kimi-k2.7-code-highspeed");
+        assert_eq!(levels(&model), ["minimal", "low", "medium", "high"]);
     }
 
     fn uses_the_verified_effort_options_for_kimi_k3(provider: &str) {

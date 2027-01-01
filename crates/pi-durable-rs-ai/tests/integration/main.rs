@@ -69,3 +69,4 @@ mod typesafe_system_one;
 mod uuid;
 mod validation;
 mod validation_probes;
+mod xai_models;
